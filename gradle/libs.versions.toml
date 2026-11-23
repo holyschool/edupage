@@ -1,14 +1,15 @@
 [versions]
-agp = "8.12.0"
-ossLicenses = "0.10.6"
-kotlin = "2.0.21"
+agp = "9.5.2"
+ossLicenses = "0.13.0"
+kotlin = "2.2.10"
+ksp = "2.3.14"
 coreKtx = "1.17.0"
 junit = "4.13.2"
 junitVersion = "1.1.5"
 espressoCore = "3.5.1"
 lifecycleRuntimeKtx = "2.10.0"
 activityCompose = "1.12.4"
-composeBom = "2025.09.01"
+composeBom = "2026.11.01"
 coreSplashscreen = "1.0.1"
 graphicsShapes = "1.0.1"
 # Security
@@ -28,9 +29,9 @@ navigationCompose = "2.9.0"
 # ViewModel
 lifecycleViewmodelCompose = "2.10.0"
 # Hilt
-hilt = "2.53.1"
-hiltNavigationCompose = "1.2.0"
-hiltWork = "1.2.0"
+hilt = "2.60.1"
+hiltNavigationCompose = "1.4.0"
+hiltWork = "1.4.0"
 # WorkManager
 workmanager = "2.10.1"
 googleServices = "4.4.2"
@@ -39,7 +40,7 @@ firebaseBom = "33.2.0"
 glance = "1.1.1"
 datastore = "1.1.1"
 # Baseline profiles
-baselineProfile = "1.4.1"
+baselineProfile = "1.5.0"
 benchmarkMacro = "1.4.1"
 uiautomator = "2.3.0"
 
@@ -106,11 +107,10 @@ androidx-test-uiautomator = { group = "androidx.test.uiautomator", name = "uiaut
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
-kotlin-kapt = { id = "org.jetbrains.kotlin.kapt", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 oss-licenses = { id = "com.google.android.gms.oss-licenses-plugin", version.ref = "ossLicenses" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
 android-test = { id = "com.android.test", version.ref = "agp" }
