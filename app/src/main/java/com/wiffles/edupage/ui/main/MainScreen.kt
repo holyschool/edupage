@@ -76,7 +76,6 @@ import com.wiffles.edupage.ui.core.cards.SettingsNavigationRow
 import com.wiffles.edupage.ui.core.navigation.ExpressiveNavItem
 import com.wiffles.edupage.ui.core.navigation.ExpressiveNavigationBar
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
-import com.wiffles.edupage.ui.grades.GradesViewModel
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
 import com.wiffles.edupage.ui.messages.MessagesScreen
 import com.wiffles.edupage.ui.modifiers.OverlayTransition
@@ -136,8 +135,9 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         StartupTrace.mark("reported fully drawn")
     }
     StartupTrace.mark("main screen compose")
-    val gradesVm: GradesViewModel = hiltViewModel()
-    StartupTrace.mark("grades vm")
+    // Grades are loaded by their own view model the first time the tab is opened.
+    // Creating it here made it fetch grades during startup while the overview was
+    // already fetching the same data, doubling the work on the critical path.
     val overviewVm: OverviewViewModel = hiltViewModel()
     StartupTrace.mark("overview vm")
     val messagesVm: com.wiffles.edupage.ui.messages.MessagesViewModel = hiltViewModel()
@@ -169,7 +169,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
 
     LaunchedEffect(Unit) {
         AccountEvents.parentSwitched.collect {
-            gradesVm.refresh()
             overviewVm.refresh()
             messagesVm.refresh()
         }
@@ -395,7 +394,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                         innerPadding,
                         onWeekModeChanged = { timetableWeekMode = it },
                     )
-                    R.string.tab_grades -> GradesScreen(innerPadding, viewModel = gradesVm)
+                    R.string.tab_grades -> GradesScreen(innerPadding)
                     R.string.tab_meals -> MealsScreen(innerPadding)
                 }
             }

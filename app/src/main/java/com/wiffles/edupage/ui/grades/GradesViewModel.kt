@@ -10,6 +10,7 @@ import com.edupage.api.model.grades.Term
 import com.wiffles.edupage.R
 import com.edupage.api.model.grades.SLOVAK_GRADE_MAP
 import com.wiffles.edupage.data.AppPreferences
+import com.wiffles.edupage.data.AccountEvents
 import com.wiffles.edupage.data.GradesCache
 import com.wiffles.edupage.data.SessionRepository
 import com.wiffles.edupage.ui.util.ConnectivityObserver
@@ -83,6 +84,15 @@ class GradesViewModel @Inject constructor(
             sessionRepository.sessionRestored.collect {
                 Log.i(TAG, "session restored, refreshing grades")
                 loadGrades(_selectedTerm.value)
+            }
+        }
+
+        // The shell no longer keeps this view model alive from startup just to forward
+        // account switches, so it listens for them itself.
+        viewModelScope.launch {
+            AccountEvents.parentSwitched.collect {
+                Log.i(TAG, "parent switched, refreshing grades")
+                refresh()
             }
         }
     }
