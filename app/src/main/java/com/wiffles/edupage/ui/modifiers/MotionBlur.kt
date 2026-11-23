@@ -22,6 +22,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import org.intellij.lang.annotations.Language
 import kotlin.math.abs
@@ -34,24 +35,41 @@ private const val SWIPE_BLUR_AGSL = """
     uniform float horizontal;
 
     half4 main(float2 fragCoord) {
-        const int SAMPLES = 8;
+        const int SAMPLES = 6;
+        float magnitude = clamp(swipeVelocity * 14.0, -28.0, 28.0);
+
+        // Fade the effect out towards the layer edges. The old shader clamped its
+        // samples to the border, which repeated the edge pixel and smeared the
+        // first row into whatever sits above the list (most visibly the timetable
+        // day selector). A soft edge keeps headers and the viewport crisp.
+        if (horizontal > 0.5) {
+            float fade = max(20.0, resolution.x * 0.05);
+            magnitude *= smoothstep(0.0, fade, fragCoord.x) *
+                smoothstep(0.0, fade, resolution.x - fragCoord.x);
+        } else {
+            float fade = max(20.0, resolution.y * 0.05);
+            magnitude *= smoothstep(0.0, fade, fragCoord.y) *
+                smoothstep(0.0, fade, resolution.y - fragCoord.y);
+        }
+
+        if (abs(magnitude) < 0.1) {
+            return composable.eval(fragCoord);
+        }
+
+        float2 maxCoord = resolution - 1.0;
         half4 color = half4(0.0);
         float totalWeight = 0.0;
 
-        float blurMagnitude = clamp(swipeVelocity * 20.0, -48.0, 48.0);
-
         for (int i = 0; i < SAMPLES; i++) {
-            float offset = (float(i) / float(SAMPLES - 1) - 0.5) * blurMagnitude;
+            float offset = (float(i) / float(SAMPLES - 1) - 0.5) * magnitude;
             float2 sampleCoord;
             if (horizontal > 0.5) {
-                float clampedX = clamp(fragCoord.x + offset, 0.0, resolution.x);
-                sampleCoord = float2(clampedX, fragCoord.y);
+                sampleCoord = float2(clamp(fragCoord.x + offset, 0.0, maxCoord.x), fragCoord.y);
             } else {
-                float clampedY = clamp(fragCoord.y + offset, 0.0, resolution.y);
-                sampleCoord = float2(fragCoord.x, clampedY);
+                sampleCoord = float2(fragCoord.x, clamp(fragCoord.y + offset, 0.0, maxCoord.y));
             }
 
-            float weight = 1.0 - abs(offset / (abs(blurMagnitude) + 0.001)) * 0.5;
+            float weight = 1.0 - abs(offset / (abs(magnitude) + 0.001)) * 0.5;
 
             color += composable.eval(sampleCoord) * weight;
             totalWeight += weight;
@@ -200,7 +218,10 @@ private fun SwipeBlurEffect(
 
     return modifier.graphicsLayer {
         val scaled = velocity * MotionBlurGate.scale
-        if (abs(scaled) > 0.05f) {
+        // Below this the smear is invisible but the offscreen RenderEffect still
+        // costs a full-viewport GPU pass, which is what made gentle scrolling feel
+        // heavier than it should. Only pay for the effect when it can be seen.
+        if (abs(scaled) > 0.12f) {
             shader.setFloatUniform("resolution", size.width, size.height)
             shader.setFloatUniform("swipeVelocity", scaled)
             shader.setFloatUniform("horizontal", 1.0f)
@@ -236,42 +257,50 @@ fun Modifier.scrollMotionBlur(
     scrollState: ScrollState,
     enabled: Boolean = true,
     horizontal: Boolean = false,
+    resetKey: Any? = null,
 ): Modifier = composed {
     if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return@composed this
     }
     val animatedVelocity = remember { Animatable(0f) }
 
-    LaunchedEffect(scrollState) {
-        var prevValue = scrollState.value
-        var prevTimeNanos = 0L
-        while (isActive) {
-            var next = 0f
-            withFrameNanos { frameTimeNanos ->
-                val current = scrollState.value
-                if (prevTimeNanos != 0L) {
-                    val dtMs = (frameTimeNanos - prevTimeNanos) / 1_000_000.0f
-                    if (dtMs in 1f..100f) {
-                        val delta = (current - prevValue).toFloat()
-                        val target = (delta / dtMs).coerceIn(-3f, 3f)
-                        next = if (abs(delta) > 0.1f && scrollState.isScrollInProgress) {
-                            animatedVelocity.value * 0.35f + target * 0.65f
-                        } else {
-                            val decayed = animatedVelocity.value * 0.45f
-                            if (abs(decayed) < 0.01f) 0f else decayed
+    LaunchedEffect(scrollState, resetKey) {
+        // A content swap (a new day, refreshed grades) can move the list index in
+        // one frame. Restart the tracker from the new position instead of reading
+        // that jump as a fling, which used to produce a violent one-frame blur.
+        animatedVelocity.snapTo(0f)
+        // The tracker used to spin a frame callback for the whole lifetime of the
+        // screen, doing arithmetic every 16 ms while the user was not scrolling.
+        // Now it simply sleeps until a scroll actually starts.
+        snapshotFlow { scrollState.isScrollInProgress }.collectLatest { scrolling ->
+            if (!scrolling) {
+                animatedVelocity.animateTo(0f, tween(70))
+                return@collectLatest
+            }
+            var prevValue = scrollState.value
+            var prevTimeNanos = 0L
+            while (isActive) {
+                var next = 0f
+                withFrameNanos { frameTimeNanos ->
+                    val current = scrollState.value
+                    if (prevTimeNanos != 0L) {
+                        val dtMs = (frameTimeNanos - prevTimeNanos) / 1_000_000.0f
+                        if (dtMs in 1f..100f) {
+                            val delta = (current - prevValue).toFloat()
+                            val target = (delta / dtMs).coerceIn(-3f, 3f)
+                            next = if (abs(delta) > 0.1f && abs(delta) < 320f) {
+                                animatedVelocity.value * 0.35f + target * 0.65f
+                            } else {
+                                val decayed = animatedVelocity.value * 0.45f
+                                if (abs(decayed) < 0.01f) 0f else decayed
+                            }
                         }
                     }
+                    prevValue = current
+                    prevTimeNanos = frameTimeNanos
                 }
-                prevValue = current
-                prevTimeNanos = frameTimeNanos
+                animatedVelocity.snapTo(next)
             }
-            animatedVelocity.snapTo(next)
-        }
-    }
-
-    LaunchedEffect(scrollState.isScrollInProgress) {
-        if (!scrollState.isScrollInProgress) {
-            animatedVelocity.animateTo(0f, tween(60))
         }
     }
 
@@ -282,46 +311,50 @@ fun Modifier.scrollMotionBlur(
     lazyListState: LazyListState,
     enabled: Boolean = true,
     horizontal: Boolean = false,
+    resetKey: Any? = null,
 ): Modifier = composed {
     if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         return@composed this
     }
     val animatedVelocity = remember { Animatable(0f) }
 
-    LaunchedEffect(lazyListState) {
-        var prevIndex = lazyListState.firstVisibleItemIndex
-        var prevOffset = lazyListState.firstVisibleItemScrollOffset
-        var prevTimeNanos = 0L
-        while (isActive) {
-            var next = 0f
-            withFrameNanos { frameTimeNanos ->
-                val currentIndex = lazyListState.firstVisibleItemIndex
-                val currentOffset = lazyListState.firstVisibleItemScrollOffset
-                if (prevTimeNanos != 0L) {
-                    val dtMs = (frameTimeNanos - prevTimeNanos) / 1_000_000.0f
-                    if (dtMs in 1f..100f) {
-                        val totalDelta = ((currentIndex - prevIndex) * 80f) +
-                            (currentOffset - prevOffset)
-                        val target = (totalDelta / dtMs).coerceIn(-3f, 3f)
-                        next = if (abs(totalDelta) > 0.1f && lazyListState.isScrollInProgress) {
-                            animatedVelocity.value * 0.35f + target * 0.65f
-                        } else {
-                            val decayed = animatedVelocity.value * 0.45f
-                            if (abs(decayed) < 0.01f) 0f else decayed
+    LaunchedEffect(lazyListState, resetKey) {
+        animatedVelocity.snapTo(0f)
+        // Idle lists cost nothing: wait for a real scroll instead of polling the
+        // list position on every frame while the user is just reading.
+        snapshotFlow { lazyListState.isScrollInProgress }.collectLatest { scrolling ->
+            if (!scrolling) {
+                animatedVelocity.animateTo(0f, tween(70))
+                return@collectLatest
+            }
+            var prevIndex = lazyListState.firstVisibleItemIndex
+            var prevOffset = lazyListState.firstVisibleItemScrollOffset
+            var prevTimeNanos = 0L
+            while (isActive) {
+                var next = 0f
+                withFrameNanos { frameTimeNanos ->
+                    val currentIndex = lazyListState.firstVisibleItemIndex
+                    val currentOffset = lazyListState.firstVisibleItemScrollOffset
+                    if (prevTimeNanos != 0L) {
+                        val dtMs = (frameTimeNanos - prevTimeNanos) / 1_000_000.0f
+                        if (dtMs in 1f..100f) {
+                            val totalDelta = ((currentIndex - prevIndex) * 80f) +
+                                (currentOffset - prevOffset)
+                            val target = (totalDelta / dtMs).coerceIn(-3f, 3f)
+                            next = if (abs(totalDelta) > 0.1f && abs(totalDelta) < 320f) {
+                                animatedVelocity.value * 0.35f + target * 0.65f
+                            } else {
+                                val decayed = animatedVelocity.value * 0.45f
+                                if (abs(decayed) < 0.01f) 0f else decayed
+                            }
                         }
                     }
+                    prevIndex = currentIndex
+                    prevOffset = currentOffset
+                    prevTimeNanos = frameTimeNanos
                 }
-                prevIndex = currentIndex
-                prevOffset = currentOffset
-                prevTimeNanos = frameTimeNanos
+                animatedVelocity.snapTo(next)
             }
-            animatedVelocity.snapTo(next)
-        }
-    }
-
-    LaunchedEffect(lazyListState.isScrollInProgress) {
-        if (!lazyListState.isScrollInProgress) {
-            animatedVelocity.animateTo(0f, tween(60))
         }
     }
 
