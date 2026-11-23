@@ -14,12 +14,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,11 +40,18 @@ fun FeatureCard(
     checked: Boolean = false,
     onCheckedChange: (Boolean) -> Unit = {},
     enabled: Boolean = true,
+    shape: Shape = RectangleShape,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceBright,
 ) {
     val haptics = rememberAppHaptics()
 
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = containerColor,
+    ) {
     ListItem(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = enabled) {
                 haptics.virtualKey()
@@ -105,8 +116,9 @@ fun FeatureCard(
             }
         },
         colors = ListItemDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceBright,
+            containerColor = Color.Transparent,
         ),
     )
+    }
 }
 

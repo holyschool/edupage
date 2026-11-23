@@ -110,6 +110,7 @@ import com.edupage.api.model.timetable.Lesson
 import com.wiffles.edupage.R
 import com.wiffles.edupage.ui.core.cards.FeatureCard
 import com.wiffles.edupage.ui.core.cards.PastelIcon
+import com.wiffles.edupage.ui.core.buttons.buttonGroupShape
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.feedback.ExpressiveRefreshIcon
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
@@ -1764,6 +1765,24 @@ private fun QuickActionsCard(
     onHomework:  (() -> Unit)?,
     haptics:     com.wiffles.edupage.ui.util.AppHaptics,
 ) {
+    val actions = buildList {
+        onCompose?.let {
+            add(QuickAction(stringResource(R.string.overview_action_compose), Icons.Default.Edit, it))
+        }
+        onHomework?.let {
+            add(QuickAction(stringResource(R.string.overview_action_homework), Icons.AutoMirrored.Filled.Assignment, it))
+        }
+        onTimetable?.let {
+            add(QuickAction(stringResource(R.string.overview_action_timetable), Icons.Default.DateRange, it))
+        }
+        onGrades?.let {
+            add(QuickAction(stringResource(R.string.overview_action_grades), Icons.Default.Star, it))
+        }
+        onMeals?.let {
+            add(QuickAction(stringResource(R.string.meals_action_meals), Icons.Default.Restaurant, it))
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
         CardSectionHeader(
             title = stringResource(R.string.overview_quick_actions),
@@ -1771,45 +1790,27 @@ private fun QuickActionsCard(
         )
         Spacer(Modifier.height(4.dp))
 
-        RoundedCardContainer(modifier = Modifier.fillMaxWidth()) {
-            if (onCompose != null) {
+        // A connected button group: the first and last rows keep the large outer
+        // radius, the ones between them get a small inner radius, so the separate
+        // actions read as one expressive control instead of a stack of cards.
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            actions.forEachIndexed { index, action ->
                 FeatureCard(
-                    title = stringResource(R.string.overview_action_compose),
-                    icon  = Icons.Default.Edit,
-                    onClick = onCompose,
-                )
-            }
-            if (onHomework != null) {
-                FeatureCard(
-                    title = stringResource(R.string.overview_action_homework),
-                    icon  = Icons.AutoMirrored.Filled.Assignment,
-                    onClick = onHomework,
-                )
-            }
-            if (onTimetable != null) {
-                FeatureCard(
-                    title = stringResource(R.string.overview_action_timetable),
-                    icon  = Icons.Default.DateRange,
-                    onClick = onTimetable,
-                )
-            }
-            if (onGrades != null) {
-                FeatureCard(
-                    title = stringResource(R.string.overview_action_grades),
-                    icon  = Icons.Default.Star,
-                    onClick = onGrades,
-                )
-            }
-            if (onMeals != null) {
-                FeatureCard(
-                    title = stringResource(R.string.meals_action_meals),
-                    icon  = Icons.Default.Restaurant,
-                    onClick = onMeals,
+                    title = action.title,
+                    icon  = action.icon,
+                    onClick = action.onClick,
+                    shape = buttonGroupShape(index, actions.size),
                 )
             }
         }
     }
 }
+
+private data class QuickAction(
+    val title: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+)
 
 private const val TIMETABLE_COLLAPSED_COUNT = 4
 private const val GRADES_COLLAPSED_COUNT    = 3
