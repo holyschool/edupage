@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.animation.AnimatedContent
@@ -114,7 +115,6 @@ import com.wiffles.edupage.ui.overview.eventIcon
 import com.wiffles.edupage.ui.core.buttons.ExpressiveToggleButtonGroup
 import com.wiffles.edupage.ui.core.buttons.ExpressiveToggleOption
 import com.wiffles.edupage.ui.core.feedback.ExpressiveRefreshIcon
-import com.wiffles.edupage.ui.theme.AppMotion
 import com.wiffles.edupage.ui.theme.ExpressiveCardShape
 import com.wiffles.edupage.ui.theme.Edupage2Theme
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
@@ -549,17 +549,21 @@ private fun DateNavigationBar(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.timetable_previous_day))
                 }
 
+                // Hoisted out of transitionSpec: the motion scheme is a Compose
+                // local, and transitionSpec is not a composable scope.
+                val dateSpatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+                val dateEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                 AnimatedContent(
                     targetState = date,
                     modifier = Modifier.weight(1f),
                     transitionSpec = {
                         val direction = if (targetState.isAfter(initialState)) 1 else -1
                         (
-                            slideInHorizontally(AppMotion.select()) { direction * it / 3 } +
-                                fadeIn(AppMotion.settle())
+                            slideInHorizontally(dateSpatialSpec) { direction * it / 3 } +
+                                fadeIn(dateEffectsSpec)
                             ) togetherWith (
-                            slideOutHorizontally(AppMotion.settle()) { -direction * it / 3 } +
-                                fadeOut(AppMotion.settle())
+                            slideOutHorizontally(dateSpatialSpec) { -direction * it / 3 } +
+                                fadeOut(dateEffectsSpec)
                             )
                     },
                     label = "dateLabel",
@@ -1848,12 +1852,12 @@ private fun WeekDayColumn(
             isToday -> MaterialTheme.colorScheme.secondaryContainer
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        animationSpec = AppMotion.select(),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "dayHeaderColor",
     )
     val headerScale by animateFloatAsState(
         targetValue = if (isSelected) 1.04f else 1f,
-        animationSpec = AppMotion.select(),
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "dayHeaderScale",
     )
 
