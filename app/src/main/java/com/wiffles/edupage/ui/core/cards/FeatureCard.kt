@@ -50,75 +50,75 @@ fun FeatureCard(
         shape = shape,
         color = containerColor,
     ) {
-    ListItem(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled) {
-                haptics.virtualKey()
-                if (showToggle) {
-                    onCheckedChange(!checked)
-                } else {
-                    onClick()
+        ListItem(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled) {
+                    haptics.virtualKey()
+                    if (showToggle) {
+                        onCheckedChange(!checked)
+                    } else {
+                        onClick()
+                    }
+                },
+            headlineContent = {
+                Text(
+                    text = title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            supportingContent = description?.let {
+                {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             },
-        headlineContent = {
-            Text(
-                text = title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        },
-        supportingContent = description?.let {
-            {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        leadingContent = icon?.let {
-            {
-                PastelIcon(icon = it, key = title)
-            }
-        },
-        trailingContent = {
-            if (showToggle) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    VerticalDivider(
-                        modifier = Modifier
-                            .height(32.dp)
-                            .width(1.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(16.dp))
-                    Switch(
-                        checked = if (enabled) checked else false,
-                        onCheckedChange = { value ->
-                            if (enabled) {
-                                haptics.virtualKey()
-                                onCheckedChange(value)
-                            }
-                        },
-                        enabled = enabled,
+            leadingContent = icon?.let {
+                {
+                    PastelIcon(icon = it, key = title)
+                }
+            },
+            trailingContent = {
+                if (showToggle) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        VerticalDivider(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .width(1.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(16.dp))
+                        Switch(
+                            checked = if (enabled) checked else false,
+                            onCheckedChange = { value ->
+                                if (enabled) {
+                                    haptics.virtualKey()
+                                    onCheckedChange(value)
+                                }
+                            },
+                            enabled = enabled,
+                        )
+                    }
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                     )
                 }
-            } else {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                )
-            }
-        },
-        colors = ListItemDefaults.colors(
-            containerColor = Color.Transparent,
-        ),
-    )
+            },
+            colors = ListItemDefaults.colors(
+                containerColor = Color.Transparent,
+            ),
+        )
     }
 }
 
