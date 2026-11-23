@@ -68,15 +68,20 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -106,6 +111,11 @@ import com.wiffles.edupage.ui.overview.eventAccent
 import com.wiffles.edupage.ui.overview.eventDetailLine
 import com.wiffles.edupage.ui.overview.eventIcon
 
+import com.wiffles.edupage.ui.core.buttons.ExpressiveToggleButtonGroup
+import com.wiffles.edupage.ui.core.buttons.ExpressiveToggleOption
+import com.wiffles.edupage.ui.core.feedback.ExpressiveRefreshIcon
+import com.wiffles.edupage.ui.theme.AppMotion
+import com.wiffles.edupage.ui.theme.ExpressiveCardShape
 import com.wiffles.edupage.ui.theme.Edupage2Theme
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
@@ -153,16 +163,6 @@ fun TimetableScreen(
         (uiState as? TimetableUiState.Success)?.isRefreshing == true
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "refresh")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing)
-        ),
-        label = "rotation"
-    )
-
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -178,20 +178,27 @@ fun TimetableScreen(
                     }
                 },
                 actions = {
-                    FilledTonalIconButton(onClick = { haptics.virtualKey(); viewModel.setWeekMode(!weekMode) }) {
-                        Icon(
-                            imageVector = if (weekMode) Icons.Rounded.ViewAgenda else Icons.Rounded.CalendarViewWeek,
-                            contentDescription = stringResource(
-                                if (weekMode) R.string.timetable_view_day else R.string.timetable_view_week
-                            )
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
+                    ExpressiveToggleButtonGroup(
+                        options = listOf(
+                            ExpressiveToggleOption(
+                                value = false,
+                                icon = Icons.Rounded.ViewAgenda,
+                                contentDescription = stringResource(R.string.timetable_view_day),
+                            ),
+                            ExpressiveToggleOption(
+                                value = true,
+                                icon = Icons.Rounded.CalendarViewWeek,
+                                contentDescription = stringResource(R.string.timetable_view_week),
+                            ),
+                        ),
+                        selected = weekMode,
+                        onSelect = { haptics.virtualKey(); viewModel.setWeekMode(it) },
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
                     FilledTonalIconButton(onClick = { haptics.virtualKey(); viewModel.refresh() }) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
+                        ExpressiveRefreshIcon(
+                            isRefreshing = isRefreshing,
                             contentDescription = stringResource(R.string.timetable_refresh),
-                            modifier = Modifier.rotate(if (isRefreshing) rotation else 0f)
                         )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -212,11 +219,7 @@ fun TimetableScreen(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 androidx.compose.animation.AnimatedVisibility(visible = isRefreshing) {
-                    androidx.compose.material3.LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
+                    com.wiffles.edupage.ui.core.feedback.ExpressiveWavyProgressBar()
                 }
 
                 Column(
@@ -388,6 +391,9 @@ fun TimetableScreen(
                                             .scrollMotionBlur(
                                                 lazyListState = listState,
                                                 enabled = MotionBlurGate.forTabs(),
+                                                // Switching day replaces the rows; start the
+                                                // tracker fresh so the index jump isn't a blur.
+                                                resetKey = selectedDate,
                                             ),
                                         contentPadding = PaddingValues(
                                             start = 16.dp, end = 16.dp,
@@ -519,8 +525,6 @@ private fun DateNavigationBar(
     val todayIsWeekend = today.dayOfWeek == java.time.DayOfWeek.SATURDAY ||
                          today.dayOfWeek == java.time.DayOfWeek.SUNDAY
     val showTodayChip = date != today && !(todayIsWeekend && !showWeekends)
-    val dayName = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
-    val formatted = date.format(DateTimeFormatter.ofPattern("d MMM yyyy"))
 
     Row(
         modifier = Modifier
@@ -529,8 +533,10 @@ private fun DateNavigationBar(
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceBright,
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 1.dp,
+            shadowElevation = 2.dp,
         ) {
             Row(
                 modifier = Modifier
@@ -539,24 +545,39 @@ private fun DateNavigationBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                FilledTonalIconButton(onClick = onPreviousDay) {
+                FilledTonalIconButton(onClick = onPreviousDay, shape = CircleShape) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.timetable_previous_day))
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = dayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = formatted,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                AnimatedContent(
+                    targetState = date,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        val direction = if (targetState.isAfter(initialState)) 1 else -1
+                        (
+                            slideInHorizontally(AppMotion.select()) { direction * it / 3 } +
+                                fadeIn(AppMotion.settle())
+                            ) togetherWith (
+                            slideOutHorizontally(AppMotion.settle()) { -direction * it / 3 } +
+                                fadeOut(AppMotion.settle())
+                            )
+                    },
+                    label = "dateLabel",
+                ) { shownDate ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = shownDate.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = shownDate.format(DateTimeFormatter.ofPattern("d MMM yyyy")),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
                 Row(
@@ -576,7 +597,7 @@ private fun DateNavigationBar(
                             }
                         )
                     }
-                    FilledTonalIconButton(onClick = onNextDay) {
+                    FilledTonalIconButton(onClick = onNextDay, shape = CircleShape) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(R.string.timetable_next_day))
                     }
                 }
@@ -598,7 +619,7 @@ private fun LessonCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = ExpressiveCardShape,
         color = colors.container,
         contentColor = colors.content
     ) {
@@ -1038,7 +1059,7 @@ private fun TimetableSkeleton(
 private fun LessonCardSkeleton() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = ExpressiveCardShape,
         color = MaterialTheme.colorScheme.surfaceBright
     ) {
         Row(
@@ -1326,7 +1347,7 @@ private fun EventLessonCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = ExpressiveCardShape,
         color = accent.copy(alpha = 0.14f),
     ) {
         Row(
@@ -1821,18 +1842,35 @@ private fun WeekDayColumn(
     val locale = Locale.getDefault()
     val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).uppercase(locale)
 
+    val headerColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> MaterialTheme.colorScheme.primaryContainer
+            isToday -> MaterialTheme.colorScheme.secondaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = AppMotion.select(),
+        label = "dayHeaderColor",
+    )
+    val headerScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.04f else 1f,
+        animationSpec = AppMotion.select(),
+        label = "dayHeaderScale",
+    )
+
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Surface(
-            color = when {
-                isSelected -> MaterialTheme.colorScheme.primaryContainer
-                isToday -> MaterialTheme.colorScheme.secondaryContainer
-                else -> MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(headerHeight),
+            color = headerColor,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(headerHeight)
+                .graphicsLayer {
+                    scaleX = headerScale
+                    scaleY = headerScale
+                },
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1865,7 +1903,7 @@ private fun WeekDayColumn(
         if (lessons.isEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().height(blockHeight),
             ) {
                 Box(
@@ -1932,7 +1970,7 @@ private fun WeekLessonBlock(
 
     Surface(
         color = containerColor,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth().height(blockHeight),
     ) {
         Column(

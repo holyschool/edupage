@@ -1,9 +1,5 @@
 package com.wiffles.edupage.ui.meals
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +51,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -88,16 +83,6 @@ fun MealsScreen(
 
     val isRefreshing = (uiState as? MealsUiState.Success)?.isRefreshing == true
 
-    val infiniteTransition = rememberInfiniteTransition(label = "meals_refresh")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing)
-        ),
-        label = "rotation"
-    )
-
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -112,10 +97,9 @@ fun MealsScreen(
                 },
                 actions = {
                     FilledTonalIconButton(onClick = { haptics.virtualKey(); viewModel.refresh() }) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
+                        com.wiffles.edupage.ui.core.feedback.ExpressiveRefreshIcon(
+                            isRefreshing = isRefreshing,
                             contentDescription = stringResource(R.string.meals_refresh),
-                            modifier = Modifier.rotate(if (isRefreshing) rotation else 0f),
                         )
                     }
                     Spacer(Modifier.width(8.dp))

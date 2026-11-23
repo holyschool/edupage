@@ -35,14 +35,10 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -77,6 +73,8 @@ import com.wiffles.edupage.ui.about.AboutScreen
 import com.wiffles.edupage.ui.grades.GradesScreen
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.cards.SettingsNavigationRow
+import com.wiffles.edupage.ui.core.navigation.ExpressiveNavItem
+import com.wiffles.edupage.ui.core.navigation.ExpressiveNavigationBar
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.grades.GradesViewModel
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
@@ -148,9 +146,18 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     val isOnline by ConnectivityObserver.isOnline.collectAsState()
 
     LaunchedEffect(pagerState) {
+        // Coming back to Overview used to force a full network reload every single
+        // time, which made tab switches feel heavy and flashed the progress bar. The
+        // view model already refreshes on its own interval, so only nudge it when the
+        // data is genuinely old.
+        var lastNudge = System.currentTimeMillis()
         snapshotFlow { pagerState.currentPage }
             .collect { page ->
-                if (page == 0) overviewVm.refresh()
+                val now = System.currentTimeMillis()
+                if (page == 0 && now - lastNudge > 90_000L) {
+                    lastNudge = now
+                    overviewVm.refresh()
+                }
             }
     }
 
@@ -329,37 +336,20 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     Scaffold(
         bottomBar = {
             if (!anyOverlayOpen) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    tabs.forEachIndexed { index, item ->
-                        val label = stringResource(item.labelRes)
-                        NavigationBarItem(
-                            selected = pagerState.currentPage == index,
-                            onClick = { goToTab(index) },
-                            icon = {
-                                if (index == 1 && unreadMessages > 0) {
-                                    BadgedBox(
-                                        badge = {
-                                            Badge(
-                                                containerColor = MaterialTheme.colorScheme.error,
-                                                contentColor = MaterialTheme.colorScheme.onError,
-                                            ) {
-                                                Text(
-                                                    text = if (unreadMessages > 99) "99+" else unreadMessages.toString(),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                )
-                                            }
-                                        }
-                                    ) {
-                                        Icon(item.icon, contentDescription = label)
-                                    }
-                                } else {
-                                    Icon(item.icon, contentDescription = label)
-                                }
-                            },
-                            label = { Text(label) }
+                val navItems = remember(tabs, unreadMessages) {
+                    tabs.mapIndexed { index, item ->
+                        ExpressiveNavItem(
+                            labelRes = item.labelRes,
+                            icon = item.icon,
+                            badgeCount = if (index == 1) unreadMessages else 0,
                         )
                     }
                 }
+                ExpressiveNavigationBar(
+                    items = navItems,
+                    selectedIndex = pagerState.currentPage,
+                    onSelect = { goToTab(it) },
+                )
             }
         }
     ) { innerPadding ->
@@ -696,17 +686,13 @@ private fun OfflineBanner(modifier: Modifier = Modifier, onRetry: () -> Unit) {
 @Composable
 private fun BottomNavPreview() {
     Edupage2Theme {
-        NavigationBar {
-            tabList(mealsEnabled = true).forEachIndexed { index, item ->
-                val label = stringResource(item.labelRes)
-                NavigationBarItem(
-                    selected = index == 0,
-                    onClick = {},
-                    icon = { Icon(item.icon, contentDescription = label) },
-                    label = { Text(label) }
-                )
-            }
-        }
+        ExpressiveNavigationBar(
+            items = tabList(mealsEnabled = true).map { item ->
+                ExpressiveNavItem(labelRes = item.labelRes, icon = item.icon)
+            },
+            selectedIndex = 0,
+            onSelect = {},
+        )
     }
 }
 

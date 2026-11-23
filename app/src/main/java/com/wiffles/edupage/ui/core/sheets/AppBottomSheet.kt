@@ -18,6 +18,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import com.wiffles.edupage.ui.theme.ExpressiveSheetShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -25,7 +27,8 @@ fun AppBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    shape: Shape = ExpressiveSheetShape,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     scrimColor: Color = BottomSheetDefaults.ScrimColor,
     dragHandle: @Composable (() -> Unit)? = { BottomSheetDefaults.DragHandle() },
     content: @Composable ColumnScope.() -> Unit,
@@ -33,6 +36,7 @@ fun AppBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
+        shape = shape,
         containerColor = containerColor,
         scrimColor = scrimColor,
         dragHandle = dragHandle,

@@ -3,7 +3,7 @@ package com.wiffles.edupage.ui.core.cards
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,7 +46,7 @@ fun PastelIcon(
     Box(
         modifier = modifier
             .size(containerSize)
-            .background(color = pastel, shape = CircleShape),
+            .background(color = pastel, shape = RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -76,7 +76,7 @@ fun PastelInitials(
     Box(
         modifier = modifier
             .size(containerSize)
-            .background(color = pastel, shape = CircleShape),
+            .background(color = pastel, shape = RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Text(

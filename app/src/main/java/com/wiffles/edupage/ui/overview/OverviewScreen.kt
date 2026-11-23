@@ -2,10 +2,6 @@ package com.wiffles.edupage.ui.overview
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -85,7 +81,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
@@ -116,6 +111,7 @@ import com.wiffles.edupage.R
 import com.wiffles.edupage.ui.core.cards.FeatureCard
 import com.wiffles.edupage.ui.core.cards.PastelIcon
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
+import com.wiffles.edupage.ui.core.feedback.ExpressiveRefreshIcon
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
 import com.wiffles.edupage.ui.prepare.PrepareFullscreenDialog
 import com.wiffles.edupage.ui.prepare.PrepareUiState
@@ -123,6 +119,7 @@ import com.wiffles.edupage.ui.prepare.PrepareViewModel
 import com.wiffles.edupage.ui.prepare.PrepareWidgetCard
 import com.wiffles.edupage.ui.core.containers.SectionLabel
 import com.wiffles.edupage.ui.theme.Edupage2Theme
+import com.wiffles.edupage.ui.theme.ExpressiveCardShape
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import java.time.Duration
 import java.time.LocalDate
@@ -159,8 +156,10 @@ fun OverviewScreen(
     val eventsState    by viewModel.eventsState.collectAsState()
     val homeworkItems  by viewModel.homeworkItems.collectAsState()
     val isRefreshing   by viewModel.isRefreshing.collectAsState()
-    val currentTime    by viewModel.currentTime.collectAsState()
-    val showSeconds    by viewModel.showSeconds.collectAsState()
+    // `currentTime` and `showSeconds` are deliberately NOT collected here. Reading a
+    // clock that ticks every second at this level invalidated the whole screen (and
+    // re-ran the LazyColumn content lambda) once a second. They are collected inside
+    // the timetable item only, so a tick recomposes one card at most.
     val timetableRedesign by viewModel.overviewTimetableRedesign.collectAsState()
     val haptics        = rememberAppHaptics()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
@@ -190,14 +189,10 @@ fun OverviewScreen(
                 },
                 actions = {
                     FilledTonalIconButton(onClick = { haptics.click(); viewModel.refresh() }) {
-                        if (isRefreshing) {
-                            RotatingRefreshIcon()
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = stringResource(R.string.overview_refresh),
-                            )
-                        }
+                        ExpressiveRefreshIcon(
+                            isRefreshing = isRefreshing,
+                            contentDescription = stringResource(R.string.overview_refresh),
+                        )
                     }
                     Spacer(Modifier.width(4.dp))
                     FilledTonalIconButton(onClick = { haptics.click(); onSettings() }) {
@@ -220,11 +215,7 @@ fun OverviewScreen(
                 .padding(paddingValues),
         ) {
             AnimatedVisibility(visible = isRefreshing) {
-                androidx.compose.material3.LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                )
+                com.wiffles.edupage.ui.core.feedback.ExpressiveWavyProgressBar()
             }
 
             if (isInitialLoading) {
@@ -275,6 +266,8 @@ fun OverviewScreen(
                     }
 
                     item(key = "timetable") {
+                        val currentTime by viewModel.currentTime.collectAsState()
+                        val showSeconds by viewModel.showSeconds.collectAsState()
                         TimetableCard(
                             state = timetableState,
                             eventsState = eventsState,
@@ -359,24 +352,6 @@ fun OverviewScreen(
     if (showPrepare) {
         PrepareFullscreenDialog(onClose = { showPrepare = false })
     }
-}
-
-@Composable
-private fun RotatingRefreshIcon() {
-    val infiniteTransition = rememberInfiniteTransition(label = "refresh")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing)
-        ),
-        label = "rotation"
-    )
-    Icon(
-        imageVector = Icons.Default.Refresh,
-        contentDescription = stringResource(R.string.overview_refresh),
-        modifier = Modifier.rotate(rotation),
-    )
 }
 
 @Composable
@@ -555,7 +530,7 @@ private fun RetryButton(onRetry: () -> Unit) {
 @Composable
 private fun ErrorMessageBanner(text: String) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.errorContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -795,7 +770,7 @@ private fun TimetableCardContent(
 @Composable
 private fun CurrentLessonBanner(lesson: Lesson, currentTime: LocalTime, showSeconds: Boolean) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Row(
@@ -1899,7 +1874,7 @@ private fun OverviewCard(content: @Composable () -> Unit) {
     RoundedCardContainer(modifier = Modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = ExpressiveCardShape,
             color = MaterialTheme.colorScheme.surfaceBright,
         ) {
             Box(modifier = Modifier.padding(16.dp)) {
@@ -1931,7 +1906,7 @@ private fun gradeColor(grade: Double): Color = when {
 @Composable
 private fun NextBellBar(label: String) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
         modifier = Modifier.fillMaxWidth(),
     ) {

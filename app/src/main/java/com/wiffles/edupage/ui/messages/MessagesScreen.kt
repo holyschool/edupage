@@ -1,10 +1,6 @@
 package com.wiffles.edupage.ui.messages
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -722,20 +718,7 @@ fun MessagesScreen(
 
 @Composable
 private fun RotatingRefreshIcon() {
-    val infiniteTransition = rememberInfiniteTransition(label = "refresh")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing)
-        ),
-        label = "rotation"
-    )
-    Icon(
-        imageVector = Icons.Default.Refresh,
-        contentDescription = stringResource(R.string.messages_refresh),
-        modifier = Modifier.rotate(rotation),
-    )
+    com.wiffles.edupage.ui.core.feedback.ExpressiveLoadingIndicator()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

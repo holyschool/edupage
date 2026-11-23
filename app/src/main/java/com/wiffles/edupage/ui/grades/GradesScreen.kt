@@ -65,10 +65,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.mutableStateListOf
@@ -134,16 +130,6 @@ fun GradesScreen(
 
     val isRefreshing = (uiState as? GradesUiState.Success)?.isRefreshing == true
 
-    val infiniteTransition = rememberInfiniteTransition(label = "refresh")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing)
-        ),
-        label = "rotation"
-    )
-
     val hasAnyNew = (uiState as? GradesUiState.Success)?.hasAnyNew == true
 
     LaunchedEffect(showPrediction, uiState) {
@@ -184,10 +170,9 @@ fun GradesScreen(
                         Spacer(Modifier.width(4.dp))
                     }
                     FilledTonalIconButton(onClick = { haptics.virtualKey(); viewModel.refresh() }) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
+                        com.wiffles.edupage.ui.core.feedback.ExpressiveRefreshIcon(
+                            isRefreshing = isRefreshing,
                             contentDescription = stringResource(R.string.grades_refresh),
-                            modifier = Modifier.rotate(if (isRefreshing) rotation else 0f)
                         )
                     }
                     if (canPredict) {
