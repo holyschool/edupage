@@ -182,6 +182,12 @@ class SettingsViewModel @Inject constructor(
     private val _mealsEnabled = MutableStateFlow(appPreferences.mealsEnabled)
     val mealsEnabled: StateFlow<Boolean> = _mealsEnabled.asStateFlow()
 
+    private val _prepareEnabled = MutableStateFlow(appPreferences.prepareEnabled)
+    val prepareEnabled: StateFlow<Boolean> = _prepareEnabled.asStateFlow()
+
+    private val _experimentalUi = MutableStateFlow(appPreferences.experimentalUi)
+    val experimentalUi: StateFlow<Boolean> = _experimentalUi.asStateFlow()
+
     private val _compactTimetable = MutableStateFlow(appPreferences.compactTimetable)
     val compactTimetable: StateFlow<Boolean> = _compactTimetable.asStateFlow()
 
@@ -477,6 +483,16 @@ class SettingsViewModel @Inject constructor(
     fun setMealsEnabled(value: Boolean) {
         appPreferences.mealsEnabled = value
         _mealsEnabled.value = value
+    }
+
+    fun setPrepareEnabled(value: Boolean) {
+        appPreferences.prepareEnabled = value
+        _prepareEnabled.value = value
+    }
+
+    fun setExperimentalUi(value: Boolean) {
+        appPreferences.experimentalUi = value
+        _experimentalUi.value = value
     }
 
     fun setCompactTimetable(value: Boolean) {

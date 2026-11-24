@@ -4,6 +4,8 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.fillMaxSize
@@ -178,7 +180,7 @@ fun <T> BlurStepTransition(
 @Composable
 fun OverlayTransition(
     visible: Boolean,
-    durationMs: Int = 320,
+    durationMs: Int = 360,
     motionBlur: Boolean = true,
     content: @Composable () -> Unit,
 ) {
@@ -188,9 +190,20 @@ fun OverlayTransition(
     LaunchedEffect(visible) {
         if (visible) {
             rendered = true
-            progress.animateTo(1f, androidx.compose.animation.core.tween(durationMs))
+            // The overlays (Settings especially) compose a lot of content. Give that first
+            // composition a frame while the panel is still parked off-screen, so the animation
+            // starts from a steady frame instead of dropping the first few.
+            withFrameNanos { }
+            progress.animateTo(
+                targetValue = 1f,
+                // Essentials' push: the incoming panel springs in from a third of the width.
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+            )
         } else {
-            progress.animateTo(0f, androidx.compose.animation.core.tween(durationMs))
+            progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMs, easing = FastOutSlowInEasing),
+            )
             rendered = false
         }
     }
@@ -200,7 +213,9 @@ fun OverlayTransition(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationX = (1f - progress.value) * size.width
+                    // Slides the panel in from the right while fading, like Essentials' page push.
+                    translationX = (1f - progress.value) * size.width / 3f
+                    alpha = progress.value.coerceIn(0f, 1f)
                 }
                 .then(if (motionBlur) Modifier.transitionMotionBlur(progress.value) else Modifier),
         ) {

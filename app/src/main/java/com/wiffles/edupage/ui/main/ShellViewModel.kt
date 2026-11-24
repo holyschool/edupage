@@ -29,4 +29,11 @@ class ShellViewModel @Inject constructor(
 
     val defaultTab: StateFlow<Int> = appPreferences.defaultTabFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, appPreferences.defaultTab)
+
+    /** Essentials-style floating bar with a blurred backdrop instead of the compact nav bar. */
+    val experimentalUi: StateFlow<Boolean> = appPreferences.experimentalUiFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, appPreferences.experimentalUi)
+
+    val prepareEnabled: StateFlow<Boolean> = appPreferences.prepareEnabledFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, appPreferences.prepareEnabled)
 }

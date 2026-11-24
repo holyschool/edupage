@@ -1147,6 +1147,10 @@
 
     <string name="settings_meals_enabled">Meals / Canteen</string>
     <string name="settings_meals_enabled_desc">Show the Meals tab with canteen information.</string>
+    <string name="settings_prepare_enabled">Prepare card</string>
+    <string name="settings_prepare_enabled_desc">Show the Prepare card on the overview screen.</string>
+    <string name="settings_experimental_ui">Experimental UI</string>
+    <string name="settings_experimental_ui_desc">Use the floating Essentials-style navigation bar with a blurred backdrop.</string>
 
     <string name="grade_details_title">Grade details</string>
     <string name="grade_details_score">Score</string>

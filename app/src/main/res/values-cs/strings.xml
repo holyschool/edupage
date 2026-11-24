@@ -493,6 +493,10 @@
 
     <string name="settings_meals_enabled">Jídelnice / Kredit</string>
     <string name="settings_meals_enabled_desc">Zobrazit záložku Jídelnice s informacemi o jídelně.</string>
+    <string name="settings_prepare_enabled">Karta Příprava</string>
+    <string name="settings_prepare_enabled_desc">Zobrazit kartu Příprava na přehledu.</string>
+    <string name="settings_experimental_ui">Experimentální UI</string>
+    <string name="settings_experimental_ui_desc">Použít plovoucí navigační lištu ve stylu Essentials s rozostřeným pozadím.</string>
 
     <string name="grade_details_title">Detaily známky</string>
     <string name="grade_details_score">Stupeň</string>

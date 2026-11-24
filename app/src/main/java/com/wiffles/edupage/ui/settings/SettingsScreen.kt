@@ -984,6 +984,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.generalDetail(
                 selectedOption = defaultTab,
                 onOptionSelected = { viewModel.setDefaultTab(it) }
             )
+            val prepareEnabled by viewModel.prepareEnabled.collectAsState()
+            IconToggleItem(
+                icon = Icons.Rounded.EditNote,
+                title = stringResource(R.string.settings_prepare_enabled),
+                description = stringResource(R.string.settings_prepare_enabled_desc),
+                checked = prepareEnabled,
+                onCheckedChange = { viewModel.setPrepareEnabled(it) }
+            )
             SettingsNavigationRow(
                 title = stringResource(R.string.settings_clear_caches),
                 description = stringResource(R.string.settings_clear_caches_desc),
@@ -1362,6 +1370,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.experimentalDetail(
                 description = stringResource(R.string.settings_subject_icons_desc),
                 checked = subjectIconsEnabled,
                 onCheckedChange = { viewModel.setSubjectIconsEnabled(it) },
+            )
+            val experimentalUi by viewModel.experimentalUi.collectAsState()
+            IconToggleItem(
+                icon = Icons.Rounded.Science,
+                title = stringResource(R.string.settings_experimental_ui),
+                description = stringResource(R.string.settings_experimental_ui_desc),
+                checked = experimentalUi,
+                onCheckedChange = { viewModel.setExperimentalUi(it) }
             )
             AnimatedVisibility(visible = subjectIconsEnabled) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

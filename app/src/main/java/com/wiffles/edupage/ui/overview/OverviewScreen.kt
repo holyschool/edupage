@@ -147,8 +147,8 @@ fun OverviewScreen(
     onAiFlashcards: (() -> Unit)? = null,
     onAiChat: (() -> Unit)? = null,
     mealsEnabled: Boolean = true,
+    prepareEnabled: Boolean = true,
     viewModel: OverviewViewModel = hiltViewModel(),
-    prepareViewModel: PrepareViewModel = hiltViewModel(),
 ) {
     val timetableState by viewModel.timetableState.collectAsState()
     val gradesState    by viewModel.gradesState.collectAsState()
@@ -166,9 +166,6 @@ fun OverviewScreen(
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
     val overviewListState = rememberLazyListState()
     var showPrepare    by remember { mutableStateOf(false) }
-
-    val prepareState by prepareViewModel.uiState.collectAsState()
-    val preparedMap  by prepareViewModel.preparedMap.collectAsState()
 
     val isInitialLoading = timetableState is TimetableOverviewState.Loading &&
         gradesState is GradesOverviewState.Loading &&
@@ -253,17 +250,22 @@ fun OverviewScreen(
                         )
                     }
 
-                    item(key = "prepare") {
-                        val prepareSuccess = prepareState as? PrepareUiState.Success
-                        val prepareTotal = prepareSuccess?.lessons?.size
-                        val prepareDone = prepareSuccess?.let { s ->
-                            (preparedMap[s.date.toString()]?.size ?: 0).coerceAtMost(s.lessons.size)
-                        } ?: 0
-                        PrepareWidgetCard(
-                            totalCount = prepareTotal,
-                            preparedCount = prepareDone,
-                            onClick = { showPrepare = true },
-                        )
+                    if (prepareEnabled) {
+                        item(key = "prepare") {
+                            val prepareViewModel: PrepareViewModel = hiltViewModel()
+                            val prepareState by prepareViewModel.uiState.collectAsState()
+                            val preparedMap by prepareViewModel.preparedMap.collectAsState()
+                            val prepareSuccess = prepareState as? PrepareUiState.Success
+                            val prepareTotal = prepareSuccess?.lessons?.size
+                            val prepareDone = prepareSuccess?.let { s ->
+                                (preparedMap[s.date.toString()]?.size ?: 0).coerceAtMost(s.lessons.size)
+                            } ?: 0
+                            PrepareWidgetCard(
+                                totalCount = prepareTotal,
+                                preparedCount = prepareDone,
+                                onClick = { showPrepare = true },
+                            )
+                        }
                     }
 
                     item(key = "timetable") {

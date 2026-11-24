@@ -1,13 +1,21 @@
 package com.wiffles.edupage.ui.main
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -59,11 +68,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.wiffles.edupage.MainActivity
 import com.wiffles.edupage.R
 import com.wiffles.edupage.data.AccountEvents
@@ -75,10 +86,14 @@ import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.cards.SettingsNavigationRow
 import com.wiffles.edupage.ui.core.navigation.ExpressiveNavItem
 import com.wiffles.edupage.ui.core.navigation.ExpressiveNavigationBar
+import com.wiffles.edupage.ui.core.navigation.FloatingNavItem
+import com.wiffles.edupage.ui.core.navigation.FloatingNavigationBar
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
 import com.wiffles.edupage.ui.messages.MessagesScreen
 import com.wiffles.edupage.ui.modifiers.OverlayTransition
+import com.wiffles.edupage.ui.modifiers.progressiveBottomBlur
+import com.wiffles.edupage.ui.modifiers.rememberProgressiveBlurAvailable
 import com.wiffles.edupage.ui.overview.OverviewScreen
 import com.wiffles.edupage.ui.meals.MealsScreen
 import com.wiffles.edupage.ui.overview.OverviewViewModel
@@ -122,6 +137,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     val mealsEnabled by shellVm.mealsEnabled.collectAsState()
     val aiStudyEnabled by shellVm.aiQuizEnabled.collectAsState()
     val defaultTabPref by shellVm.defaultTab.collectAsState()
+    val experimentalUi by shellVm.experimentalUi.collectAsState()
+    val prepareEnabled by shellVm.prepareEnabled.collectAsState()
     val tabs = tabList(mealsEnabled)
     val pagerState = rememberPagerState(initialPage = defaultTabPref.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))) { tabs.size }
     val activity = LocalContext.current as? android.app.Activity
@@ -206,7 +223,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         }
 
         if (targetPage != null) {
-            pagerState.animateScrollToPage(targetPage)
+            pagerState.scrollToPage(targetPage)
         }
         if (deepLinkInfo.target == DeepLinkHelper.TARGET_HOMEWORK) {
             showHomework = true
@@ -293,12 +310,22 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     fun goToTab(index: Int) {
         haptics.tick()
         closeAllOverlays()
-        scope.launch { pagerState.animateScrollToPage(index) }
+        // Bottom navigation switches destinations instantly, like Material's own bars. Animating
+        // the pager would compose every tab in between, and each of those builds a whole screen
+        // and its view models, which shows up as a long stutter before the target tab appears.
+        scope.launch { pagerState.scrollToPage(index) }
     }
 
     val anyOverlayOpen = showAbout || showSettings || showDeveloperOptions || showHomework ||
         showAssignments || showAcademics || showCloud || showAiQuiz || showAiFlashcards || showAiChat
     val backEnabled = anyOverlayOpen || pagerState.currentPage != 0
+    // Scale/fade the shell back a touch while an overlay is on top, mirroring the way Essentials
+    // pushes a new screen over a slightly recessed one.
+    val overlayContentProgress by animateFloatAsState(
+        targetValue = if (anyOverlayOpen) 1f else 0f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "overlayContent",
+    )
     deepLinkDetail?.let { detail ->
         DeepLinkSheet(
             detail = detail,
@@ -328,13 +355,23 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             showAcademics -> showAcademics = false
             showCloud -> showCloud = false
             showSettings -> showSettings = false
-            else         -> scope.launch { pagerState.animateScrollToPage(0) }
+            else         -> scope.launch { pagerState.scrollToPage(0) }
         }
     }
 
     Scaffold(
         bottomBar = {
-            if (!anyOverlayOpen) {
+            AnimatedVisibility(
+                visible = !anyOverlayOpen && !experimentalUi,
+                enter = expandVertically(
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    expandFrom = Alignment.Bottom,
+                ) + fadeIn(tween(durationMillis = 200)),
+                exit = shrinkVertically(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                    shrinkTowards = Alignment.Bottom,
+                ) + fadeOut(tween(durationMillis = 160)),
+            ) {
                 val navItems = remember(tabs, unreadMessages) {
                     tabs.mapIndexed { index, item ->
                         ExpressiveNavItem(
@@ -353,6 +390,18 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         }
     ) { innerPadding ->
 
+        // With the floating bar the content runs edge-to-edge behind it, so screens need extra
+        // bottom padding to keep their last row reachable instead of hidden under the bar.
+        val screenPadding = if (experimentalUi) {
+            PaddingValues(
+                top = innerPadding.calculateTopPadding(),
+                bottom = innerPadding.calculateBottomPadding() + 104.dp,
+            )
+        } else {
+            innerPadding
+        }
+        val blurAvailable = rememberProgressiveBlurAvailable()
+
         Box(Modifier.fillMaxSize()) {
             if (!isOnline) {
                 OfflineBanner(
@@ -364,7 +413,18 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             }
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .progressiveBottomBlur(
+                        enabled = experimentalUi && blurAvailable,
+                    )
+                    .graphicsLayer {
+                        val p = overlayContentProgress
+                        val scale = 1f - 0.06f * p
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 1f - 0.45f * p
+                    },
                 userScrollEnabled = !showAbout &&
                     !(tabs.getOrNull(pagerState.currentPage)?.labelRes == R.string.tab_timetable && timetableWeekMode),
                 beyondViewportPageCount = 0,
@@ -373,34 +433,70 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 when (tabs[page].labelRes) {
                     R.string.tab_overview -> {
                         OverviewScreen(
-                            innerPadding,
+                            screenPadding,
                             viewModel       = overviewVm,
                             onSettings      = goToSettings,
-                            onGoToMessages  = { scope.launch { pagerState.animateScrollToPage(1) } },
-                            onGoToTimetable = { scope.launch { pagerState.animateScrollToPage(2) } },
-                            onGoToGrades    = { scope.launch { pagerState.animateScrollToPage(3) } },
-                            onGoToMeals     = if (mealsEnabled) { { scope.launch { pagerState.animateScrollToPage(4) } } } else { null },
+                            onGoToMessages  = { scope.launch { pagerState.scrollToPage(1) } },
+                            onGoToTimetable = { scope.launch { pagerState.scrollToPage(2) } },
+                            onGoToGrades    = { scope.launch { pagerState.scrollToPage(3) } },
+                            onGoToMeals     = if (mealsEnabled) { { scope.launch { pagerState.scrollToPage(4) } } } else { null },
                             onHomework      = { showHomework = true },
                             aiStudyEnabled  = aiStudyEnabled,
                             onAiQuiz        = { showAiQuiz = true },
                             onAiFlashcards  = { showAiFlashcards = true },
                             onAiChat        = { showAiChat = true },
                             mealsEnabled    = mealsEnabled,
+                            prepareEnabled  = prepareEnabled,
                         )
                         StartupTrace.mark("overview composed")
                     }
-                    R.string.tab_messages -> MessagesScreen(innerPadding)
+                    R.string.tab_messages -> MessagesScreen(screenPadding)
                     R.string.tab_timetable -> TimetableScreen(
-                        innerPadding,
+                        screenPadding,
                         onWeekModeChanged = { timetableWeekMode = it },
                     )
-                    R.string.tab_grades -> GradesScreen(innerPadding)
-                    R.string.tab_meals -> MealsScreen(innerPadding)
+                    R.string.tab_grades -> GradesScreen(screenPadding)
+                    R.string.tab_meals -> MealsScreen(screenPadding)
                 }
+            }
+
+            val floatingItems = remember(tabs, unreadMessages) {
+                tabs.mapIndexed { index, item ->
+                    FloatingNavItem(
+                        labelRes = item.labelRes,
+                        icon = item.icon,
+                        badgeCount = if (index == 1) unreadMessages else 0,
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = experimentalUi && !anyOverlayOpen,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(2f),
+                // Essentials' toolbar springs in from below and retreats the same way while the
+                // incoming panel slides over the top, so the bar never blinks out mid-transition.
+                enter = slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
+                    initialOffsetY = { it },
+                ) + fadeIn(tween(durationMillis = 200)),
+                exit = slideOutVertically(
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                    targetOffsetY = { it },
+                ) + fadeOut(tween(durationMillis = 180)),
+            ) {
+                FloatingNavigationBar(
+                    items = floatingItems,
+                    selectedIndex = pagerState.currentPage,
+                    onSelect = { goToTab(it) },
+                )
             }
 
             OverlayTransition(
                 visible = showSettings,
+                // Settings is the heaviest panel in the app; skip the full-screen motion-blur
+                // shader for it so the spring/fade stays at frame rate on mid-range devices.
+                motionBlur = false,
             ) {
                     SettingsScreen(
                         bottomPadding = innerPadding,

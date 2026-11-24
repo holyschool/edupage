@@ -490,6 +490,10 @@
 
     <string name="settings_meals_enabled">Jedálne / Kredit</string>
     <string name="settings_meals_enabled_desc">Zobraziť záložku Jedálne s informáciami o jedálni.</string>
+    <string name="settings_prepare_enabled">Karta Príprava</string>
+    <string name="settings_prepare_enabled_desc">Zobraziť kartu Príprava na prehľade.</string>
+    <string name="settings_experimental_ui">Experimentálne UI</string>
+    <string name="settings_experimental_ui_desc">Použiť plávajúci navigačný panel v štýle Essentials s rozmazaným pozadím.</string>
 
     <string name="grade_details_title">Detaily známky</string>
     <string name="grade_details_score">Stupeň</string>

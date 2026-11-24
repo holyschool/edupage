@@ -205,6 +205,8 @@ class AppPreferences @Inject constructor(
         private const val KEY_GRADES_SEEDED = "grades_seeded"
         private const val KEY_HOMEWORK_OVERDUE_SEEDED = "homework_overdue_seeded"
         private const val KEY_MEALS_ENABLED = "meals_enabled"
+        private const val KEY_PREPARE_ENABLED = "prepare_enabled"
+        private const val KEY_EXPERIMENTAL_UI = "experimental_ui"
         private const val KEY_LIVE_CLASS_NOTIF = "live_class_notif"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
@@ -474,6 +476,16 @@ class AppPreferences @Inject constructor(
         get() = prefs.getBoolean(KEY_MEALS_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_MEALS_ENABLED, value).apply()
 
+    /** Show the "Prepare" card on the overview screen. */
+    var prepareEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PREPARE_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_PREPARE_ENABLED, value).apply()
+
+    /** Experimental Essentials-style floating bottom bar with a blurred backdrop. */
+    var experimentalUi: Boolean
+        get() = prefs.getBoolean(KEY_EXPERIMENTAL_UI, false)
+        set(value) = prefs.edit().putBoolean(KEY_EXPERIMENTAL_UI, value).apply()
+
     var liveClassNotif: Boolean
         get() = prefs.getBoolean(KEY_LIVE_CLASS_NOTIF, false)
         set(value) = prefs.edit().putBoolean(KEY_LIVE_CLASS_NOTIF, value).apply()
@@ -535,6 +547,16 @@ class AppPreferences @Inject constructor(
     val mealsEnabledFlow: Flow<Boolean> = prefFlow(
         key = KEY_MEALS_ENABLED,
         current = { mealsEnabled },
+    )
+
+    val prepareEnabledFlow: Flow<Boolean> = prefFlow(
+        key = KEY_PREPARE_ENABLED,
+        current = { prepareEnabled },
+    )
+
+    val experimentalUiFlow: Flow<Boolean> = prefFlow(
+        key = KEY_EXPERIMENTAL_UI,
+        current = { experimentalUi },
     )
 
     var compactTimetable: Boolean
