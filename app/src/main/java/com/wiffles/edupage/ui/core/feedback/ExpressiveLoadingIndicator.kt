@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -44,7 +45,9 @@ fun ExpressiveRefreshIcon(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     icon: ImageVector = Icons.Default.Refresh,
-    idleTint: Color = Color.Unspecified,
+    // `Color.Unspecified` disables tinting entirely, which let the icon's baked-in black show
+    // through. Default to the ambient content colour so it follows the top bar in both themes.
+    idleTint: Color = LocalContentColor.current,
 ) {
     if (isRefreshing) {
         val label = contentDescription

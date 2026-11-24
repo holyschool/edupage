@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -48,6 +50,13 @@ fun <T> ExpressiveToggleButtonGroup(
                 checked = option.value == selected,
                 onCheckedChange = { checked -> if (checked) onSelect(option.value) },
                 shapes = shapes,
+                // The M3 default checked colours are `primary` on `onPrimary`, which in a dark
+                // dynamic theme leaves a very light pill with a dark icon. Container tone reads
+                // better and keeps the selected segment tied to the app accent.
+                colors = ToggleButtonDefaults.colors(
+                    checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
                 content = {
                     Icon(
                         imageVector = option.icon,
