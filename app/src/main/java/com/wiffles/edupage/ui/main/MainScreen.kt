@@ -395,7 +395,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         val screenPadding = if (experimentalUi) {
             PaddingValues(
                 top = innerPadding.calculateTopPadding(),
-                bottom = innerPadding.calculateBottomPadding() + 104.dp,
+                bottom = innerPadding.calculateBottomPadding() + 88.dp,
             )
         } else {
             innerPadding
@@ -420,9 +420,12 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                     )
                     .graphicsLayer {
                         val p = overlayContentProgress
-                        val scale = 1f - 0.06f * p
+                        // Recede like Essentials' underlay: scale back, drift left and dim while
+                        // the incoming panel is on top; reverse smoothly when it pops out.
+                        val scale = 1f - 0.08f * p
                         scaleX = scale
                         scaleY = scale
+                        translationX = -0.12f * size.width * p
                         alpha = 1f - 0.45f * p
                     },
                 userScrollEnabled = !showAbout &&

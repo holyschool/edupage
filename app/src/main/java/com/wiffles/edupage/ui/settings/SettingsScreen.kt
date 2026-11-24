@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
@@ -205,12 +206,20 @@ fun SettingsScreen(
     fun openSectionAnimated(section: SettingsSection) {
         haptics.virtualKey()
         openSection = section
-        scope.launch { detailOffset.animateTo(0f, tween(PUSH_DURATION)) }
+        scope.launch {
+            detailOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+            )
+        }
     }
 
     fun closeSectionAnimated() {
         scope.launch {
-            detailOffset.animateTo(1f, tween(PUSH_DURATION))
+            detailOffset.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+            )
             openSection = null
         }
     }
@@ -223,7 +232,10 @@ fun SettingsScreen(
             closeSectionAnimated()
         } catch (e: java.util.concurrent.CancellationException) {
             scope.launch {
-                detailOffset.animateTo(0f, tween(300))
+                detailOffset.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+                )
             }
         }
     }
@@ -313,7 +325,12 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = detailOffset.value * size.width
+                        val p = detailOffset.value
+                        translationX = p * size.width
+                        val scale = 1f - p * 0.05f
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 1f - p * 0.25f
                     }
                     .transitionMotionBlur(detailOffset.value)
             ) {

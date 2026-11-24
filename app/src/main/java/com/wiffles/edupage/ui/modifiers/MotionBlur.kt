@@ -4,7 +4,6 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
@@ -180,15 +179,16 @@ fun <T> BlurStepTransition(
 @Composable
 fun OverlayTransition(
     visible: Boolean,
-    durationMs: Int = 360,
     motionBlur: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     var rendered by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(visible) }
+    var closing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val progress = remember { Animatable(if (visible) 1f else 0f) }
 
     LaunchedEffect(visible) {
         if (visible) {
+            closing = false
             rendered = true
             // The overlays (Settings especially) compose a lot of content. Give that first
             // composition a frame while the panel is still parked off-screen, so the animation
@@ -200,11 +200,14 @@ fun OverlayTransition(
                 animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
             )
         } else {
+            closing = true
+            // Essentials' pop: the panel springs fully out to the right while shrinking a touch.
             progress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMs, easing = FastOutSlowInEasing),
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
             )
             rendered = false
+            closing = false
         }
     }
 
@@ -213,9 +216,14 @@ fun OverlayTransition(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    // Slides the panel in from the right while fading, like Essentials' page push.
-                    translationX = (1f - progress.value) * size.width / 3f
-                    alpha = progress.value.coerceIn(0f, 1f)
+                    val p = progress.value.coerceIn(0f, 1f)
+                    // Push enters from a third of the width; pop leaves across the whole width.
+                    translationX = (1f - p) * size.width * (if (closing) 1f else 1f / 3f)
+                    // Only the popped panel shrinks (to 0.95), matching Essentials' pop.
+                    val scale = if (closing) 1f - (1f - p) * 0.05f else 1f
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = p
                 }
                 .then(if (motionBlur) Modifier.transitionMotionBlur(progress.value) else Modifier),
         ) {
