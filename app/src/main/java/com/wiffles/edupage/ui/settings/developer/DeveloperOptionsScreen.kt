@@ -168,7 +168,7 @@ fun DeveloperOptionsScreen(
                         This mock body exercises the release-notes renderer.
                     """.trimIndent(),
                     downloadUrl = "",
-                    pageUrl = "https://github.com/holyschool/app/releases",
+                    pageUrl = "https://github.com/holyschool/edupage/releases",
                 ),
                 downloadProgress = null,
                 onDownload = { showUpdatePreview = false },

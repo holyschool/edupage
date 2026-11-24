@@ -4,28 +4,30 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
@@ -33,28 +35,26 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -70,23 +70,27 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.edupage.api.model.EduCloudFile
 import com.edupage.api.model.people.EduAccount
 import com.wiffles.edupage.R
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.containers.SectionLabel
-import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
+import com.wiffles.edupage.ui.core.feedback.ExpressiveLoadingIndicator
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.InputStream
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Full-screen composer for messages and polls. It replaces the old sheet-based
+ * composer with a reachable bottom action bar, a clear recipient flow, an
+ * expressive mode switch and a roomier editor.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ComposeScreen(
     recipientsState: RecipientsState,
@@ -101,16 +105,15 @@ fun ComposeScreen(
     val contentResolver = context.contentResolver
     val haptics = rememberAppHaptics()
     val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var isFullScreen by remember { mutableStateOf(false) }
     var isPollMode by remember { mutableStateOf(false) }
     var isImportant by remember { mutableStateOf(false) }
     var bodyText by remember { mutableStateOf(TextFieldValue("")) }
     var searchQuery by remember { mutableStateOf("") }
+    var isUploading by remember { mutableStateOf(false) }
     val selectedRecipients = remember { mutableStateListOf<EduAccount>() }
-    var attachments = remember { mutableStateListOf<EduCloudFile>() }
-    var pollAnswers = remember { mutableStateListOf<String>() }
+    val attachments = remember { mutableStateListOf<EduCloudFile>() }
+    val pollAnswers = remember { mutableStateListOf("", "") }
     var pollQuestion by remember { mutableStateOf("") }
     var pollAnonymous by remember { mutableStateOf(false) }
     var pollSingleChoice by remember { mutableStateOf(false) }
@@ -128,581 +131,352 @@ fun ComposeScreen(
         onResult = { uri ->
             if (uri != null) {
                 scope.launch {
+                    isUploading = true
                     try {
                         val file = uriToFile(context, contentResolver, uri)
                         if (file != null) {
                             attachments.add(viewModel.uploadFile(file))
                         }
                     } catch (_: Exception) {
+                    } finally {
+                        isUploading = false
                     }
                 }
             }
         },
     )
 
+    val canSend = selectedRecipients.isNotEmpty() && !isSending && if (isPollMode) {
+        pollQuestion.isNotBlank() && pollAnswers.any { it.isNotBlank() }
+    } else {
+        bodyText.text.isNotBlank()
+    }
+
     fun doSend() {
-        if (selectedRecipients.isEmpty()) return
+        if (!canSend) return
         if (isPollMode) {
-            if (pollQuestion.isBlank() || pollAnswers.all { it.isBlank() }) return
             onPollSend(
-                selectedRecipients.toList(), pollQuestion,
-                pollAnswers.filter { it.isNotBlank() }, pollAnonymous, pollSingleChoice,
+                selectedRecipients.toList(),
+                pollQuestion,
+                pollAnswers.filter { it.isNotBlank() },
+                pollAnonymous,
+                pollSingleChoice,
             )
         } else {
-            if (bodyText.text.isBlank()) return
             onSend(selectedRecipients.toList(), bodyText.text, isImportant, attachments)
         }
         onDismiss()
     }
 
-    if (isFullScreen) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            FullScreenContent(
-                isPollMode = isPollMode,
-                onTogglePollMode = { haptics.virtualKey(); isPollMode = !isPollMode },
-                isImportant = isImportant,
-                onToggleImportant = { haptics.virtualKey(); isImportant = !isImportant },
-                bodyText = bodyText,
-                onBodyTextChange = { bodyText = it },
-                searchQuery = searchQuery,
-                onSearchChange = { searchQuery = it },
-                recipientsState = recipientsState,
-                filteredRecipients = filteredRecipients,
-                selectedRecipients = selectedRecipients,
-                onToggleRecipient = { haptics.virtualKey(); if (it in selectedRecipients) selectedRecipients.remove(it) else selectedRecipients.add(it) },
-                attachments = attachments,
-                onPickAttachment = { attachmentLauncher.launch(arrayOf("*/*")) },
-                onRemoveAttachment = { attachments.removeAt(it) },
-                pollQuestion = pollQuestion,
-                onPollQuestionChange = { pollQuestion = it },
-                pollAnswers = pollAnswers,
-                onPollAnswersChange = { pollAnswers.clear(); pollAnswers.addAll(it) },
-                onAddPollAnswer = { haptics.virtualKey(); pollAnswers.add("") },
-                onRemovePollAnswer = { pollAnswers.removeAt(it) },
-                pollAnonymous = pollAnonymous,
-                onTogglePollAnonymous = { haptics.virtualKey(); pollAnonymous = !pollAnonymous },
-                pollSingleChoice = pollSingleChoice,
-                onTogglePollSingleChoice = { haptics.virtualKey(); pollSingleChoice = !pollSingleChoice },
-                isSending = isSending,
-                onSend = { haptics.click(); doSend() },
-                onExitFullScreen = { haptics.virtualKey(); isFullScreen = false },
-            )
-        }
-    } else {
-        AppBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = sheetState,
-        ) {
-            SheetContent(
-                isPollMode = isPollMode,
-                onTogglePollMode = { haptics.virtualKey(); isPollMode = !isPollMode },
-                isImportant = isImportant,
-                onToggleImportant = { haptics.virtualKey(); isImportant = !isImportant },
-                bodyText = bodyText,
-                onBodyTextChange = { bodyText = it },
-                searchQuery = searchQuery,
-                onSearchChange = { searchQuery = it },
-                recipientsState = recipientsState,
-                filteredRecipients = filteredRecipients,
-                selectedRecipients = selectedRecipients,
-                onToggleRecipient = { haptics.virtualKey(); if (it in selectedRecipients) selectedRecipients.remove(it) else selectedRecipients.add(it) },
-                attachments = attachments,
-                onPickAttachment = { attachmentLauncher.launch(arrayOf("*/*")) },
-                onRemoveAttachment = { attachments.removeAt(it) },
-                pollQuestion = pollQuestion,
-                onPollQuestionChange = { pollQuestion = it },
-                pollAnswers = pollAnswers,
-                onPollAnswersChange = { pollAnswers.clear(); pollAnswers.addAll(it) },
-                onAddPollAnswer = { haptics.virtualKey(); pollAnswers.add("") },
-                onRemovePollAnswer = { pollAnswers.removeAt(it) },
-                pollAnonymous = pollAnonymous,
-                onTogglePollAnonymous = { haptics.virtualKey(); pollAnonymous = !pollAnonymous },
-                pollSingleChoice = pollSingleChoice,
-                onTogglePollSingleChoice = { haptics.virtualKey(); pollSingleChoice = !pollSingleChoice },
-                isSending = isSending,
-                sendError = sendError,
-                onSend = { haptics.click(); doSend() },
-                onExpand = { haptics.virtualKey(); isFullScreen = true },
-            )
-        }
-    }
-}
+    BackHandler(enabled = true) { onDismiss() }
 
-@Composable
-private fun SheetContent(
-    isPollMode: Boolean,
-    onTogglePollMode: () -> Unit,
-    isImportant: Boolean,
-    onToggleImportant: () -> Unit,
-    bodyText: TextFieldValue,
-    onBodyTextChange: (TextFieldValue) -> Unit,
-    searchQuery: String,
-    onSearchChange: (String) -> Unit,
-    recipientsState: RecipientsState,
-    filteredRecipients: List<EduAccount>,
-    selectedRecipients: List<EduAccount>,
-    onToggleRecipient: (EduAccount) -> Unit,
-    attachments: MutableList<EduCloudFile>,
-    onPickAttachment: () -> Unit,
-    onRemoveAttachment: (Int) -> Unit,
-    pollQuestion: String,
-    onPollQuestionChange: (String) -> Unit,
-    pollAnswers: MutableList<String>,
-    onPollAnswersChange: (MutableList<String>) -> Unit,
-    onAddPollAnswer: () -> Unit,
-    onRemovePollAnswer: (Int) -> Unit,
-    pollAnonymous: Boolean,
-    onTogglePollAnonymous: () -> Unit,
-    pollSingleChoice: Boolean,
-    onTogglePollSingleChoice: () -> Unit,
-    isSending: Boolean,
-    sendError: String?,
-    onSend: () -> Unit,
-    onExpand: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 24.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (isPollMode) stringResource(R.string.messages_poll)
-                else stringResource(R.string.messages_compose),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onPickAttachment, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    Icons.Filled.AttachFile,
-                    contentDescription = stringResource(R.string.messages_attachment_pick),
-                    tint = if (attachments.isNotEmpty()) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            IconButton(onClick = onExpand, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    Icons.Filled.Fullscreen,
-                    contentDescription = stringResource(R.string.messages_fullscreen),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterChip(
-                selected = !isPollMode,
-                onClick = { if (isPollMode) onTogglePollMode() },
-                label = { Text(stringResource(R.string.messages_compose)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Email,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceBright,
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                ),
-            )
-            FilterChip(
-                selected = isPollMode,
-                onClick = { if (!isPollMode) onTogglePollMode() },
-                label = { Text(stringResource(R.string.messages_poll)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.HowToReg,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceBright,
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                ),
-            )
-            Spacer(Modifier.weight(1f))
-            FilterChip(
-                selected = isImportant && !isPollMode,
-                enabled = !isPollMode,
-                onClick = onToggleImportant,
-                label = { Text(stringResource(R.string.messages_important)) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.PriorityHigh,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceBright,
-                    selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
-                ),
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        SectionLabel(
-            text = if (selectedRecipients.isNotEmpty()) {
-                stringResource(R.string.messages_recipient_hint) + " (${selectedRecipients.size})"
-            } else {
-                stringResource(R.string.messages_recipient_hint)
-            },
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            startPadding = 4.dp,
-        )
-
-        if (selectedRecipients.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                selectedRecipients.forEach { recipient ->
-                    val name = recipient.name ?: return@forEach
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                            IconButton(
-                                onClick = { onToggleRecipient(recipient) },
-                                modifier = Modifier.size(18.dp),
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(12.dp))
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
-        RecipientPicker(
-            searchQuery = searchQuery,
-            onSearchChange = onSearchChange,
-            recipientsState = recipientsState,
-            filteredRecipients = filteredRecipients,
-            selectedRecipients = selectedRecipients,
-            onToggleRecipient = onToggleRecipient,
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        if (!isPollMode) {
-            OutlinedTextField(
-                value = bodyText,
-                onValueChange = onBodyTextChange,
-                placeholder = { Text(stringResource(R.string.messages_message_body_hint)) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                minLines = 2,
-                maxLines = 6,
-            )
-        } else {
-            PollForm(
-                question = pollQuestion,
-                onQuestionChange = onPollQuestionChange,
-                answers = pollAnswers,
-                onAnswersChange = onPollAnswersChange,
-                onAddAnswer = onAddPollAnswer,
-                onRemoveAnswer = onRemovePollAnswer,
-                anonymous = pollAnonymous,
-                onAnonymousChange = onTogglePollAnonymous,
-                singleChoice = pollSingleChoice,
-                onSingleChoiceChange = onTogglePollSingleChoice,
-            )
-        }
-
-        if (attachments.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                attachments.forEachIndexed { index, file ->
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(file.fileName, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.width(100.dp))
-                            IconButton(onClick = { onRemoveAttachment(index) }, modifier = Modifier.size(18.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(12.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (sendError != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(sendError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = onSend,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(20.dp),
-            enabled = !isSending && selectedRecipients.isNotEmpty(),
-        ) {
-            if (isSending) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.messages_sending),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            } else {
-                Text(
-                    text = stringResource(R.string.messages_send),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                Icon(
-                    Icons.AutoMirrored.Filled.Send,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FullScreenContent(
-    isPollMode: Boolean,
-    onTogglePollMode: () -> Unit,
-    isImportant: Boolean,
-    onToggleImportant: () -> Unit,
-    bodyText: TextFieldValue,
-    onBodyTextChange: (TextFieldValue) -> Unit,
-    searchQuery: String,
-    onSearchChange: (String) -> Unit,
-    recipientsState: RecipientsState,
-    filteredRecipients: List<EduAccount>,
-    selectedRecipients: List<EduAccount>,
-    onToggleRecipient: (EduAccount) -> Unit,
-    attachments: MutableList<EduCloudFile>,
-    onPickAttachment: () -> Unit,
-    onRemoveAttachment: (Int) -> Unit,
-    pollQuestion: String,
-    onPollQuestionChange: (String) -> Unit,
-    pollAnswers: MutableList<String>,
-    onPollAnswersChange: (MutableList<String>) -> Unit,
-    onAddPollAnswer: () -> Unit,
-    onRemovePollAnswer: (Int) -> Unit,
-    pollAnonymous: Boolean,
-    onTogglePollAnonymous: () -> Unit,
-    pollSingleChoice: Boolean,
-    onTogglePollSingleChoice: () -> Unit,
-    isSending: Boolean,
-    onSend: () -> Unit,
-    onExitFullScreen: () -> Unit,
-) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = if (isPollMode) stringResource(R.string.messages_poll)
-                        else stringResource(R.string.messages_compose),
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = stringResource(
+                                if (isPollMode) R.string.messages_new_poll
+                                else R.string.messages_new_message,
+                            ),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = if (selectedRecipients.isEmpty()) {
+                                stringResource(R.string.messages_recipient_hint)
+                            } else {
+                                stringResource(
+                                    R.string.messages_recipients_selected,
+                                    selectedRecipients.size,
+                                )
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = { haptics.virtualKey(); onDismiss() }) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                        )
+                    }
+                },
+                actions = {
+                    if (!isPollMode) {
+                        FilledTonalIconButton(
+                            onClick = { haptics.virtualKey(); isImportant = !isImportant },
+                            colors = if (isImportant) {
+                                androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            } else {
+                                androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors()
+                            },
+                        ) {
+                            Icon(
+                                Icons.Filled.PriorityHigh,
+                                contentDescription = stringResource(R.string.messages_important),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surface,
                 ),
-                navigationIcon = {
-                    IconButton(onClick = onExitFullScreen) {
-                        Icon(Icons.Filled.FullscreenExit, contentDescription = null)
-                    }
-                },
-                actions = {
-                    if (!isPollMode) {
-                        IconButton(onClick = onToggleImportant) {
-                            Icon(
-                                Icons.Filled.PriorityHigh,
-                                contentDescription = stringResource(R.string.messages_important),
-                                tint = if (isImportant) MaterialTheme.colorScheme.error
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    IconButton(onClick = onTogglePollMode) {
-                        Icon(
-                            imageVector = if (isPollMode) Icons.Default.Email else Icons.Default.HowToReg,
-                            contentDescription = if (isPollMode) stringResource(R.string.messages_compose) else stringResource(R.string.messages_poll),
-                        )
-                    }
-                },
             )
         },
         bottomBar = {
-            Column(modifier = Modifier.imePadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Button(
-                    onClick = onSend,
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    enabled = !isSending && selectedRecipients.isNotEmpty(),
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (isSending) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.messages_sending),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(R.string.messages_send),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
+                    FilledTonalIconButton(
+                        onClick = {
+                            haptics.virtualKey()
+                            attachmentLauncher.launch(arrayOf("*/*"))
+                        },
+                        modifier = Modifier.size(56.dp),
+                    ) {
                         Icon(
-                            Icons.AutoMirrored.Filled.Send,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
+                            Icons.Filled.AttachFile,
+                            contentDescription = stringResource(R.string.messages_attachment_pick),
                         )
+                    }
+                    Button(
+                        onClick = { haptics.click(); doSend() },
+                        enabled = canSend,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(56.dp),
+                    ) {
+                        if (isSending) {
+                            ExpressiveLoadingIndicator(
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                indicatorSize = 22.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(R.string.messages_sending),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        } else {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = stringResource(R.string.messages_send),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }
         },
     ) { paddingValues ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .padding(paddingValues),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SectionLabel(
-                text = stringResource(R.string.messages_recipient_hint),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                startPadding = 16.dp,
-                topPadding = 16.dp,
-            )
-            RecipientPicker(
-                searchQuery = searchQuery,
-                onSearchChange = onSearchChange,
-                recipientsState = recipientsState,
-                filteredRecipients = filteredRecipients,
-                selectedRecipients = selectedRecipients,
-                onToggleRecipient = onToggleRecipient,
-            )
-            Spacer(Modifier.height(12.dp))
-
-            if (!isPollMode) {
-                FormattingBar(value = bodyText, onValueChange = onBodyTextChange)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = bodyText,
-                    onValueChange = onBodyTextChange,
-                    placeholder = { Text(stringResource(R.string.messages_message_body_hint)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    minLines = 6,
-                    maxLines = 20,
-                )
-            } else {
-                PollForm(
-                    question = pollQuestion,
-                    onQuestionChange = onPollQuestionChange,
-                    answers = pollAnswers,
-                    onAnswersChange = onPollAnswersChange,
-                    onAddAnswer = onAddPollAnswer,
-                    onRemoveAnswer = onRemovePollAnswer,
-                    anonymous = pollAnonymous,
-                    onAnonymousChange = onTogglePollAnonymous,
-                    singleChoice = pollSingleChoice,
-                    onSingleChoiceChange = onTogglePollSingleChoice,
-                )
-            }
-
-            if (attachments.isNotEmpty()) {
-                SectionLabel(
-                    text = stringResource(R.string.messages_attachment_count, attachments.size),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    startPadding = 16.dp,
-                    topPadding = 16.dp,
-                )
-                RoundedCardContainer(modifier = Modifier.fillMaxWidth()) {
-                    attachments.forEachIndexed { index, file ->
-                        ListItem(
-                            headlineContent = {
-                                Text(
-                                    file.fileName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Filled.AttachFile,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            trailingContent = {
-                                IconButton(onClick = { onRemoveAttachment(index) }, modifier = Modifier.size(20.dp)) {
-                                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp))
-                                }
-                            },
-                            colors = ListItemDefaults.colors(
-                                containerColor = MaterialTheme.colorScheme.surfaceBright,
+            item(key = "mode") {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    val modes = listOf(
+                        false to R.string.messages_compose,
+                        true to R.string.messages_poll,
+                    )
+                    modes.forEachIndexed { index, (poll, labelRes) ->
+                        SegmentedButton(
+                            selected = isPollMode == poll,
+                            onClick = { haptics.virtualKey(); isPollMode = poll },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = modes.size,
                             ),
+                            icon = {
+                                Icon(
+                                    imageVector = if (poll) Icons.Filled.HowToReg else Icons.Filled.Email,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(labelRes),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            },
                         )
                     }
                 }
             }
 
-            IconButton(onClick = onPickAttachment, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.AttachFile, contentDescription = stringResource(R.string.messages_attachment_pick), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.messages_attachment_pick), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+            item(key = "recipients") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionLabel(
+                        text = stringResource(R.string.messages_recipient_hint),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        startPadding = 4.dp,
+                    )
+                    if (selectedRecipients.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            selectedRecipients.forEach { recipient ->
+                                val name = recipient.name ?: return@forEach
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(
+                                            start = 12.dp,
+                                            end = 4.dp,
+                                            top = 4.dp,
+                                            bottom = 4.dp,
+                                        ),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = name,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                haptics.virtualKey()
+                                                selectedRecipients.remove(recipient)
+                                            },
+                                            modifier = Modifier.size(24.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Close,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    RecipientPicker(
+                        searchQuery = searchQuery,
+                        onSearchChange = { searchQuery = it },
+                        recipientsState = recipientsState,
+                        filteredRecipients = filteredRecipients,
+                        selectedRecipients = selectedRecipients,
+                        onToggleRecipient = { recipient ->
+                            haptics.virtualKey()
+                            if (recipient in selectedRecipients) {
+                                selectedRecipients.remove(recipient)
+                            } else {
+                                selectedRecipients.add(recipient)
+                            }
+                        },
+                    )
+                }
+            }
+
+            if (!isPollMode) {
+                item(key = "body") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            SectionLabel(
+                                text = stringResource(R.string.messages_message_body_hint),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                startPadding = 4.dp,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            FormattingBar(value = bodyText, onValueChange = { bodyText = it })
+                        }
+                        OutlinedTextField(
+                            value = bodyText,
+                            onValueChange = { bodyText = it },
+                            placeholder = { Text(stringResource(R.string.messages_message_body_hint)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            minLines = 8,
+                            maxLines = 16,
+                            supportingText = {
+                                Text(
+                                    text = bodyText.text.length.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            },
+                        )
+                    }
+                }
+            } else {
+                item(key = "poll") {
+                    PollEditor(
+                        question = pollQuestion,
+                        onQuestionChange = { pollQuestion = it },
+                        answers = pollAnswers,
+                        onAnswerChange = { index, value -> pollAnswers[index] = value },
+                        onAddAnswer = { haptics.virtualKey(); pollAnswers.add("") },
+                        onRemoveAnswer = { index -> pollAnswers.removeAt(index) },
+                        anonymous = pollAnonymous,
+                        onAnonymousChange = { haptics.virtualKey(); pollAnonymous = !pollAnonymous },
+                        singleChoice = pollSingleChoice,
+                        onSingleChoiceChange = { haptics.virtualKey(); pollSingleChoice = !pollSingleChoice },
+                    )
+                }
+            }
+
+            item(key = "attachments") {
+                AttachmentSection(
+                    attachments = attachments,
+                    isUploading = isUploading,
+                    onPickAttachment = {
+                        haptics.virtualKey()
+                        attachmentLauncher.launch(arrayOf("*/*"))
+                    },
+                    onRemoveAttachment = { index -> attachments.removeAt(index) },
+                )
+            }
+
+            if (sendError != null) {
+                item(key = "error") {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = sendError,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -722,44 +496,55 @@ private fun RecipientPicker(
             value = searchQuery,
             onValueChange = onSearchChange,
             placeholder = { Text(stringResource(R.string.messages_search_recipients)) },
-            label = { Text(stringResource(R.string.messages_recipient_hint)) },
+            leadingIcon = {
+                Icon(Icons.Filled.Email, contentDescription = null)
+            },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(24.dp),
             trailingIcon = {
                 if (searchQuery.isNotBlank()) {
-                    IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(20.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                    IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(24.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                 }
             },
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         when (recipientsState) {
             is RecipientsState.Loading -> {
-                Box(modifier = Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(96.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExpressiveLoadingIndicator(indicatorSize = 32.dp)
                 }
             }
             is RecipientsState.Error -> {
                 Text(
-                    text = (recipientsState as RecipientsState.Error).message,
+                    text = recipientsState.message,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
             }
             is RecipientsState.Ready, is RecipientsState.Idle -> {
-                if (filteredRecipients.isNotEmpty()) {
+                if (filteredRecipients.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.messages_no_results),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                } else {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(vertical = 4.dp),
                     ) {
-                        items(
-                            items = filteredRecipients,
-                            key = { it.getId() },
-                        ) { account ->
+                        items(items = filteredRecipients, key = { it.getId() }) { account ->
                             PersonCard(
                                 account = account,
                                 selected = account in selectedRecipients,
@@ -783,29 +568,38 @@ private fun PersonCard(
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
     Surface(
         onClick = onToggle,
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceBright,
+        shape = RoundedCornerShape(24.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
         modifier = Modifier.width(88.dp),
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Surface(
                     shape = CircleShape,
-                    color = if (selected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    modifier = Modifier.size(40.dp),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                    modifier = Modifier.size(44.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = initial,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                     }
                 }
@@ -819,7 +613,7 @@ private fun PersonCard(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                Icons.Default.Check,
+                                Icons.Filled.Check,
                                 contentDescription = null,
                                 modifier = Modifier.size(12.dp),
                                 tint = MaterialTheme.colorScheme.onPrimary,
@@ -832,12 +626,15 @@ private fun PersonCard(
             Text(
                 text = name,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurface,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
                 maxLines = 2,
                 minLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -864,10 +661,7 @@ private fun FormattingBar(
         }
     }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FormatChip(label = "I", onClick = { wrap("*") })
         FormatChip(label = "U", onClick = { wrap("<u>") })
     }
@@ -877,7 +671,7 @@ private fun FormattingBar(
 private fun FormatChip(label: String, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.size(36.dp),
     ) {
@@ -893,11 +687,11 @@ private fun FormatChip(label: String, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PollForm(
+private fun PollEditor(
     question: String,
     onQuestionChange: (String) -> Unit,
     answers: MutableList<String>,
-    onAnswersChange: (MutableList<String>) -> Unit,
+    onAnswerChange: (Int, String) -> Unit,
     onAddAnswer: () -> Unit,
     onRemoveAnswer: (Int) -> Unit,
     anonymous: Boolean,
@@ -905,67 +699,182 @@ private fun PollForm(
     singleChoice: Boolean,
     onSingleChoiceChange: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionLabel(
+            text = stringResource(R.string.messages_poll),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            startPadding = 4.dp,
+        )
         OutlinedTextField(
             value = question,
             onValueChange = onQuestionChange,
             placeholder = { Text(stringResource(R.string.messages_poll_question)) },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(24.dp),
             singleLine = true,
         )
-        Spacer(Modifier.height(8.dp))
         answers.forEachIndexed { index, answer ->
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("${index + 1}.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "${index + 1}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = answer,
-                    onValueChange = { new ->
-                        val updated = ArrayList(answers)
-                        updated[index] = new
-                        onAnswersChange(updated)
-                    },
+                    onValueChange = { onAnswerChange(index, it) },
                     placeholder = { Text(stringResource(R.string.messages_poll_option_hint)) },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     shape = RoundedCornerShape(20.dp),
                 )
                 if (answers.size > 2) {
-                    IconButton(onClick = { onRemoveAnswer(index) }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                    IconButton(
+                        onClick = { onRemoveAnswer(index) },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.messages_poll_remove_answer),
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
         TextButton(onClick = onAddAnswer) {
-            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
+            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.messages_poll_add_answer))
         }
-        Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = anonymous,
                 onClick = onAnonymousChange,
-                label = { Text(stringResource(R.string.messages_poll_anonymous), style = MaterialTheme.typography.labelSmall) },
+                label = { Text(stringResource(R.string.messages_poll_anonymous)) },
+                leadingIcon = if (anonymous) {
+                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                } else {
+                    null
+                },
                 colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceBright,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 ),
             )
             FilterChip(
                 selected = singleChoice,
                 onClick = onSingleChoiceChange,
-                label = { Text(stringResource(R.string.messages_poll_single_choice), style = MaterialTheme.typography.labelSmall) },
+                label = { Text(stringResource(R.string.messages_poll_single_choice)) },
+                leadingIcon = if (singleChoice) {
+                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                } else {
+                    null
+                },
                 colors = FilterChipDefaults.filterChipColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceBright,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 ),
             )
+        }
+    }
+}
+
+@Composable
+private fun AttachmentSection(
+    attachments: MutableList<EduCloudFile>,
+    isUploading: Boolean,
+    onPickAttachment: () -> Unit,
+    onRemoveAttachment: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SectionLabel(
+                text = stringResource(R.string.messages_attachment_count, attachments.size),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                startPadding = 4.dp,
+            )
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onPickAttachment) {
+                Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.messages_attachment_pick))
+            }
+        }
+
+        if (isUploading) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(horizontal = 4.dp),
+            ) {
+                ExpressiveLoadingIndicator(indicatorSize = 20.dp)
+                Text(
+                    text = stringResource(R.string.messages_uploading),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (attachments.isNotEmpty()) {
+            RoundedCardContainer(modifier = Modifier.fillMaxWidth()) {
+                attachments.forEachIndexed { index, file ->
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.AttachFile,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = file.fileName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(
+                                onClick = { onRemoveAttachment(index) },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.action_close),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -997,4 +906,3 @@ private fun getFileName(contentResolver: ContentResolver, uri: Uri): String? {
     }
     return name
 }
-

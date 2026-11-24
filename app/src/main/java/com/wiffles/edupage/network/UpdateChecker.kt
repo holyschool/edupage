@@ -23,7 +23,7 @@ class UpdateChecker @Inject constructor() {
     companion object {
         private const val TAG = "UpdateChecker"
         const val REPO_OWNER = "holyschool"
-        const val REPO_NAME = "app"
+        const val REPO_NAME = "edupage"
         private const val API_LATEST_URL = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
         private const val API_LIST_URL = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases?per_page=30"
     }

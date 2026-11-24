@@ -113,6 +113,10 @@
     <string name="messages_search_hint">Search messages</string>
     <string name="messages_no_results">No results</string>
     <string name="messages_message_body_hint">Write a message\u2026</string>
+    <string name="messages_new_message">New message</string>
+    <string name="messages_new_poll">New poll</string>
+    <string name="messages_recipients_selected">%1$d recipient(s) selected</string>
+    <string name="messages_uploading">Uploading attachment\u2026</string>
     <string name="messages_type_message">Message</string>
     <string name="messages_type_homework">Homework</string>
     <string name="messages_type_test">Test</string>
@@ -897,6 +901,8 @@
     <string name="update_check_failed">Update check failed</string>
     <string name="update_available_title">Update available: %1$s</string>
     <string name="update_release_notes">Release notes · %1$s</string>
+    <string name="update_checking_title">Checking for updates…</string>
+    <string name="update_check_available_short">Update available</string>
     <string name="update_pre_release_warning">This is a pre-release build. Some features may be unfinished or unstable.</string>
     <string name="update_fetching_notes">Fetching release notes…</string>
     <string name="action_view_on_github">View on GitHub</string>
@@ -973,6 +979,8 @@
     <string name="settings_export_success">Data exported</string>
     <string name="settings_export_failed">Export failed</string>
     <string name="homework_title">Homework</string>
+    <string name="homework_progress">%1$d of %2$d completed</string>
+    <string name="homework_empty_cta">Create your first task</string>
     <string name="homework_empty">No homework yet. Tap + to add.</string>
     <string name="homework_pending">To do</string>
     <string name="homework_done">Done</string>

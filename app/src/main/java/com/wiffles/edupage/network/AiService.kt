@@ -257,7 +257,7 @@ class AiService @Inject constructor(
             .header("Authorization", "Bearer ${config.apiKey}")
             .apply {
                 if (config.provider == AiProvider.OPENROUTER) {
-                    header("HTTP-Referer", "https://github.com/holyschool/app")
+                    header("HTTP-Referer", "https://github.com/holyschool/edupage")
                     header("X-Title", "Edupage2")
                 }
             }

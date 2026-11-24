@@ -78,8 +78,8 @@ import kotlin.math.sin
 private const val TAG = "AboutScreen"
 private const val AUTHOR_URL = "https://github.com/FoxyIsCoding"
 private const val AUTHOR_AVATAR = "https://github.com/FoxyIsCoding.png?size=240"
-private const val PROJECT_URL = "https://github.com/holyschool/app"
-private const val ISSUES_URL = "https://github.com/holyschool/app/issues/new"
+private const val PROJECT_URL = "https://github.com/holyschool/edupage"
+private const val ISSUES_URL = "https://github.com/holyschool/edupage/issues/new"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -336,7 +336,7 @@ private data class Contributor(
 )
 
 private const val CONTRIBUTORS_API =
-    "https://api.github.com/repos/holyschool/app/contributors?per_page=100"
+    "https://api.github.com/repos/holyschool/edupage/contributors?per_page=100"
 
 @Composable
 private fun ContributorsSection(onOpenLink: (String) -> Unit) {

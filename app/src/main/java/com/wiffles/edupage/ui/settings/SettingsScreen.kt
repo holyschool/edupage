@@ -4,11 +4,13 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -109,6 +111,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -118,6 +121,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.compose.ui.text.font.FontWeight
@@ -149,6 +153,8 @@ import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.containers.SectionLabel
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.update.UpdateAvailableSheet
+import com.wiffles.edupage.ui.update.UpdateCheckDialog
+import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
 import com.wiffles.edupage.ui.modifiers.transitionMotionBlur
@@ -157,6 +163,7 @@ import com.wiffles.edupage.ui.subjects.SubjectIconsOverviewSheet
 import com.wiffles.edupage.network.AiAnswerStyle
 import com.wiffles.edupage.network.AiStudyLanguage
 import com.wiffles.edupage.network.AiStudyTone
+import com.wiffles.edupage.network.UpdateCenter
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 
 private enum class SettingsSection {
@@ -170,7 +177,43 @@ private enum class SettingsSection {
     DATA_ABOUT,
 }
 
-private const val PUSH_DURATION = 320
+// Predictive-back curves ported from Essentials' AppNavTransitions: the submenu follows the
+// finger on an elastic curve, then slides out fully once the gesture passes its threshold.
+private const val GESTURE_PHASE = 0.8f
+private const val BACK_THRESHOLD = 0.05f
+private const val GESTURE_SLIDE = 0.12f
+private const val THRESHOLD_BOOST = 0.14f
+private const val UNDERLAY_GESTURE_SHARE = 0.35f
+private const val VERTICAL_MAX = 0.08f
+private const val UNDERLAY_VERTICAL_RATIO = 0.4f
+
+private fun gestureSlide(t: Float): Float {
+    if (t < GESTURE_PHASE) {
+        val x = t / GESTURE_PHASE
+        val elastic = GESTURE_SLIDE * (1f - (1f - x) * (1f - x) * (1f - x))
+        val b = ((x - BACK_THRESHOLD) / 0.05f).coerceIn(0f, 1f)
+        return elastic + THRESHOLD_BOOST * b * b * (3f - 2f * b)
+    }
+    val start = GESTURE_SLIDE + THRESHOLD_BOOST
+    return start + (1f - start) * ((t - GESTURE_PHASE) / (1f - GESTURE_PHASE))
+}
+
+private fun gestureScaleFactor(t: Float): Float {
+    val x = (t / GESTURE_PHASE).coerceAtMost(1f)
+    return 1f - (1f - x) * (1f - x)
+}
+
+/** Fades the outgoing submenu only after release, between 45% and 85% of the gesture. */
+private fun commitFade(t: Float): Float {
+    val c = ((t - 0.45f) / 0.4f).coerceIn(0f, 1f)
+    return c * c * (3f - 2f * c)
+}
+
+private fun verticalElastic(dragFraction: Float): Float {
+    val d = kotlin.math.abs(dragFraction)
+    val v = 1f - 1f / (1f + d * 3f)
+    return if (dragFraction < 0f) -v else v
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -202,9 +245,41 @@ fun SettingsScreen(
     val haptics = rememberAppHaptics()
     val scope = rememberCoroutineScope()
     val detailOffset = remember { Animatable(1f) }
+    // Extra state used by the predictive back gesture so the submenu can follow the
+    // finger instead of jumping between only two positions.
+    val hubRecede = remember { Animatable(0f) }
+    var gestureActive by remember { mutableStateOf(false) }
+    var committing by remember { mutableStateOf(false) }
+    var swipeSign by remember { mutableFloatStateOf(1f) }
+    var verticalPull by remember { mutableFloatStateOf(0f) }
+    val viewportHeight = LocalWindowInfo.current.containerSize.height.toFloat().coerceAtLeast(1f)
+    val updateCheckState by viewModel.updateState.collectAsState()
+
+    LaunchedEffect(updateCheckState) {
+        when (val state = updateCheckState) {
+            is SettingsViewModel.UpdateCheckState.UpToDate -> {
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(R.string.update_up_to_date),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+                // Let the result dialog land for a moment, then close it.
+                kotlinx.coroutines.delay(1300)
+                viewModel.consumeUpdateState()
+            }
+            is SettingsViewModel.UpdateCheckState.Available -> {
+                UpdateCenter.post(state.info)
+                viewModel.consumeUpdateState()
+            }
+            else -> Unit
+        }
+    }
 
     fun openSectionAnimated(section: SettingsSection) {
         haptics.virtualKey()
+        gestureActive = false
+        committing = false
+        verticalPull = 0f
         openSection = section
         scope.launch {
             detailOffset.animateTo(
@@ -215,6 +290,9 @@ fun SettingsScreen(
     }
 
     fun closeSectionAnimated() {
+        gestureActive = false
+        committing = false
+        verticalPull = 0f
         scope.launch {
             detailOffset.animateTo(
                 targetValue = 1f,
@@ -225,17 +303,52 @@ fun SettingsScreen(
     }
 
     PredictiveBackHandler(enabled = openSection != null) { progress ->
+        if (committing) return@PredictiveBackHandler
+        gestureActive = true
+        committing = false
+        verticalPull = 0f
+        var startY: Float? = null
         try {
             progress.collect { backEvent ->
+                swipeSign = if (backEvent.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                val y = backEvent.touchY
+                if (startY == null) startY = y
+                verticalPull = verticalElastic((y - startY!!) / viewportHeight)
                 detailOffset.snapTo(backEvent.progress)
+                hubRecede.snapTo(UNDERLAY_GESTURE_SHARE * gestureScaleFactor(backEvent.progress))
             }
-            closeSectionAnimated()
-        } catch (e: java.util.concurrent.CancellationException) {
+            // Released past the threshold: let the panel sail out, then restore the hub.
             scope.launch {
+                committing = true
+                detailOffset.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(320, easing = FastOutSlowInEasing),
+                )
+                openSection = null
+                hubRecede.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                )
+                committing = false
+                gestureActive = false
+                verticalPull = 0f
+            }
+        } catch (e: java.util.concurrent.CancellationException) {
+            // Released before the threshold: snap the panel back under the finger.
+            committing = false
+            scope.launch {
+                launch {
+                    hubRecede.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+                    )
+                }
                 detailOffset.animateTo(
                     targetValue = 0f,
                     animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
                 )
+                gestureActive = false
+                verticalPull = 0f
             }
         }
     }
@@ -294,43 +407,82 @@ fun SettingsScreen(
         }
     }
 
+    val hubCornerDp = (32f * (hubRecede.value / UNDERLAY_GESTURE_SHARE).coerceIn(0f, 1f)).dp
+
     Box(modifier = Modifier.fillMaxSize()) {
-        SettingsHub(
-            bottomPadding = bottomPadding,
-            onOpenSection = ::openSectionAnimated,
-            onLanguageClick = {
-                haptics.virtualKey()
-                showLanguageSheet = true
-            },
-            onBackendClick = {
-                haptics.virtualKey()
-                showBackendSettings = true
-            },
-            onDeveloperOptions = onDeveloperOptions,
-            onLogout = onLogout,
-            onHomework = onHomework,
-            onAssignments = onAssignments,
-            onAcademics = onAcademics,
-            onCloud = onCloud,
-            onExport = {
-                runCatching { exportLauncher.launch("edupage2-export.json") }.onFailure {
-                    Log.e("SettingsScreen", "unable to launch export", it)
-                }
-            },
-            viewModel = viewModel,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val g = detailOffset.value
+                    if (gestureActive) {
+                        // Follow the finger: scale, drift and optionally round the hub behind.
+                        val scale = 1f - 0.12f * hubRecede.value
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = -0.12f * size.width * hubRecede.value
+                        translationY = verticalPull * VERTICAL_MAX * UNDERLAY_VERTICAL_RATIO * size.height
+                        if (hubCornerDp > 0.dp) {
+                            shape = RoundedCornerShape(hubCornerDp)
+                            clip = true
+                        }
+                    } else {
+                        val scale = 1f - 0.08f * (1f - g)
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = -0.06f * size.width * (1f - g)
+                    }
+                },
+        ) {
+            SettingsHub(
+                bottomPadding = bottomPadding,
+                onOpenSection = ::openSectionAnimated,
+                onLanguageClick = {
+                    haptics.virtualKey()
+                    showLanguageSheet = true
+                },
+                onBackendClick = {
+                    haptics.virtualKey()
+                    showBackendSettings = true
+                },
+                onDeveloperOptions = onDeveloperOptions,
+                onLogout = onLogout,
+                onHomework = onHomework,
+                onAssignments = onAssignments,
+                onAcademics = onAcademics,
+                onCloud = onCloud,
+                onExport = {
+                    runCatching { exportLauncher.launch("edupage2-export.json") }.onFailure {
+                        Log.e("SettingsScreen", "unable to launch export", it)
+                    }
+                },
+                viewModel = viewModel,
+            )
+        }
 
         if (openSection != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val p = detailOffset.value
-                        translationX = p * size.width
-                        val scale = 1f - p * 0.05f
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = 1f - p * 0.25f
+                        val g = detailOffset.value
+                        if (gestureActive) {
+                            // Essentials' predictive pop: elastic slide, shrink to 0.82,
+                            // fade only after the release, plus the vertical finger pull.
+                            val gs = gestureScaleFactor(g)
+                            translationX = swipeSign * gestureSlide(g) * size.width
+                            val scale = 1f - 0.18f * gs
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = verticalPull * VERTICAL_MAX * size.height
+                            alpha = if (committing) (1f - commitFade(g)).coerceIn(0f, 1f) else 1f
+                        } else {
+                            translationX = g * size.width
+                            val scale = 1f - g * 0.05f
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = 1f - g * 0.25f
+                        }
                     }
                     .transitionMotionBlur(detailOffset.value)
             ) {
@@ -380,6 +532,27 @@ fun SettingsScreen(
             )
             }
         }
+    }
+
+    when (val state = updateCheckState) {
+        is SettingsViewModel.UpdateCheckState.Checking -> {
+            UpdateCheckDialog(phase = UpdateCheckPhase.CHECKING, onDismiss = {})
+        }
+        is SettingsViewModel.UpdateCheckState.UpToDate -> {
+            UpdateCheckDialog(
+                phase = UpdateCheckPhase.UP_TO_DATE,
+                onDismiss = { viewModel.consumeUpdateState() },
+            )
+        }
+        is SettingsViewModel.UpdateCheckState.Failed -> {
+            UpdateCheckDialog(
+                phase = UpdateCheckPhase.FAILED,
+                message = state.message,
+                onDismiss = { viewModel.consumeUpdateState() },
+            )
+        }
+        is SettingsViewModel.UpdateCheckState.Available,
+        is SettingsViewModel.UpdateCheckState.Idle -> Unit
     }
 
     if (showLanguageSheet) {
@@ -1868,37 +2041,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.dataAboutDetail(
     item {
         @Composable
         fun UpdateRows() {
-            val context = LocalContext.current
             val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsState()
             val prereleaseUpdates by viewModel.prereleaseUpdates.collectAsState()
             val updateState by viewModel.updateState.collectAsState()
             val checking = updateState is SettingsViewModel.UpdateCheckState.Checking
-
-            LaunchedEffect(updateState) {
-                when (val state = updateState) {
-                    is SettingsViewModel.UpdateCheckState.UpToDate -> {
-                        android.widget.Toast.makeText(
-                            context,
-                            context.getString(R.string.update_up_to_date),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                        viewModel.consumeUpdateState()
-                    }
-                    is SettingsViewModel.UpdateCheckState.Failed -> {
-                        android.widget.Toast.makeText(
-                            context,
-                            state.message ?: context.getString(R.string.update_check_failed),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                        viewModel.consumeUpdateState()
-                    }
-                    is SettingsViewModel.UpdateCheckState.Available -> {
-                        com.wiffles.edupage.network.UpdateCenter.post(state.info)
-                        viewModel.consumeUpdateState()
-                    }
-                    else -> Unit
-                }
-            }
 
             IconToggleItem(
                 icon = Icons.Filled.Refresh,

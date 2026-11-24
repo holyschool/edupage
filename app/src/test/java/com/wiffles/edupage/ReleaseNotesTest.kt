@@ -45,7 +45,7 @@ class ReleaseNotesTest {
         val notes = ReleaseNotesLoader.parse(
             """
             <p align="center"><img src="https://img.shields.io/badge/build-passing-green.svg" /></p>
-            ![Badge](https://img.shields.io/github/v/release/holyschool/app)
+            ![Badge](https://img.shields.io/github/v/release/holyschool/edupage)
 
             Fixed a crash on startup.
             """.trimIndent(),
