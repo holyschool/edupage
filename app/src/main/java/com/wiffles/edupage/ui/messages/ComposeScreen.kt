@@ -421,10 +421,10 @@ private fun ComposeActionBar(
             .imePadding()
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
         HorizontalFloatingToolbar(
             expanded = true,
-            modifier = Modifier.fillMaxWidth(),
             colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(
                 toolbarContainerColor = MaterialTheme.colorScheme.primary,
                 toolbarContentColor = MaterialTheme.colorScheme.onPrimary,
