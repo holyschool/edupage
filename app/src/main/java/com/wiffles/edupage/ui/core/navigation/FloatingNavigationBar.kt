@@ -13,8 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -77,41 +76,34 @@ fun FloatingNavigationBar(
 ) {
     if (items.isEmpty()) return
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars),
         contentAlignment = Alignment.Center,
     ) {
-        // Scale the whole bar with the window so narrow phones get tighter icons/padding and
-        // tablets get a slightly larger control, while never stretching past a comfortable width.
-        val scale = (maxWidth.value / 420f).coerceIn(0.92f, 1.12f)
-
         HorizontalFloatingToolbar(
             expanded = true,
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                // Essentials' toolbar uses 16dp side margins and lets the system navigation-bar
+                // inset provide the bottom spacing, with no extra top/bottom padding.
+                .padding(start = 16.dp, end = 16.dp),
             shape = PillShape,
             colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(
                 toolbarContainerColor = MaterialTheme.colorScheme.primary,
                 toolbarContentColor = MaterialTheme.colorScheme.onSurface,
             ),
-            contentPadding = PaddingValues(
-                horizontal = (4 * scale).dp,
-                vertical = (2 * scale).dp,
-            ),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy((3 * scale).dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier.selectableGroup(),
             ) {
                 items.forEachIndexed { index, item ->
                     FloatingNavDestination(
                         item = item,
                         selected = index == selectedIndex,
-                        scale = scale,
                         onClick = { if (index != selectedIndex) onSelect(index) },
                     )
                 }
@@ -124,7 +116,6 @@ fun FloatingNavigationBar(
 private fun FloatingNavDestination(
     item: FloatingNavItem,
     selected: Boolean,
-    scale: Float,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -142,7 +133,7 @@ private fun FloatingNavDestination(
         label = "navContent",
     )
     val horizontalPadding by animateDpAsState(
-        targetValue = (if (selected) 14.dp else 10.dp) * scale,
+        targetValue = if (selected) 14.dp else 10.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessLow,
@@ -152,7 +143,7 @@ private fun FloatingNavDestination(
 
     Surface(
         modifier = Modifier
-            .height((44 * scale).dp)
+            .height(48.dp)
             .clip(CircleShape)
             .selectable(
                 selected = selected,
@@ -183,7 +174,7 @@ private fun FloatingNavDestination(
                 Icon(
                     imageVector = item.icon,
                     contentDescription = null,
-                    modifier = Modifier.size((22 * scale).dp),
+                    modifier = Modifier.size(24.dp),
                 )
             }
             AnimatedVisibility(
@@ -202,7 +193,7 @@ private fun FloatingNavDestination(
                 ) + fadeOut(tween(durationMillis = 120)),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.width((6 * scale).dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = stringResource(item.labelRes),
                         style = MaterialTheme.typography.labelLarge,
