@@ -250,36 +250,37 @@ fun ComposeScreen(
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FilledTonalIconButton(
                         onClick = {
                             haptics.virtualKey()
                             attachmentLauncher.launch(arrayOf("*/*"))
                         },
-                        modifier = Modifier.size(56.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             Icons.Filled.AttachFile,
                             contentDescription = stringResource(R.string.messages_attachment_pick),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                     Button(
                         onClick = { haptics.click(); doSend() },
                         enabled = canSend,
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(22.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(56.dp),
+                            .height(48.dp),
                     ) {
                         if (isSending) {
                             ExpressiveLoadingIndicator(
                                 color = MaterialTheme.colorScheme.onPrimary,
                                 indicatorSize = 22.dp,
                             )
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.messages_sending),
                                 style = MaterialTheme.typography.titleMedium,
@@ -291,7 +292,7 @@ fun ComposeScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(22.dp),
                             )
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.messages_send),
                                 style = MaterialTheme.typography.titleMedium,
