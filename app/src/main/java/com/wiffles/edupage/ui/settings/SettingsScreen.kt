@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -111,7 +110,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -125,7 +123,6 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.compose.ui.text.font.FontWeight
@@ -161,7 +158,6 @@ import com.wiffles.edupage.ui.update.UpdateCheckDialog
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
-import com.wiffles.edupage.ui.modifiers.transitionMotionBlur
 import com.wiffles.edupage.ui.subjects.SubjectIconEditorSheet
 import com.wiffles.edupage.ui.subjects.SubjectIconsOverviewSheet
 import com.wiffles.edupage.network.AiAnswerStyle
@@ -181,71 +177,41 @@ private enum class SettingsSection {
     DATA_ABOUT,
 }
 
-// Predictive-back port of Essentials' AppNavTransitions + UnderlayBlur. Leaving a settings
-// submenu reads exactly like leaving a feature card (e.g. Wallpaper) in Essentials' main
-// menu: the panel slides/fades away while the hub behind it un-blurs, un-dims and zooms
-// back from 88% into place.
-private const val GESTURE_PHASE = 0.8f
-private const val BACK_THRESHOLD = 0.05f
-private const val GESTURE_SLIDE = 0.12f
-private const val THRESHOLD_BOOST = 0.14f
-private const val UNDERLAY_SCALE = 0.88f
-private const val UNDERLAY_SHIFT = 0.12f
-private const val UNDERLAY_CORNER = 32f
-private const val UNDERLAY_BLUR_DP = 12f
-private const val UNDERLAY_DIM = 0.25f
-private const val DETAIL_SCALE = 0.82f
-private const val VERTICAL_MAX = 0.08f
-private const val UNDERLAY_VERTICAL_RATIO = 0.4f
+// Predictive back, Essentials' "fade hold" style: the cards behind the submenu pick up a
+// progressive blur that holds for the rest of the drag, while the panel itself just fades
+// out in place. No sliding, scaling, zoom or rounded 3D reveal.
+private const val UNDERLAY_BLUR_DP = 10f
+private const val UNDERLAY_DIM = 0.18f
 
-private fun gestureSlide(t: Float): Float {
-    if (t < GESTURE_PHASE) {
-        val x = t / GESTURE_PHASE
-        val elastic = GESTURE_SLIDE * (1f - (1f - x) * (1f - x) * (1f - x))
-        val b = ((x - BACK_THRESHOLD) / 0.05f).coerceIn(0f, 1f)
-        return elastic + THRESHOLD_BOOST * b * b * (3f - 2f * b)
-    }
-    val start = GESTURE_SLIDE + THRESHOLD_BOOST
-    return start + (1f - start) * ((t - GESTURE_PHASE) / (1f - GESTURE_PHASE))
-}
-
-private fun gestureScaleFactor(t: Float): Float {
-    val x = (t / GESTURE_PHASE).coerceAtMost(1f)
-    return 1f - (1f - x) * (1f - x)
-}
-
-/**
- * Essentials' UnderlayBlur curve: the hub behind the outgoing panel is blurred from the first
- * pixel of the gesture and sharpens as the panel leaves, snapping fully sharp on release.
- */
-private fun gestureBlurFactor(t: Float): Float =
-    if (t < GESTURE_PHASE) {
-        0.5f * (t / GESTURE_PHASE)
-    } else {
-        0.5f + 0.5f * ((t - GESTURE_PHASE) / (1f - GESTURE_PHASE))
-    }
+/** The blur reaches full strength at this fraction of the drag, then holds. */
+private const val BLUR_HOLD_POINT = 0.45f
 
 /** Post-release progress: the gesture animator leads while dragging, otherwise the panel itself. */
 private fun commitFactorOf(reveal: Float, commitValue: Float, gestureActive: Boolean): Float =
     if (gestureActive) commitValue else reveal
 
-/** How far the hub behind the panel is receded (scaled, shifted, blurred and dimmed). */
-private fun underlayRecede(reveal: Float, commitValue: Float, gestureActive: Boolean, committing: Boolean): Float {
+/** Smooth ramp that saturates at [BLUR_HOLD_POINT], so the blur is held for the rest of the drag. */
+private fun holdRamp(x: Float): Float {
+    val t = (x / BLUR_HOLD_POINT).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
+
+/** 0..1 strength of the hub's progressive blur + dim while the panel is being dismissed. */
+private fun underlayBlurFactor(
+    reveal: Float,
+    commitValue: Float,
+    gestureActive: Boolean,
+    committing: Boolean,
+): Float {
     if (!gestureActive && !committing) return 0f
     val commitFactor = commitFactorOf(reveal, commitValue, gestureActive)
-    return (1f - gestureBlurFactor(reveal * GESTURE_PHASE)) * (1f - commitFactor)
+    return holdRamp(reveal) * (1f - commitFactor)
 }
 
-/** Fades the outgoing submenu only after release, between 45% and 85% of the gesture. */
-private fun commitFade(t: Float): Float {
-    val c = ((t - 0.45f) / 0.4f).coerceIn(0f, 1f)
-    return c * c * (3f - 2f * c)
-}
-
-private fun verticalElastic(dragFraction: Float): Float {
-    val d = kotlin.math.abs(dragFraction)
-    val v = 1f - 1f / (1f + d * 3f)
-    return if (dragFraction < 0f) -v else v
+/** 0..1 fade of the outgoing submenu, driven purely by the gesture progress. */
+private fun dismissFade(reveal: Float): Float {
+    val t = reveal.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -284,9 +250,6 @@ fun SettingsScreen(
     // finger instead of jumping between only two positions.
     var gestureActive by remember { mutableStateOf(false) }
     var committing by remember { mutableStateOf(false) }
-    var swipeSign by remember { mutableFloatStateOf(1f) }
-    var verticalPull by remember { mutableFloatStateOf(0f) }
-    val viewportHeight = LocalWindowInfo.current.containerSize.height.toFloat().coerceAtLeast(1f)
     val updateCheckState by viewModel.updateState.collectAsState()
 
     LaunchedEffect(updateCheckState) {
@@ -313,7 +276,6 @@ fun SettingsScreen(
         haptics.virtualKey()
         gestureActive = false
         committing = false
-        verticalPull = 0f
         openSection = section
         scope.launch {
             commit.snapTo(0f)
@@ -328,8 +290,6 @@ fun SettingsScreen(
         if (committing) return
         gestureActive = false
         committing = true
-        swipeSign = 1f
-        verticalPull = 0f
         scope.launch {
             commit.snapTo(0f)
             detailOffset.animateTo(
@@ -345,19 +305,13 @@ fun SettingsScreen(
         if (committing) return@PredictiveBackHandler
         gestureActive = true
         committing = false
-        verticalPull = 0f
-        var startY: Float? = null
         scope.launch { commit.snapTo(0f) }
         try {
             progress.collect { backEvent ->
-                swipeSign = if (backEvent.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
-                val y = backEvent.touchY
-                if (startY == null) startY = y
-                verticalPull = verticalElastic((y - startY!!) / viewportHeight)
                 detailOffset.snapTo(backEvent.progress)
             }
             // Released past the threshold: keep the panel where the finger left it and let
-            // Essentials' commit fade carry it the rest of the way out.
+            // the release fade carry it the rest of the way out.
             scope.launch {
                 committing = true
                 commit.animateTo(
@@ -367,12 +321,11 @@ fun SettingsScreen(
                 openSection = null
                 committing = false
                 gestureActive = false
-                verticalPull = 0f
                 detailOffset.snapTo(1f)
                 commit.snapTo(0f)
             }
         } catch (e: java.util.concurrent.CancellationException) {
-            // Released before the threshold: snap the panel back under the finger.
+            // Released before the threshold: fade the panel back in under the finger.
             committing = false
             scope.launch {
                 detailOffset.animateTo(
@@ -380,7 +333,6 @@ fun SettingsScreen(
                     animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
                 )
                 gestureActive = false
-                verticalPull = 0f
             }
         }
     }
@@ -446,24 +398,16 @@ fun SettingsScreen(
                 .graphicsLayer {
                     // Computed at draw time so the predictive gesture does not recompose
                     // the whole settings tree on every frame.
-                    val reveal = detailOffset.value
-                    val recede = underlayRecede(reveal, commit.value, gestureActive, committing)
-                    if (recede > 0.001f) {
-                        val scale = 1f - (1f - UNDERLAY_SCALE) * recede
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = -UNDERLAY_SHIFT * size.width * recede
-                        translationY = verticalPull * VERTICAL_MAX * UNDERLAY_VERTICAL_RATIO *
-                            (1f - commitFactorOf(reveal, commit.value, gestureActive)) * size.height
-                        shape = RoundedCornerShape((UNDERLAY_CORNER * recede).dp)
-                        clip = true
-                    } else {
-                        clip = false
-                    }
-                    // Essentials' underlay blur: the page behind the outgoing panel
-                    // softens while the gesture is active, then sharpens as it settles.
-                    if (recede > 0.001f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        val radius = (UNDERLAY_BLUR_DP * recede).dp.toPx()
+                    val strength = underlayBlurFactor(
+                        reveal = detailOffset.value,
+                        commitValue = commit.value,
+                        gestureActive = gestureActive,
+                        committing = committing,
+                    )
+                    // Essentials' card blur: the hub softly blurs behind the panel and holds,
+                    // then clears as the panel leaves.
+                    if (strength > 0.001f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val radius = (UNDERLAY_BLUR_DP * strength).dp.toPx()
                         renderEffect = if (radius > 0.5f) {
                             BlurEffect(radius, radius, TileMode.Decal)
                         } else {
@@ -475,10 +419,14 @@ fun SettingsScreen(
                 }
                 .drawWithContent {
                     drawContent()
-                    val reveal = detailOffset.value
-                    val recede = underlayRecede(reveal, commit.value, gestureActive, committing)
-                    if (recede > 0.001f) {
-                        val dim = UNDERLAY_DIM * recede
+                    val strength = underlayBlurFactor(
+                        reveal = detailOffset.value,
+                        commitValue = commit.value,
+                        gestureActive = gestureActive,
+                        committing = committing,
+                    )
+                    if (strength > 0.001f) {
+                        val dim = UNDERLAY_DIM * strength
                         if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
                     }
                 },
@@ -514,45 +462,16 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        // Pure fade: the submenu never moves, scales or clips its corners.
                         val reveal = detailOffset.value
-                        val closing = gestureActive || committing
-                        if (closing) {
-                            // Essentials' predictive pop: elastic slide, shrink to 82%, a
-                            // 32dp corner and the commit fade once the finger is released.
-                            val commitFactor = commitFactorOf(reveal, commit.value, gestureActive)
-                            val slide = gestureSlide(reveal * GESTURE_PHASE)
-                            translationX = swipeSign * (slide + (1f - slide) * commitFactor) * size.width
-                            val shrink = gestureScaleFactor(reveal * GESTURE_PHASE)
-                            val scale = 1f - (1f - DETAIL_SCALE) * shrink
-                            scaleX = scale
-                            scaleY = scale
-                            translationY = verticalPull * VERTICAL_MAX * size.height
-                            alpha = (1f - commitFade(commitFactor)).coerceIn(0f, 1f)
-                            val corner = UNDERLAY_CORNER * shrink.coerceAtLeast(commitFactor)
-                            if (corner > 0.5f) {
-                                shape = RoundedCornerShape(corner.dp)
-                                clip = true
-                            } else {
-                                clip = false
-                            }
+                        val dragged = dismissFade(reveal)
+                        val fade = if (gestureActive) {
+                            dragged + (1f - dragged) * commit.value
                         } else {
-                            translationX = reveal * size.width
-                            val scale = 1f - reveal * 0.05f
-                            scaleX = scale
-                            scaleY = scale
-                            alpha = 1f - reveal * 0.25f
-                            clip = false
+                            dragged
                         }
+                        alpha = (1f - fade).coerceIn(0f, 1f)
                     }
-                    // The underlay already carries the Essentials blur during a gesture;
-                    // skip the directional smear there so the two effects do not stack.
-                    .then(
-                        if (gestureActive || committing) {
-                            Modifier
-                        } else {
-                            Modifier.transitionMotionBlur(detailOffset.value)
-                        },
-                    )
             ) {
                 SettingsDetail(
                     section = openSection!!,
