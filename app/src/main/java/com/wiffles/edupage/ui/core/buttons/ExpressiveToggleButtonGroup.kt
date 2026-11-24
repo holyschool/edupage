@@ -9,16 +9,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 
 /** One segment of an [ExpressiveToggleButtonGroup]. */
 data class ExpressiveToggleOption<T>(
     val value: T,
     val icon: ImageVector,
     val contentDescription: String,
+    /** Optional visible label; when null the segment stays icon-only. */
+    val label: String? = null,
 )
 
 /**
@@ -58,10 +62,22 @@ fun <T> ExpressiveToggleButtonGroup(
                     checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
                 content = {
-                    Icon(
-                        imageVector = option.icon,
-                        contentDescription = option.contentDescription,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = option.icon,
+                            contentDescription = option.contentDescription,
+                        )
+                        if (option.label != null) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 },
             )
         }
