@@ -25,3 +25,21 @@ fun ExpressiveWavyProgressBar(
         trackColor = trackColor,
     )
 }
+
+/**
+ * The determinate variant, used for download progress (0f..1f).
+ */
+@Composable
+fun ExpressiveWavyProgressBar(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+) {
+    LinearWavyProgressIndicator(
+        progress = progress,
+        modifier = modifier.fillMaxWidth(),
+        color = color,
+        trackColor = trackColor,
+    )
+}

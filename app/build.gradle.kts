@@ -155,6 +155,7 @@ dependencies {
 
     implementation(libs.okhttp)
     implementation(libs.gson)
+    implementation(libs.coil.compose)
 
     implementation(libs.androidx.graphics.shapes)
 

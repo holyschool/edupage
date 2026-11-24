@@ -155,8 +155,18 @@ fun DeveloperOptionsScreen(
         if (showUpdatePreview) {
             UpdateAvailableSheet(
                 info = AppUpdateInfo(
-                    versionName = "v9.9",
-                    releaseNotes = "• Fresh coat of paint\n• Bug fixes and polish",
+                    versionName = "v9.9-beta",
+                    releaseNotes = """
+                        ![Update preview](https://placehold.co/1200x675/png)
+
+                        ## What's new
+                        - **Fresh coat of paint** across every screen
+                        - New *floating* bottom bar
+                        - Bug fixes and polish
+
+                        ### Notes
+                        This mock body exercises the release-notes renderer.
+                    """.trimIndent(),
                     downloadUrl = "",
                     pageUrl = "https://github.com/holyschool/app/releases",
                 ),

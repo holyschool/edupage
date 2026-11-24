@@ -897,6 +897,8 @@
     <string name="update_check_failed">Update check failed</string>
     <string name="update_available_title">Update available: %1$s</string>
     <string name="update_release_notes">Release notes · %1$s</string>
+    <string name="update_pre_release_warning">This is a pre-release build. Some features may be unfinished or unstable.</string>
+    <string name="update_fetching_notes">Fetching release notes…</string>
     <string name="action_view_on_github">View on GitHub</string>
     <string name="update_install">Download &amp; install</string>
     <string name="update_skip_version">Skip %1$s</string>
