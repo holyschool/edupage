@@ -118,6 +118,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -183,9 +187,16 @@ private const val GESTURE_PHASE = 0.8f
 private const val BACK_THRESHOLD = 0.05f
 private const val GESTURE_SLIDE = 0.12f
 private const val THRESHOLD_BOOST = 0.14f
-private const val UNDERLAY_GESTURE_SHARE = 0.35f
-private const val VERTICAL_MAX = 0.08f
+private const val VERTICAL_MAX = 0.03f
 private const val UNDERLAY_VERTICAL_RATIO = 0.4f
+// Subtle depth for the hub behind the submenu. Essentials uses a much stronger
+// recession; these keeps the layering readable without the exaggerated 3D look.
+private const val HUB_RECEDE_SCALE = 0.04f
+private const val HUB_RECEDE_SHIFT = 0.06f
+private const val HUB_CORNER_DP = 20f
+private const val HUB_BLUR_DP = 8f
+private const val HUB_DIM = 0.16f
+private const val DETAIL_GESTURE_SCALE = 0.10f
 
 private fun gestureSlide(t: Float): Float {
     if (t < GESTURE_PHASE) {
@@ -247,7 +258,6 @@ fun SettingsScreen(
     val detailOffset = remember { Animatable(1f) }
     // Extra state used by the predictive back gesture so the submenu can follow the
     // finger instead of jumping between only two positions.
-    val hubRecede = remember { Animatable(0f) }
     var gestureActive by remember { mutableStateOf(false) }
     var committing by remember { mutableStateOf(false) }
     var swipeSign by remember { mutableFloatStateOf(1f) }
@@ -315,9 +325,8 @@ fun SettingsScreen(
                 if (startY == null) startY = y
                 verticalPull = verticalElastic((y - startY!!) / viewportHeight)
                 detailOffset.snapTo(backEvent.progress)
-                hubRecede.snapTo(UNDERLAY_GESTURE_SHARE * gestureScaleFactor(backEvent.progress))
             }
-            // Released past the threshold: let the panel sail out, then restore the hub.
+            // Released past the threshold: let the panel sail out.
             scope.launch {
                 committing = true
                 detailOffset.animateTo(
@@ -325,10 +334,6 @@ fun SettingsScreen(
                     animationSpec = tween(320, easing = FastOutSlowInEasing),
                 )
                 openSection = null
-                hubRecede.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(220, easing = FastOutSlowInEasing),
-                )
                 committing = false
                 gestureActive = false
                 verticalPull = 0f
@@ -337,12 +342,6 @@ fun SettingsScreen(
             // Released before the threshold: snap the panel back under the finger.
             committing = false
             scope.launch {
-                launch {
-                    hubRecede.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
-                    )
-                }
                 detailOffset.animateTo(
                     targetValue = 0f,
                     animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
@@ -407,30 +406,42 @@ fun SettingsScreen(
         }
     }
 
-    val hubCornerDp = (32f * (hubRecede.value / UNDERLAY_GESTURE_SHARE).coerceIn(0f, 1f)).dp
-
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val g = detailOffset.value
-                    if (gestureActive) {
-                        // Follow the finger: scale, drift and optionally round the hub behind.
-                        val scale = 1f - 0.12f * hubRecede.value
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = -0.12f * size.width * hubRecede.value
-                        translationY = verticalPull * VERTICAL_MAX * UNDERLAY_VERTICAL_RATIO * size.height
-                        if (hubCornerDp > 0.dp) {
-                            shape = RoundedCornerShape(hubCornerDp)
-                            clip = true
+                    val recede = (1f - detailOffset.value).coerceIn(0f, 1f)
+                    val scale = 1f - HUB_RECEDE_SCALE * recede
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = -HUB_RECEDE_SHIFT * size.width * recede
+                    translationY = verticalPull * VERTICAL_MAX * UNDERLAY_VERTICAL_RATIO * size.height
+                    if (recede > 0.001f) {
+                        shape = RoundedCornerShape((HUB_CORNER_DP * recede).dp)
+                        clip = true
+                    } else {
+                        clip = false
+                    }
+                    // Essentials' underlay blur: the page behind the outgoing panel
+                    // softens while the gesture is active, then sharpens as it settles.
+                    if (gestureActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val radius = (HUB_BLUR_DP * recede).dp.toPx()
+                        renderEffect = if (radius > 0.5f) {
+                            BlurEffect(radius, radius, TileMode.Decal)
+                        } else {
+                            null
                         }
                     } else {
-                        val scale = 1f - 0.08f * (1f - g)
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = -0.06f * size.width * (1f - g)
+                        renderEffect = null
+                    }
+                }
+                .drawWithContent {
+                    drawContent()
+                    if (gestureActive) {
+                        val recede = (1f - detailOffset.value).coerceIn(0f, 1f)
+                        val dim = HUB_DIM * recede
+                        if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
                     }
                 },
         ) {
@@ -467,11 +478,11 @@ fun SettingsScreen(
                     .graphicsLayer {
                         val g = detailOffset.value
                         if (gestureActive) {
-                            // Essentials' predictive pop: elastic slide, shrink to 0.82,
-                            // fade only after the release, plus the vertical finger pull.
+                            // Essentials' predictive pop, toned down: elastic slide and a
+                            // gentle shrink, with the fade kept for the release only.
                             val gs = gestureScaleFactor(g)
                             translationX = swipeSign * gestureSlide(g) * size.width
-                            val scale = 1f - 0.18f * gs
+                            val scale = 1f - DETAIL_GESTURE_SCALE * gs
                             scaleX = scale
                             scaleY = scale
                             translationY = verticalPull * VERTICAL_MAX * size.height
@@ -484,7 +495,15 @@ fun SettingsScreen(
                             alpha = 1f - g * 0.25f
                         }
                     }
-                    .transitionMotionBlur(detailOffset.value)
+                    // The underlay already carries the Essentials blur during a gesture;
+                    // skip the directional smear there so the two effects do not stack.
+                    .then(
+                        if (gestureActive) {
+                            Modifier
+                        } else {
+                            Modifier.transitionMotionBlur(detailOffset.value)
+                        },
+                    )
             ) {
                 SettingsDetail(
                     section = openSection!!,
