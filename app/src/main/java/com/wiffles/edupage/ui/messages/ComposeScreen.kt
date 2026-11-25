@@ -262,11 +262,19 @@ fun ComposeScreen(
         // A draft that actually left the device should not come back the next time.
         draftStore.clear()
         bodyText = TextFieldValue("")
+        isImportant = false
         onDismiss()
     }
 
+    /** Write the draft immediately; the 500 ms debounce may not have fired before a quick close. */
+    fun saveDraftNow() {
+        if (isPollMode) return
+        draftStore.body = bodyText.text
+        draftStore.isImportant = isImportant
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { saveDraftNow(); onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -292,7 +300,7 @@ fun ComposeScreen(
                                 selectedRecipients.size,
                             )
                         },
-                        onDismiss = { haptics.virtualKey(); onDismiss() },
+                        onDismiss = { haptics.virtualKey(); saveDraftNow(); onDismiss() },
                     )
                 },
                 bottomBar = {
