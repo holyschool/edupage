@@ -108,6 +108,7 @@
     <string name="messages_compose">Compose</string>
     <string name="messages_send">Send</string>
     <string name="messages_recipient_hint">Recipients</string>
+    <string name="messages_to_hint">To</string>
     <string name="messages_search_recipients">Search people\u2026</string>
     <string name="messages_search">Search</string>
     <string name="messages_search_hint">Search messages</string>

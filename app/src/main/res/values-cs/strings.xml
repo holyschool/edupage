@@ -93,6 +93,7 @@
     <string name="messages_compose">Napsat zprávu</string>
     <string name="messages_send">Odeslat</string>
     <string name="messages_recipient_hint">Příjemci</string>
+    <string name="messages_to_hint">Komu</string>
     <string name="messages_search_recipients">Hledat osoby\u2026</string>
     <string name="messages_search">Hledat</string>
     <string name="messages_search_hint">Hledat ve zprávách</string>

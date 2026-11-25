@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -29,10 +28,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
@@ -42,13 +42,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.PriorityHigh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -74,10 +74,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,13 +137,43 @@ fun ComposeScreen(
     var pollAnonymous by remember { mutableStateOf(false) }
     var pollSingleChoice by remember { mutableStateOf(false) }
 
-    val filteredRecipients = remember(recipientsState, searchQuery) {
+    val suggestions = remember(recipientsState, searchQuery) {
         derivedStateOf {
             val all = (recipientsState as? RecipientsState.Ready)?.recipients ?: emptyList()
-            if (searchQuery.isBlank()) all
-            else all.filter { it.name?.contains(searchQuery, ignoreCase = true) == true }
+            val query = searchQuery.trim()
+            if (query.isEmpty()) {
+                emptyList()
+            } else {
+                val selectedKeys = selectedRecipients.mapTo(mutableSetOf()) { it.getId() }
+                all.asSequence()
+                    .filter {
+                        it.getId() !in selectedKeys &&
+                            it.name?.contains(query, ignoreCase = true) == true
+                    }
+                    .sortedWith(
+                        compareBy<EduAccount>(
+                            { it.name?.startsWith(query, ignoreCase = true) != true },
+                            { it.name?.lowercase() ?: "" },
+                        )
+                    )
+                    .take(8)
+                    .toList()
+            }
         }
     }.value
+
+    fun addRecipient(recipient: EduAccount) {
+        haptics.virtualKey()
+        if (selectedRecipients.none { it.getId() == recipient.getId() }) {
+            selectedRecipients.add(recipient)
+        }
+        searchQuery = ""
+    }
+
+    fun removeRecipient(recipient: EduAccount) {
+        haptics.virtualKey()
+        selectedRecipients.removeAll { it.getId() == recipient.getId() }
+    }
 
     val attachmentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -279,59 +312,45 @@ fun ComposeScreen(
                         }
                     }
 
-                    item(key = "recipients") {
-                        RecipientsCard(
-                            searchQuery = searchQuery,
-                            onSearchChange = { searchQuery = it },
-                            recipientsState = recipientsState,
-                            filteredRecipients = filteredRecipients,
-                            selectedRecipients = selectedRecipients,
-                            onToggleRecipient = { recipient ->
-                                haptics.virtualKey()
-                                if (recipient in selectedRecipients) {
-                                    selectedRecipients.remove(recipient)
-                                } else {
-                                    selectedRecipients.add(recipient)
-                                }
-                            },
-                            onRemoveRecipient = { recipient ->
-                                haptics.virtualKey()
-                                selectedRecipients.remove(recipient)
-                            },
-                        )
-                    }
-
-                    if (!isPollMode) {
-                        item(key = "body") {
-                            MessageCard(
-                                value = bodyText,
-                                onValueChange = { bodyText = it },
+                    item(key = "compose") {
+                        ComposeGroup {
+                            RecipientsSegment(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                recipientsState = recipientsState,
+                                suggestions = suggestions,
+                                selectedRecipients = selectedRecipients,
+                                onAddRecipient = ::addRecipient,
+                                onRemoveRecipient = ::removeRecipient,
+                            )
+                            SegmentDivider()
+                            if (!isPollMode) {
+                                MessageSegment(
+                                    value = bodyText,
+                                    onValueChange = { bodyText = it },
+                                )
+                            } else {
+                                PollSegment(
+                                    question = pollQuestion,
+                                    onQuestionChange = { pollQuestion = it },
+                                    answers = pollAnswers,
+                                    onAnswerChange = { index, value -> pollAnswers[index] = value },
+                                    onAddAnswer = { haptics.virtualKey(); pollAnswers.add("") },
+                                    onRemoveAnswer = { index -> pollAnswers.removeAt(index) },
+                                    anonymous = pollAnonymous,
+                                    onAnonymousChange = { haptics.virtualKey(); pollAnonymous = !pollAnonymous },
+                                    singleChoice = pollSingleChoice,
+                                    onSingleChoiceChange = { haptics.virtualKey(); pollSingleChoice = !pollSingleChoice },
+                                )
+                            }
+                            SegmentDivider()
+                            AttachmentsSegment(
+                                attachments = attachments,
+                                isUploading = isUploading,
+                                onPickAttachment = ::pickAttachment,
+                                onRemoveAttachment = { index -> attachments.removeAt(index) },
                             )
                         }
-                    } else {
-                        item(key = "poll") {
-                            PollCard(
-                                question = pollQuestion,
-                                onQuestionChange = { pollQuestion = it },
-                                answers = pollAnswers,
-                                onAnswerChange = { index, value -> pollAnswers[index] = value },
-                                onAddAnswer = { haptics.virtualKey(); pollAnswers.add("") },
-                                onRemoveAnswer = { index -> pollAnswers.removeAt(index) },
-                                anonymous = pollAnonymous,
-                                onAnonymousChange = { haptics.virtualKey(); pollAnonymous = !pollAnonymous },
-                                singleChoice = pollSingleChoice,
-                                onSingleChoiceChange = { haptics.virtualKey(); pollSingleChoice = !pollSingleChoice },
-                            )
-                        }
-                    }
-
-                    item(key = "attachments") {
-                        AttachmentsCard(
-                            attachments = attachments,
-                            isUploading = isUploading,
-                            onPickAttachment = ::pickAttachment,
-                            onRemoveAttachment = { index -> attachments.removeAt(index) },
-                        )
                     }
 
                     if (sendError != null) {
@@ -508,61 +527,69 @@ private fun ComposeActionBar(
 }
 
 @Composable
-private fun ComposeCard(
-    title: String,
-    modifier: Modifier = Modifier,
-    trailing: @Composable RowScope.() -> Unit = {},
-    content: @Composable ColumnScope.() -> Unit,
-) {
+private fun ComposeGroup(content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        Column(content = content)
+    }
+}
+
+/** One aligned section inside a [ComposeGroup], separated by [SegmentDivider]. */
+@Composable
+private fun ComposeSegment(
+    title: String? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (title != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 trailing()
             }
-            content()
         }
+        content()
     }
 }
 
 @Composable
-private fun RecipientsCard(
-    searchQuery: String,
-    onSearchChange: (String) -> Unit,
+private fun SegmentDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RecipientsSegment(
+    query: String,
+    onQueryChange: (String) -> Unit,
     recipientsState: RecipientsState,
-    filteredRecipients: List<EduAccount>,
+    suggestions: List<EduAccount>,
     selectedRecipients: List<EduAccount>,
-    onToggleRecipient: (EduAccount) -> Unit,
+    onAddRecipient: (EduAccount) -> Unit,
     onRemoveRecipient: (EduAccount) -> Unit,
 ) {
-    ComposeCard(
-        title = stringResource(R.string.messages_recipient_hint),
-        trailing = {
-            if (selectedRecipients.isNotEmpty()) {
-                Text(
-                    text = selectedRecipients.size.toString(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        },
-    ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    ComposeSegment {
         if (selectedRecipients.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -584,7 +611,7 @@ private fun RecipientsCard(
                         trailingIcon = {
                             Icon(
                                 Icons.Filled.Close,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.action_close),
                                 modifier = Modifier.size(16.dp),
                             )
                         },
@@ -593,22 +620,48 @@ private fun RecipientsCard(
             }
         }
 
-        RecipientSearchField(
-            searchQuery = searchQuery,
-            onSearchChange = onSearchChange,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.messages_to_hint),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 12.dp),
+            )
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        suggestions.firstOrNull()?.let(onAddRecipient)
+                        keyboard?.hide()
+                    },
+                ),
+                decorationBox = { innerTextField ->
+                    Box(modifier = Modifier.padding(vertical = 8.dp)) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.messages_search_recipients),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+            )
+            if (recipientsState is RecipientsState.Loading) {
+                ExpressiveLoadingIndicator(indicatorSize = 18.dp)
+            }
+        }
 
         when (recipientsState) {
-            is RecipientsState.Loading -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(88.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ExpressiveLoadingIndicator(indicatorSize = 32.dp)
-                }
-            }
             is RecipientsState.Error -> {
                 Text(
                     text = recipientsState.message,
@@ -616,55 +669,40 @@ private fun RecipientsCard(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            is RecipientsState.Ready, is RecipientsState.Idle -> {
-                if (filteredRecipients.isEmpty()) {
+            is RecipientsState.Ready -> {
+                if (query.isNotBlank() && suggestions.isEmpty()) {
                     Text(
                         text = stringResource(R.string.messages_no_results),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                } else {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(vertical = 2.dp),
-                    ) {
-                        items(items = filteredRecipients) { account ->
-                            PersonCard(
-                                account = account,
-                                selected = account in selectedRecipients,
-                                onToggle = { onToggleRecipient(account) },
+                }
+            }
+            else -> Unit
+        }
+
+        if (suggestions.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
+                    suggestions.forEachIndexed { index, account ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                             )
                         }
+                        RecipientSuggestionRow(
+                            account = account,
+                            onClick = { onAddRecipient(account) },
+                        )
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun RecipientSearchField(
-    searchQuery: String,
-    onSearchChange: (String) -> Unit,
-) {
-    TextField(
-        value = searchQuery,
-        onValueChange = onSearchChange,
-        placeholder = { Text(stringResource(R.string.messages_search_recipients)) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        trailingIcon = {
-            if (searchQuery.isNotBlank()) {
-                IconButton(onClick = { onSearchChange("") }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-            }
-        },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        shape = PillShape,
-        colors = flatFieldColors(),
-    )
 }
 
 @Composable
@@ -687,94 +725,48 @@ private fun RecipientAvatar(name: String) {
 }
 
 @Composable
-private fun PersonCard(
+private fun RecipientSuggestionRow(
     account: EduAccount,
-    selected: Boolean,
-    onToggle: () -> Unit,
+    onClick: () -> Unit,
 ) {
-    val name = account.name
-    val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    val name = account.name ?: return
     Surface(
-        onClick = onToggle,
-        shape = RoundedCornerShape(24.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        modifier = Modifier.width(84.dp),
+        onClick = onClick,
+        color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    },
-                    modifier = Modifier.size(46.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = initial,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
-                if (selected) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(18.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(12.dp),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
+            RecipientAvatar(name = name)
             Text(
                 text = name,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 2,
-                minLines = 2,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
+            )
+            Icon(
+                Icons.Filled.Add,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
             )
         }
     }
 }
 
 @Composable
-private fun MessageCard(
+private fun MessageSegment(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
 ) {
-    ComposeCard(
-        title = stringResource(R.string.messages_message_body_hint),
+    ComposeSegment(
+        title = stringResource(R.string.messages_type_message),
         trailing = { FormattingBar(value = value, onValueChange = onValueChange) },
     ) {
         TextField(
@@ -783,9 +775,9 @@ private fun MessageCard(
             placeholder = { Text(stringResource(R.string.messages_message_body_hint)) },
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 220.dp),
-            minLines = 9,
-            maxLines = 18,
+                .heightIn(min = 200.dp),
+            minLines = 8,
+            maxLines = 16,
             shape = RoundedCornerShape(20.dp),
             colors = flatFieldColors(),
             supportingText = {
@@ -858,7 +850,7 @@ private fun FormatChip(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun PollCard(
+private fun PollSegment(
     question: String,
     onQuestionChange: (String) -> Unit,
     answers: MutableList<String>,
@@ -870,7 +862,7 @@ private fun PollCard(
     singleChoice: Boolean,
     onSingleChoiceChange: () -> Unit,
 ) {
-    ComposeCard(title = stringResource(R.string.messages_poll)) {
+    ComposeSegment(title = stringResource(R.string.messages_poll)) {
         TextField(
             value = question,
             onValueChange = onQuestionChange,
@@ -974,13 +966,13 @@ private fun PollOptionChip(
 }
 
 @Composable
-private fun AttachmentsCard(
+private fun AttachmentsSegment(
     attachments: MutableList<EduCloudFile>,
     isUploading: Boolean,
     onPickAttachment: () -> Unit,
     onRemoveAttachment: (Int) -> Unit,
 ) {
-    ComposeCard(
+    ComposeSegment(
         title = stringResource(R.string.messages_attachment_count, attachments.size),
         trailing = {
             FilledTonalIconButton(
