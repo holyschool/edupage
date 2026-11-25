@@ -68,7 +68,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -93,11 +92,8 @@ import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
 import com.wiffles.edupage.ui.messages.MessagesScreen
 import com.wiffles.edupage.ui.modifiers.OverlayTransition
-import com.wiffles.edupage.ui.modifiers.predictiveBackCard
-import com.wiffles.edupage.ui.modifiers.predictiveBackMotionBlur
-import com.wiffles.edupage.ui.modifiers.progressiveBottomBlur
+import com.wiffles.edupage.ui.modifiers.predictiveBackEssentials
 import com.wiffles.edupage.ui.modifiers.rememberPredictiveBackVisualState
-import com.wiffles.edupage.ui.modifiers.rememberProgressiveBlurAvailable
 import com.wiffles.edupage.ui.overview.OverviewScreen
 import com.wiffles.edupage.ui.meals.MealsScreen
 import com.wiffles.edupage.ui.overview.OverviewViewModel
@@ -429,7 +425,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         } else {
             innerPadding
         }
-        val blurAvailable = rememberProgressiveBlurAvailable()
 
         Box(Modifier.fillMaxSize()) {
             if (!isOnline) {
@@ -444,41 +439,23 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 state = pagerState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .progressiveBottomBlur(
-                        enabled = experimentalUi && bottomBarBlurEnabled && blurAvailable,
+                    .predictiveBackEssentials(
+                        progress = {
+                            (1f - overlayContentProgress) *
+                                predictiveBack.progressProvider()
+                        },
+                        blurEnabled = experimentalUi && bottomBarBlurEnabled,
                     )
                     .graphicsLayer {
                         val back = predictiveBack.progressProvider()
-                        // At rest an overlay pushes the pager back; while a back gesture runs, the
-                        // pager returns to full size as the panel follows the finger. With no
-                        // overlay the pager itself is the card being dismissed.
-                        val p = (overlayContentProgress * (1f - back) +
-                            (1f - overlayContentProgress) * back).coerceIn(0f, 1f)
-                        // Recede like Essentials' underlay: scale back, drift left and dim while
-                        // the incoming panel is on top; reverse smoothly when it pops out.
-                        val scale = 1f - 0.08f * p
+                        // While an overlay is open the pager recedes underneath it and returns
+                        // to full size as the panel follows the back gesture.
+                        val underlay = (overlayContentProgress * (1f - back)).coerceIn(0f, 1f)
+                        val scale = 1f - 0.08f * underlay
                         scaleX = scale
                         scaleY = scale
-                        translationX = -0.12f * size.width * p
-                        alpha = 1f - 0.45f * p
-                        if (back > 0.001f) {
-                            // Match the shared 3D card movement while the pager is the dismissed
-                            // surface (no overlay above it).
-                            val direction = if (predictiveBack.swipeEdgeProvider() == 1) -1f else 1f
-                            rotationY = direction * 10f * back
-                            rotationX = -3f * back
-                            cameraDistance = 24f * density
-                            clip = true
-                            shape = RoundedCornerShape((32f * back).dp)
-                            transformOrigin = TransformOrigin(
-                                pivotFractionX = if (direction > 0f) 0f else 1f,
-                                pivotFractionY = 0.5f,
-                            )
-                        } else {
-                            clip = false
-                            rotationX = 0f
-                            rotationY = 0f
-                        }
+                        translationX = -0.12f * size.width * underlay
+                        alpha = 1f - 0.45f * underlay
                     },
                 userScrollEnabled = !showAbout &&
                     !(tabs.getOrNull(pagerState.currentPage)?.labelRes == R.string.tab_timetable && timetableWeekMode),
@@ -547,18 +524,16 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 )
             }
 
-            // The overlay stack is the card that follows a predictive-back gesture. The shared
-            // modifier grows its corners, scales it to 0.92, tilts it in 3D and slides it toward
-            // the swipe edge while the pager underneath comes back to full size. The motion blur
-            // honours the predictive-back blur toggle.
+            // The overlay stack follows the back gesture with Essentials' scale/fade. The pager
+            // underneath already carries the progressive bottom blur, so the panel itself does not
+            // keep a frosted edge while it is open.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .predictiveBackCard(
+                    .predictiveBackEssentials(
                         progress = { predictiveBack.progressProvider() },
-                        edge = { predictiveBack.swipeEdgeProvider() },
-                    )
-                    .predictiveBackMotionBlur { predictiveBack.progressProvider() },
+                        blurEnabled = false,
+                    ),
             ) {
             OverlayTransition(
                 visible = showSettings,

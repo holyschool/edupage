@@ -7,7 +7,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,8 +16,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -108,48 +107,39 @@ fun rememberPredictiveBackVisualState(
 }
 
 /**
- * The shared "3D rounded card" predictive-back movement.
+ * 1:1 clone of Essentials' predictive-back effect. The surface scales to 0.95 and fades to 0.7
+ * as the gesture reaches the commit threshold, and it carries the same bottom progressive blur
+ * Essentials uses around its content. Everything is read in the draw phase, so the gesture never
+ * recomposes the screen.
  *
- * The card shrinks to 0.92, tilts a little around its vertical axis (with a shallow camera, so
- * it reads as depth rather than a flat skew), slides toward the edge the gesture came from and
- * grows 32 dp corners. Everything is read in the draw phase, so the gesture never recomposes the
- * screen. [edge] is 0 for a left-edge swipe and 1 for a right-edge swipe.
+ * [blurEnabled] is disabled for overlay panels, which are not meant to keep a frosted bottom edge
+ * while they sit open; the pager underneath already provides that look.
  */
-fun Modifier.predictiveBackCard(
+fun Modifier.predictiveBackEssentials(
     progress: () -> Float,
-    edge: () -> Int? = { 0 },
-    maxSlideFraction: Float = 0.14f,
-    maxScaleReduction: Float = 0.08f,
-    maxRotationDegrees: Float = 10f,
-    cornerRadiusDp: Float = 32f,
-    maxAlphaReduction: Float = 0.35f,
+    blurEnabled: Boolean = true,
+    blurHeight: Dp = 130.dp,
+    blurRadius: Dp = 40.dp,
+    maxScaleReduction: Float = 0.05f,
+    maxAlphaReduction: Float = 0.3f,
 ): Modifier = composed {
-    graphicsLayer {
+    val blurAvailable = rememberProgressiveBlurAvailable()
+    val scaled = graphicsLayer {
         val p = progress().coerceIn(0f, 1f)
-        if (p <= 0.001f) {
-            clip = false
-            alpha = 1f
-            rotationX = 0f
-            rotationY = 0f
-            shadowElevation = 0f
-            return@graphicsLayer
-        }
-        val direction = if (edge() == 1) -1f else 1f
         val scale = 1f - maxScaleReduction * p
         scaleX = scale
         scaleY = scale
-        rotationY = direction * maxRotationDegrees * p
-        rotationX = -3f * p
-        cameraDistance = 24f * density
-        translationX = direction * p * size.width * maxSlideFraction
-        translationY = -size.height * 0.01f * p
         alpha = 1f - maxAlphaReduction * p
-        clip = true
-        shape = RoundedCornerShape((cornerRadiusDp * p).dp)
-        shadowElevation = 18.dp.toPx() * p
-        transformOrigin = TransformOrigin(
-            pivotFractionX = if (direction > 0f) 0f else 1f,
-            pivotFractionY = 0.5f,
+    }
+
+    if (blurEnabled && blurAvailable) {
+        scaled.progressiveBottomBlur(
+            enabled = true,
+            height = blurHeight,
+            radius = blurRadius,
+            overlay = true,
         )
+    } else {
+        scaled
     }
 }

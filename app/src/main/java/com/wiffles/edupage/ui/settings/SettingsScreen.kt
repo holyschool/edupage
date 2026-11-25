@@ -155,7 +155,7 @@ import com.wiffles.edupage.ui.update.UpdateAvailableSheet
 import com.wiffles.edupage.ui.update.UpdateCheckSheet
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
-import com.wiffles.edupage.ui.modifiers.predictiveBackCard
+import com.wiffles.edupage.ui.modifiers.predictiveBackEssentials
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
 import com.wiffles.edupage.ui.subjects.SubjectIconEditorSheet
 import com.wiffles.edupage.ui.subjects.SubjectIconsOverviewSheet
@@ -455,9 +455,9 @@ fun SettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .predictiveBackCard(
-                        // Reuse the submenu's exit curve as the gesture progress so the card
-                        // tracks the finger and finishes the move on release.
+                    .predictiveBackEssentials(
+                        // Essentials' scale/fade. The panel supplies its own full alpha fade
+                        // below, so the modifier only animates the scale here.
                         progress = {
                             val dragged = dismissFade(detailOffset.value)
                             if (gestureActive) {
@@ -466,7 +466,7 @@ fun SettingsScreen(
                                 dragged
                             }
                         },
-                        edge = { 0 },
+                        blurEnabled = false,
                         maxAlphaReduction = 0f,
                     )
                     .graphicsLayer {
