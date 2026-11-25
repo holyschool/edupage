@@ -155,6 +155,7 @@ import com.wiffles.edupage.ui.update.UpdateAvailableSheet
 import com.wiffles.edupage.ui.update.UpdateCheckSheet
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
+import com.wiffles.edupage.ui.modifiers.predictiveBackCard
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
 import com.wiffles.edupage.ui.subjects.SubjectIconEditorSheet
 import com.wiffles.edupage.ui.subjects.SubjectIconsOverviewSheet
@@ -454,10 +455,23 @@ fun SettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .predictiveBackCard(
+                        // Reuse the submenu's exit curve as the gesture progress so the card
+                        // tracks the finger and finishes the move on release.
+                        progress = {
+                            val dragged = dismissFade(detailOffset.value)
+                            if (gestureActive) {
+                                dragged + (1f - dragged) * commit.value
+                            } else {
+                                dragged
+                            }
+                        },
+                        edge = { 0 },
+                        maxAlphaReduction = 0f,
+                    )
                     .graphicsLayer {
-                        // Pure fade: the submenu never moves, scales or clips its corners.
-                        val reveal = detailOffset.value
-                        val dragged = dismissFade(reveal)
+                        // Full alpha fade on top of the 3D card move.
+                        val dragged = dismissFade(detailOffset.value)
                         val fade = if (gestureActive) {
                             dragged + (1f - dragged) * commit.value
                         } else {
@@ -1162,6 +1176,27 @@ private fun androidx.compose.foundation.lazy.LazyListScope.generalDetail(
                 checked = prepareEnabled,
                 onCheckedChange = { viewModel.setPrepareEnabled(it) }
             )
+            var signatureText by remember { mutableStateOf(viewModel.messageSignature) }
+            var showSignatureDialog by remember { mutableStateOf(false) }
+            SettingsNavigationRow(
+                title = stringResource(R.string.messages_signature),
+                description = signatureText.trim().ifBlank {
+                    stringResource(R.string.messages_signature_add)
+                }.lineSequence().first(),
+                icon = Icons.Rounded.EditNote,
+                onClick = { showSignatureDialog = true },
+            )
+            if (showSignatureDialog) {
+                MessageSignatureDialog(
+                    initial = signatureText,
+                    onDismiss = { showSignatureDialog = false },
+                    onSave = { value ->
+                        signatureText = value
+                        viewModel.setMessageSignature(value)
+                        showSignatureDialog = false
+                    },
+                )
+            }
             SettingsNavigationRow(
                 title = stringResource(R.string.settings_clear_caches),
                 description = stringResource(R.string.settings_clear_caches_desc),
@@ -1178,6 +1213,39 @@ private fun androidx.compose.foundation.lazy.LazyListScope.generalDetail(
         }
         RoundedCardContainer { Rows() }
     }
+}
+
+@Composable
+private fun MessageSignatureDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var draft by remember(initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.messages_signature)) },
+        text = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = { Text(stringResource(R.string.messages_signature_hint)) },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+                maxLines = 8,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(draft.trim()) }) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.appearanceDetail(

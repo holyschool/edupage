@@ -134,8 +134,7 @@
     <string name="messages_format_quote">Citát</string>
     <string name="messages_signature">Podpis</string>
     <string name="messages_signature_add">Pridať podpis</string>
-    <string name="messages_signature_edit">Upraviť podpis</string>
-    <string name="messages_signature_hint">Pripojí sa ku každej odoslanej správe</string>
+    <string name="messages_signature_hint">Vkladá sa automaticky do nových správ</string>
     <string name="messages_fullscreen">Celá obrazovka</string>
     <string name="messages_exit_fullscreen">Ukončiť celú obrazovku</string>
     <string name="messages_poll">Anketa</string>

@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
@@ -55,7 +54,6 @@ import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -145,12 +143,14 @@ fun ComposeScreen(
     val haptics = rememberAppHaptics()
     val scope = rememberCoroutineScope()
     val draftStore = remember(context) { MessageDraftStore(context) }
+    // Signature is configured in Settings and injected into the body the way a mail client does.
+    val signature = viewModel.messageSignature.trim()
 
     var isPollMode by remember { mutableStateOf(false) }
     var isImportant by remember { mutableStateOf(draftStore.isImportant) }
-    var bodyText by remember { mutableStateOf(TextFieldValue(draftStore.body)) }
-    var signature by remember { mutableStateOf(viewModel.messageSignature) }
-    var showSignatureDialog by remember { mutableStateOf(false) }
+    var bodyText by remember {
+        mutableStateOf(TextFieldValue(appendSignature(draftStore.body, signature)))
+    }
     var searchQuery by remember { mutableStateOf("") }
     var isUploading by remember { mutableStateOf(false) }
     val selectedRecipients = remember { mutableStateListOf<EduAccount>() }
@@ -254,7 +254,7 @@ fun ComposeScreen(
         } else {
             onSend(
                 selectedRecipients.toList(),
-                appendSignature(bodyText.text, signature),
+                bodyText.text,
                 isImportant,
                 attachments.map { it.cloudFile },
             )
@@ -379,8 +379,6 @@ fun ComposeScreen(
                                 MessageSegment(
                                     value = bodyText,
                                     onValueChange = { bodyText = it },
-                                    signature = signature,
-                                    onEditSignature = { showSignatureDialog = true },
                                 )
                             } else {
                                 PollSegment(
@@ -425,18 +423,6 @@ fun ComposeScreen(
                 }
             }
         }
-    }
-
-    if (showSignatureDialog) {
-        SignatureDialog(
-            initial = signature,
-            onDismiss = { showSignatureDialog = false },
-            onSave = { value ->
-                signature = value
-                viewModel.setMessageSignature(value)
-                showSignatureDialog = false
-            },
-        )
     }
 }
 
@@ -829,8 +815,6 @@ private fun RecipientSuggestionRow(
 private fun MessageSegment(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
-    signature: String,
-    onEditSignature: () -> Unit,
 ) {
     ComposeSegment(title = stringResource(R.string.messages_type_message)) {
         FormattingBar(value = value, onValueChange = onValueChange)
@@ -854,99 +838,7 @@ private fun MessageSegment(
                 )
             },
         )
-        SignatureFooter(
-            signature = signature,
-            onEdit = onEditSignature,
-        )
     }
-}
-
-/** Preview of the automatic signature, tappable to edit it. */
-@Composable
-private fun SignatureFooter(
-    signature: String,
-    onEdit: () -> Unit,
-) {
-    val label = if (signature.isBlank()) {
-        stringResource(R.string.messages_signature_add)
-    } else {
-        signature.lines().joinToString(" · ").trim()
-    }
-    Surface(
-        onClick = onEdit,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                Icons.Filled.FormatQuote,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.messages_signature),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Icon(
-                Icons.Filled.Edit,
-                contentDescription = stringResource(R.string.messages_signature_edit),
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SignatureDialog(
-    initial: String,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-) {
-    var draft by remember(initial) { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.messages_signature)) },
-        text = {
-            TextField(
-                value = draft,
-                onValueChange = { draft = it },
-                placeholder = { Text(stringResource(R.string.messages_signature_hint)) },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3,
-                maxLines = 6,
-                shape = RoundedCornerShape(18.dp),
-                colors = flatFieldColors(),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(draft.trim()) }) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

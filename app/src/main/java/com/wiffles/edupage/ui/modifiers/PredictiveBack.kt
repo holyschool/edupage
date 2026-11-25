@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
@@ -98,5 +104,52 @@ fun rememberPredictiveBackVisualState(
 
     return remember(progress) {
         PredictiveBackVisualState(progress) { latestEdge }
+    }
+}
+
+/**
+ * The shared "3D rounded card" predictive-back movement.
+ *
+ * The card shrinks to 0.92, tilts a little around its vertical axis (with a shallow camera, so
+ * it reads as depth rather than a flat skew), slides toward the edge the gesture came from and
+ * grows 32 dp corners. Everything is read in the draw phase, so the gesture never recomposes the
+ * screen. [edge] is 0 for a left-edge swipe and 1 for a right-edge swipe.
+ */
+fun Modifier.predictiveBackCard(
+    progress: () -> Float,
+    edge: () -> Int? = { 0 },
+    maxSlideFraction: Float = 0.14f,
+    maxScaleReduction: Float = 0.08f,
+    maxRotationDegrees: Float = 10f,
+    cornerRadiusDp: Float = 32f,
+    maxAlphaReduction: Float = 0.35f,
+): Modifier = composed {
+    graphicsLayer {
+        val p = progress().coerceIn(0f, 1f)
+        if (p <= 0.001f) {
+            clip = false
+            alpha = 1f
+            rotationX = 0f
+            rotationY = 0f
+            shadowElevation = 0f
+            return@graphicsLayer
+        }
+        val direction = if (edge() == 1) -1f else 1f
+        val scale = 1f - maxScaleReduction * p
+        scaleX = scale
+        scaleY = scale
+        rotationY = direction * maxRotationDegrees * p
+        rotationX = -3f * p
+        cameraDistance = 24f * density
+        translationX = direction * p * size.width * maxSlideFraction
+        translationY = -size.height * 0.01f * p
+        alpha = 1f - maxAlphaReduction * p
+        clip = true
+        shape = RoundedCornerShape((cornerRadiusDp * p).dp)
+        shadowElevation = 18.dp.toPx() * p
+        transformOrigin = TransformOrigin(
+            pivotFractionX = if (direction > 0f) 0f else 1f,
+            pivotFractionY = 0.5f,
+        )
     }
 }

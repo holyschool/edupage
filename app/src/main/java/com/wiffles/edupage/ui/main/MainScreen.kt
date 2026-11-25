@@ -93,6 +93,7 @@ import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
 import com.wiffles.edupage.ui.messages.MessagesScreen
 import com.wiffles.edupage.ui.modifiers.OverlayTransition
+import com.wiffles.edupage.ui.modifiers.predictiveBackCard
 import com.wiffles.edupage.ui.modifiers.predictiveBackMotionBlur
 import com.wiffles.edupage.ui.modifiers.progressiveBottomBlur
 import com.wiffles.edupage.ui.modifiers.rememberPredictiveBackVisualState
@@ -461,10 +462,22 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                         translationX = -0.12f * size.width * p
                         alpha = 1f - 0.45f * p
                         if (back > 0.001f) {
+                            // Match the shared 3D card movement while the pager is the dismissed
+                            // surface (no overlay above it).
+                            val direction = if (predictiveBack.swipeEdgeProvider() == 1) -1f else 1f
+                            rotationY = direction * 10f * back
+                            rotationX = -3f * back
+                            cameraDistance = 24f * density
                             clip = true
-                            shape = RoundedCornerShape((28f * back).dp)
+                            shape = RoundedCornerShape((32f * back).dp)
+                            transformOrigin = TransformOrigin(
+                                pivotFractionX = if (direction > 0f) 0f else 1f,
+                                pivotFractionY = 0.5f,
+                            )
                         } else {
                             clip = false
+                            rotationX = 0f
+                            rotationY = 0f
                         }
                     },
                 userScrollEnabled = !showAbout &&
@@ -534,32 +547,17 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 )
             }
 
-            // The overlay stack is the card that follows a predictive-back gesture. Its corners
-            // grow, it scales to 0.92 and slides toward the swipe edge while the pager underneath
-            // comes back to full size. The motion blur honours the predictive-back blur toggle.
+            // The overlay stack is the card that follows a predictive-back gesture. The shared
+            // modifier grows its corners, scales it to 0.92, tilts it in 3D and slides it toward
+            // the swipe edge while the pager underneath comes back to full size. The motion blur
+            // honours the predictive-back blur toggle.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        val p = predictiveBack.progressProvider()
-                        if (p > 0.001f) {
-                            val direction = if (predictiveBack.swipeEdgeProvider() == 1) -1f else 1f
-                            val scale = 1f - 0.08f * p
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = direction * p * size.width * 0.14f
-                            alpha = 1f - 0.35f * p
-                            clip = true
-                            shape = RoundedCornerShape((32f * p).dp)
-                            transformOrigin = TransformOrigin(
-                                pivotFractionX = if (direction > 0f) 0f else 1f,
-                                pivotFractionY = 0.5f,
-                            )
-                        } else {
-                            clip = false
-                            alpha = 1f
-                        }
-                    }
+                    .predictiveBackCard(
+                        progress = { predictiveBack.progressProvider() },
+                        edge = { predictiveBack.swipeEdgeProvider() },
+                    )
                     .predictiveBackMotionBlur { predictiveBack.progressProvider() },
             ) {
             OverlayTransition(

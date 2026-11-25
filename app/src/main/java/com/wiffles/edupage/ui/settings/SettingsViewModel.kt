@@ -526,6 +526,13 @@ class SettingsViewModel @Inject constructor(
         _messagesNewOnTop.value = value
     }
 
+    /** Signature inserted into new messages; configured from General settings. */
+    val messageSignature: String get() = appPreferences.messageSignature
+
+    fun setMessageSignature(value: String) {
+        appPreferences.messageSignature = value
+    }
+
     fun setSubjectIconsEnabled(value: Boolean) {
         appPreferences.subjectIconsEnabled = value
         _subjectIconsEnabled.value = value

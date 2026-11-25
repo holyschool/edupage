@@ -154,8 +154,7 @@
     <string name="messages_format_quote">Block quote</string>
     <string name="messages_signature">Signature</string>
     <string name="messages_signature_add">Add a signature</string>
-    <string name="messages_signature_edit">Edit signature</string>
-    <string name="messages_signature_hint">Appended to every message you send</string>
+    <string name="messages_signature_hint">Inserted automatically into new messages</string>
     <string name="messages_fullscreen">Fullscreen</string>
     <string name="messages_exit_fullscreen">Exit fullscreen</string>
     <string name="messages_poll">Poll</string>
