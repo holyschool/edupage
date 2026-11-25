@@ -2,10 +2,12 @@ package com.wiffles.edupage.ui.messages
 
 import android.content.ContentResolver
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
@@ -63,6 +66,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -74,7 +78,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -96,7 +103,9 @@ import com.wiffles.edupage.ui.core.buttons.ExpressiveToggleOption
 import com.wiffles.edupage.ui.core.feedback.ExpressiveLoadingIndicator
 import com.wiffles.edupage.ui.theme.PillShape
 import com.wiffles.edupage.ui.util.rememberAppHaptics
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 
@@ -131,7 +140,7 @@ fun ComposeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var isUploading by remember { mutableStateOf(false) }
     val selectedRecipients = remember { mutableStateListOf<EduAccount>() }
-    val attachments = remember { mutableStateListOf<EduCloudFile>() }
+    val attachments = remember { mutableStateListOf<PendingAttachment>() }
     val pollAnswers = remember { mutableStateListOf("", "") }
     var pollQuestion by remember { mutableStateOf("") }
     var pollAnonymous by remember { mutableStateOf(false) }
@@ -184,7 +193,10 @@ fun ComposeScreen(
                     try {
                         val file = uriToFile(context, contentResolver, uri)
                         if (file != null) {
-                            attachments.add(viewModel.uploadFile(file))
+                            val uploaded = viewModel.uploadFile(file)
+                            attachments.add(
+                                PendingAttachment(cloudFile = uploaded, localFile = file),
+                            )
                         }
                     } catch (_: Exception) {
                     } finally {
@@ -217,7 +229,7 @@ fun ComposeScreen(
                 pollSingleChoice,
             )
         } else {
-            onSend(selectedRecipients.toList(), bodyText.text, isImportant, attachments)
+            onSend(selectedRecipients.toList(), bodyText.text, isImportant, attachments.map { it.cloudFile })
         }
         onDismiss()
     }
@@ -967,7 +979,7 @@ private fun PollOptionChip(
 
 @Composable
 private fun AttachmentsSegment(
-    attachments: MutableList<EduCloudFile>,
+    attachments: List<PendingAttachment>,
     isUploading: Boolean,
     onPickAttachment: () -> Unit,
     onRemoveAttachment: (Int) -> Unit,
@@ -1012,50 +1024,71 @@ private fun AttachmentsSegment(
                 Text(stringResource(R.string.messages_attachment_pick))
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                attachments.forEachIndexed { index, file ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                attachments.forEachIndexed { index, attachment ->
+                    val file = attachment.cloudFile
+                    val preview = attachment.localFile?.takeIf { file.fileName.isImageName() }
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Filled.AttachFile,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        Column {
+                            if (preview != null) {
+                                LocalImagePreview(
+                                    file = preview,
+                                    contentDescription = file.fileName,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(180.dp)
+                                        .clip(
+                                            RoundedCornerShape(
+                                                topStart = 18.dp,
+                                                topEnd = 18.dp,
+                                            )
+                                        ),
                                 )
                             }
-                            Text(
-                                text = file.fileName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            IconButton(
-                                onClick = { onRemoveAttachment(index) },
-                                modifier = Modifier.size(36.dp),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = stringResource(R.string.action_close),
-                                    modifier = Modifier.size(16.dp),
+                                if (preview == null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.AttachFile,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = file.fileName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                IconButton(
+                                    onClick = { onRemoveAttachment(index) },
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.action_close),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1064,6 +1097,73 @@ private fun AttachmentsSegment(
         }
     }
 }
+
+/** An uploaded cloud attachment plus the local file kept around for its image preview. */
+private data class PendingAttachment(
+    val cloudFile: EduCloudFile,
+    val localFile: File?,
+)
+
+private val ComposerImageExtensions =
+    setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif")
+
+/** Heuristic: image attachments get a preview, everything else a plain row. */
+private fun String.isImageName(): Boolean =
+    substringBefore('?').substringAfterLast('.', "").lowercase() in ComposerImageExtensions
+
+/**
+ * Renders the picked local image so the sender sees exactly what is attached. Decoding happens
+ * off the main thread; a failed decode falls back to the generic attachment glyph.
+ */
+@Composable
+private fun LocalImagePreview(
+    file: File,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
+    var bitmap by remember(file) { mutableStateOf<ImageBitmap?>(null) }
+    var failed by remember(file) { mutableStateOf(false) }
+
+    LaunchedEffect(file) {
+        val decoded = withContext(Dispatchers.IO) { decodeLocalThumbnail(file) }
+        if (decoded != null) bitmap = decoded else failed = true
+    }
+
+    Box(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        val current = bitmap
+        when {
+            current != null -> Image(
+                bitmap = current,
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+            failed -> Icon(
+                imageVector = Icons.Filled.AttachFile,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(28.dp),
+            )
+            else -> ExpressiveLoadingIndicator(indicatorSize = 20.dp)
+        }
+    }
+}
+
+private fun decodeLocalThumbnail(file: File, targetPx: Int = 512): ImageBitmap? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    var bitmap: ImageBitmap? = null
+    if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= targetPx) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        bitmap = BitmapFactory.decodeFile(file.absolutePath, options)?.asImageBitmap()
+    }
+    bitmap
+}.getOrNull()
 
 private fun uriToFile(context: Context, contentResolver: ContentResolver, uri: Uri): File? {
     return try {
