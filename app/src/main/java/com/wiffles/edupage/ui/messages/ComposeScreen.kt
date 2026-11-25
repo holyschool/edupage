@@ -43,6 +43,10 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.FormatBold
+import androidx.compose.material.icons.filled.FormatItalic
+import androidx.compose.material.icons.filled.FormatStrikethrough
+import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +85,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -821,30 +826,48 @@ private fun FormattingBar(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
 ) {
-    val start = value.selection.start
-    val end = value.selection.end
-
-    fun wrap(marker: String) {
-        if (start == end) {
-            val newText = value.text.substring(0, start) + marker + value.text.substring(start)
-            val newCursor = start + marker.length
-            onValueChange(value.copy(text = newText, selection = TextRange(newCursor, newCursor)))
-        } else {
-            val selected = value.text.substring(start, end)
-            val newText = value.text.substring(0, start) + marker + selected + marker + value.text.substring(end)
-            val newCursor = end + marker.length * 2
-            onValueChange(value.copy(text = newText, selection = TextRange(newCursor, newCursor)))
-        }
+    fun applyToggle(transform: (String) -> String?) {
+        val range = formattingRange(value) ?: return
+        val selected = value.text.substring(range.first, range.last + 1)
+        val replacement = transform(selected) ?: return
+        val updated = value.text.substring(0, range.first) +
+            replacement +
+            value.text.substring(range.last + 1)
+        // Keep the styled run selected so the user can stack bold + italic.
+        val selection = TextRange(range.first, range.first + replacement.length)
+        onValueChange(value.copy(text = updated, selection = selection))
     }
 
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FormatChip(label = "I", onClick = { wrap("*") })
-        FormatChip(label = "U", onClick = { wrap("<u>") })
+        FormatChip(
+            icon = Icons.Filled.FormatBold,
+            contentDescription = stringResource(R.string.messages_format_bold),
+            onClick = { applyToggle(::toggleBold) },
+        )
+        FormatChip(
+            icon = Icons.Filled.FormatItalic,
+            contentDescription = stringResource(R.string.messages_format_italic),
+            onClick = { applyToggle(::toggleItalic) },
+        )
+        FormatChip(
+            icon = Icons.Filled.FormatStrikethrough,
+            contentDescription = stringResource(R.string.messages_format_strike),
+            onClick = { applyToggle { toggleCombining(it, STRIKE_MARK) } },
+        )
+        FormatChip(
+            icon = Icons.Filled.FormatUnderlined,
+            contentDescription = stringResource(R.string.messages_format_underline),
+            onClick = { applyToggle { toggleCombining(it, UNDERLINE_MARK) } },
+        )
     }
 }
 
 @Composable
-private fun FormatChip(label: String, onClick: () -> Unit) {
+private fun FormatChip(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
@@ -852,13 +875,149 @@ private fun FormatChip(label: String, onClick: () -> Unit) {
         modifier = Modifier.size(36.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
+}
+
+/*
+ * EduPage messages are plain text, so the toolbar simulates rich text with Unicode:
+ * Mathematical Alphanumeric glyphs for bold/italic and combining marks for strike/underline.
+ * The text stays copy-pasteable, though some fonts may not have the mathematical glyphs.
+ */
+
+private const val STRIKE_MARK = '\u0336' // combining long stroke overlay
+private const val UNDERLINE_MARK = '\u0332' // combining low line
+
+/** The selection, or the word at the cursor when nothing is selected. */
+private fun formattingRange(value: TextFieldValue): IntRange? {
+    val text = value.text
+    val start = minOf(value.selection.start, value.selection.end).coerceIn(0, text.length)
+    val end = maxOf(value.selection.start, value.selection.end).coerceIn(0, text.length)
+    if (end > start) return start..(end - 1)
+    var from = start
+    var to = start
+    while (from > 0 && !text[from - 1].isWhitespace()) from--
+    while (to < text.length && !text[to].isWhitespace()) to++
+    return if (to > from) from..(to - 1) else null
+}
+
+private fun toggleBold(text: String): String =
+    restyle(text, bold = !isAllBold(text), italic = isAllItalic(text))
+
+private fun toggleItalic(text: String): String =
+    restyle(text, bold = isAllBold(text), italic = !isAllItalic(text))
+
+/** Adds or removes a combining overlay (strike or underline) from every non-space glyph. */
+private fun toggleCombining(text: String, mark: Char): String? {
+    val removing = text.indexOf(mark) >= 0
+    val out = StringBuilder(text.length + 16)
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        when {
+            cp == mark.code -> Unit // drop existing overlay (removing) or duplicate (adding)
+            Character.isWhitespace(cp) -> out.appendCodePoint(cp)
+            else -> {
+                out.appendCodePoint(cp)
+                if (!removing && !isCombiningMark(cp)) out.append(mark)
+            }
+        }
+        i += Character.charCount(cp)
+    }
+    return out.toString()
+}
+
+private fun restyle(text: String, bold: Boolean, italic: Boolean): String {
+    val out = StringBuilder(text.length + 8)
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        out.appendCodePoint(styledCodePoint(baseCodePoint(cp), bold, italic))
+        i += Character.charCount(cp)
+    }
+    return out.toString()
+}
+
+/** Maps a Mathematical Alphanumeric code point back to its plain ASCII base. */
+private fun baseCodePoint(cp: Int): Int = when {
+    cp in 0x1D400..0x1D419 -> 'A'.code + (cp - 0x1D400) // bold A-Z
+    cp in 0x1D41A..0x1D433 -> 'a'.code + (cp - 0x1D41A) // bold a-z
+    cp in 0x1D7CE..0x1D7D7 -> '0'.code + (cp - 0x1D7CE) // bold 0-9
+    cp in 0x1D434..0x1D44D -> 'A'.code + (cp - 0x1D434) // italic A-Z
+    cp in 0x1D44E..0x1D467 -> 'a'.code + (cp - 0x1D44E) // italic a-z
+    cp == 0x210E -> 'h'.code // italic small h lives outside the block
+    cp in 0x1D468..0x1D481 -> 'A'.code + (cp - 0x1D468) // bold italic A-Z
+    cp in 0x1D482..0x1D49B -> 'a'.code + (cp - 0x1D482) // bold italic a-z
+    else -> cp
+}
+
+private fun styledCodePoint(base: Int, bold: Boolean, italic: Boolean): Int = when {
+    base in 'A'.code..'Z'.code -> when {
+        bold && italic -> 0x1D468 + (base - 'A'.code)
+        bold -> 0x1D400 + (base - 'A'.code)
+        italic -> 0x1D434 + (base - 'A'.code)
+        else -> base
+    }
+    base in 'a'.code..'z'.code -> when {
+        bold && italic -> 0x1D482 + (base - 'a'.code)
+        bold -> 0x1D41A + (base - 'a'.code)
+        italic -> if (base == 'h'.code) 0x210E else 0x1D44E + (base - 'a'.code)
+        else -> base
+    }
+    base in '0'.code..'9'.code -> if (bold) 0x1D7CE + (base - '0'.code) else base
+    else -> base
+}
+
+private fun isAllBold(text: String): Boolean = isAllStyled(text, bold = true)
+
+private fun isAllItalic(text: String): Boolean = isAllStyled(text, bold = false)
+
+private fun isAllStyled(text: String, bold: Boolean): Boolean {
+    var seen = false
+    var all = true
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        val base = baseCodePoint(cp)
+        val stylable = if (bold) {
+            base in 'A'.code..'Z'.code || base in 'a'.code..'z'.code || base in '0'.code..'9'.code
+        } else {
+            base in 'A'.code..'Z'.code || base in 'a'.code..'z'.code
+        }
+        if (stylable) {
+            seen = true
+            val styled = if (bold) isBoldCodePoint(cp) else isItalicCodePoint(cp)
+            if (!styled) all = false
+        }
+        i += Character.charCount(cp)
+    }
+    return seen && all
+}
+
+private fun isBoldCodePoint(cp: Int): Boolean =
+    cp in 0x1D400..0x1D419 ||
+        cp in 0x1D41A..0x1D433 ||
+        cp in 0x1D7CE..0x1D7D7 ||
+        cp in 0x1D468..0x1D481 ||
+        cp in 0x1D482..0x1D49B
+
+private fun isItalicCodePoint(cp: Int): Boolean =
+    cp in 0x1D434..0x1D44D ||
+        cp in 0x1D44E..0x1D467 ||
+        cp == 0x210E ||
+        cp in 0x1D468..0x1D481 ||
+        cp in 0x1D482..0x1D49B
+
+private fun isCombiningMark(cp: Int): Boolean {
+    val type = Character.getType(cp)
+    return type == Character.NON_SPACING_MARK.toInt() ||
+        type == Character.COMBINING_SPACING_MARK.toInt() ||
+        type == Character.ENCLOSING_MARK.toInt()
 }
 
 @Composable

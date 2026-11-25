@@ -129,6 +129,7 @@
     <string name="messages_format_bold">Tučný</string>
     <string name="messages_format_italic">Kurzíva</string>
     <string name="messages_format_underline">Podtržení</string>
+    <string name="messages_format_strike">Přeškrtnutí</string>
     <string name="messages_fullscreen">Celá obrazovka</string>
     <string name="messages_exit_fullscreen">Ukončit celou obrazovku</string>
     <string name="messages_poll">Anketa</string>

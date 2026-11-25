@@ -148,6 +148,7 @@
     <string name="messages_format_bold">Bold</string>
     <string name="messages_format_italic">Italic</string>
     <string name="messages_format_underline">Underline</string>
+    <string name="messages_format_strike">Strikethrough</string>
     <string name="messages_fullscreen">Fullscreen</string>
     <string name="messages_exit_fullscreen">Exit fullscreen</string>
     <string name="messages_poll">Poll</string>
