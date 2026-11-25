@@ -17,7 +17,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -69,6 +68,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -93,7 +93,9 @@ import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
 import com.wiffles.edupage.ui.messages.MessagesScreen
 import com.wiffles.edupage.ui.modifiers.OverlayTransition
+import com.wiffles.edupage.ui.modifiers.predictiveBackMotionBlur
 import com.wiffles.edupage.ui.modifiers.progressiveBottomBlur
+import com.wiffles.edupage.ui.modifiers.rememberPredictiveBackVisualState
 import com.wiffles.edupage.ui.modifiers.rememberProgressiveBlurAvailable
 import com.wiffles.edupage.ui.overview.OverviewScreen
 import com.wiffles.edupage.ui.meals.MealsScreen
@@ -362,21 +364,28 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         )
     }
 
-    BackHandler(enabled = backEnabled) {
-        when {
-            showAiQuiz   -> showAiQuiz = false
-            showAiFlashcards -> showAiFlashcards = false
-            showAiChat   -> showAiChat = false
-            showAbout    -> showAbout = false
-            showDeveloperOptions -> showDeveloperOptions = false
-            showHomework -> showHomework = false
-            showAssignments -> showAssignments = false
-            showAcademics -> showAcademics = false
-            showCloud -> showCloud = false
-            showSettings -> showSettings = false
-            else         -> goToTab(0)
-        }
-    }
+    // Follow the system back gesture and let the whole shell recede with it. When an overlay is
+    // open the panel shrinks toward the swipe edge while the pager underneath comes back to full
+    // size; on a deeper tab the pager itself is the card that recedes before the tab snaps back.
+    val predictiveBack = rememberPredictiveBackVisualState(
+        enabled = backEnabled,
+        holdOnCommitMs = if (anyOverlayOpen) 380L else 0L,
+        onBack = {
+            when {
+                showAiQuiz   -> showAiQuiz = false
+                showAiFlashcards -> showAiFlashcards = false
+                showAiChat   -> showAiChat = false
+                showAbout    -> showAbout = false
+                showDeveloperOptions -> showDeveloperOptions = false
+                showHomework -> showHomework = false
+                showAssignments -> showAssignments = false
+                showAcademics -> showAcademics = false
+                showCloud -> showCloud = false
+                showSettings -> showSettings = false
+                else         -> goToTab(0)
+            }
+        },
+    )
 
     Scaffold(
         bottomBar = {
@@ -438,7 +447,12 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                         enabled = experimentalUi && bottomBarBlurEnabled && blurAvailable,
                     )
                     .graphicsLayer {
-                        val p = overlayContentProgress
+                        val back = predictiveBack.progressProvider()
+                        // At rest an overlay pushes the pager back; while a back gesture runs, the
+                        // pager returns to full size as the panel follows the finger. With no
+                        // overlay the pager itself is the card being dismissed.
+                        val p = (overlayContentProgress * (1f - back) +
+                            (1f - overlayContentProgress) * back).coerceIn(0f, 1f)
                         // Recede like Essentials' underlay: scale back, drift left and dim while
                         // the incoming panel is on top; reverse smoothly when it pops out.
                         val scale = 1f - 0.08f * p
@@ -446,6 +460,12 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                         scaleY = scale
                         translationX = -0.12f * size.width * p
                         alpha = 1f - 0.45f * p
+                        if (back > 0.001f) {
+                            clip = true
+                            shape = RoundedCornerShape((28f * back).dp)
+                        } else {
+                            clip = false
+                        }
                     },
                 userScrollEnabled = !showAbout &&
                     !(tabs.getOrNull(pagerState.currentPage)?.labelRes == R.string.tab_timetable && timetableWeekMode),
@@ -514,6 +534,34 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 )
             }
 
+            // The overlay stack is the card that follows a predictive-back gesture. Its corners
+            // grow, it scales to 0.92 and slides toward the swipe edge while the pager underneath
+            // comes back to full size. The motion blur honours the predictive-back blur toggle.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = predictiveBack.progressProvider()
+                        if (p > 0.001f) {
+                            val direction = if (predictiveBack.swipeEdgeProvider() == 1) -1f else 1f
+                            val scale = 1f - 0.08f * p
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = direction * p * size.width * 0.14f
+                            alpha = 1f - 0.35f * p
+                            clip = true
+                            shape = RoundedCornerShape((32f * p).dp)
+                            transformOrigin = TransformOrigin(
+                                pivotFractionX = if (direction > 0f) 0f else 1f,
+                                pivotFractionY = 0.5f,
+                            )
+                        } else {
+                            clip = false
+                            alpha = 1f
+                        }
+                    }
+                    .predictiveBackMotionBlur { predictiveBack.progressProvider() },
+            ) {
             OverlayTransition(
                 visible = showSettings,
                 // Settings is the heaviest panel in the app; skip the full-screen motion-blur
@@ -611,6 +659,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                             showAiQuiz = true
                         },
                     )
+            }
             }
         }
     }
