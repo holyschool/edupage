@@ -21,9 +21,13 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,7 +61,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.edupage.api.model.Absence
 import com.edupage.api.model.AbsenceStatus
-import com.edupage.api.model.CurriculumTopic
+import com.edupage.api.model.CurriculumPlan
+import com.edupage.api.model.PlanChapter
+import com.edupage.api.model.PlanMaterial
+import com.edupage.api.model.PlanMaterialFile
 import com.edupage.api.model.SchoolPlan
 import com.wiffles.edupage.R
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
@@ -77,10 +84,12 @@ fun AcademicsScreen(
     val selectedTab by viewModel.selectedTab.collectAsState()
     val absences by viewModel.absences.collectAsState()
     val plans by viewModel.plans.collectAsState()
-    val topics by viewModel.topics.collectAsState()
+    val planDetail by viewModel.planDetail.collectAsState()
+    val materialFiles by viewModel.materialFiles.collectAsState()
+    val materialFilesLoading by viewModel.materialFilesLoading.collectAsState()
+    val downloading by viewModel.downloading.collectAsState()
     val haptics = rememberAppHaptics()
     var detailPlan by remember { mutableStateOf<SchoolPlan?>(null) }
-    var viewerAttachment by remember { mutableStateOf<com.edupage.api.model.MessageAttachment?>(null) }
 
     val tabs = listOf(
         AcademicsTab.ABSENCES to stringResource(R.string.academics_tab_absences),
@@ -137,7 +146,7 @@ fun AcademicsScreen(
                     onSelectPlan = { plan ->
                         haptics.virtualKey()
                         detailPlan = plan
-                        viewModel.loadTopics(plan.subjectId, plan.subjectName)
+                        viewModel.openPlan(plan)
                     },
                 )
             }
@@ -145,21 +154,18 @@ fun AcademicsScreen(
     }
 
     detailPlan?.let { plan ->
-        SubjectTopicsSheet(
+        PlanDetailSheet(
             plan = plan,
-            state = topics,
+            state = planDetail,
+            materialFiles = materialFiles,
+            materialFilesLoading = materialFilesLoading,
+            downloading = downloading,
+            onLoadMaterial = viewModel::loadMaterialFiles,
+            onOpenMaterialFile = viewModel::downloadAndOpenMaterial,
             onDismiss = {
                 detailPlan = null
-                viewModel.resetTopics()
+                viewModel.resetPlan()
             },
-            onOpenAttachment = { viewerAttachment = it },
-        )
-    }
-
-    viewerAttachment?.let { attachment ->
-        com.wiffles.edupage.ui.attachments.AttachmentViewerSheet(
-            attachment = attachment,
-            onDismiss = { viewerAttachment = null },
         )
     }
 }
@@ -423,11 +429,15 @@ private val mediumDateFmt = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SubjectTopicsSheet(
+private fun PlanDetailSheet(
     plan: SchoolPlan,
-    state: TopicsUiState,
+    state: PlanDetailUiState,
+    materialFiles: Map<String, List<PlanMaterialFile>>,
+    materialFilesLoading: Set<String>,
+    downloading: Set<String>,
+    onLoadMaterial: (PlanMaterial) -> Unit,
+    onOpenMaterialFile: (PlanMaterialFile) -> Unit,
     onDismiss: () -> Unit,
-    onOpenAttachment: (com.edupage.api.model.MessageAttachment) -> Unit,
 ) {
     AppBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -457,8 +467,8 @@ private fun SubjectTopicsSheet(
             Spacer(Modifier.height(12.dp))
 
             when (state) {
-                is TopicsUiState.Idle,
-                is TopicsUiState.Loading -> Row(
+                is PlanDetailUiState.Idle,
+                is PlanDetailUiState.Loading -> Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -470,14 +480,15 @@ private fun SubjectTopicsSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                is TopicsUiState.Error -> Text(
+                is PlanDetailUiState.Error -> Text(
                     text = state.message,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
-                is TopicsUiState.Success -> {
-                    if (state.topics.isEmpty()) {
+                is PlanDetailUiState.Success -> {
+                    val curriculum = state.plan
+                    if (curriculum.topics.isEmpty()) {
                         Text(
                             text = stringResource(R.string.curriculum_topics_empty),
                             style = MaterialTheme.typography.bodyMedium,
@@ -485,15 +496,14 @@ private fun SubjectTopicsSheet(
                             modifier = Modifier.padding(vertical = 8.dp),
                         )
                     } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            items(state.topics.size, key = { state.topics[it].id }) { index ->
-                                val topic = state.topics[index]
-                                TopicRow(topic, onOpenAttachment = onOpenAttachment)
-                            }
-                        }
+                        CurriculumBody(
+                            plan = curriculum,
+                            materialFiles = materialFiles,
+                            materialFilesLoading = materialFilesLoading,
+                            downloading = downloading,
+                            onLoadMaterial = onLoadMaterial,
+                            onOpenMaterialFile = onOpenMaterialFile,
+                        )
                     }
                 }
             }
@@ -502,11 +512,120 @@ private fun SubjectTopicsSheet(
 }
 
 @Composable
-private fun TopicRow(
-    topic: CurriculumTopic,
-    onOpenAttachment: (com.edupage.api.model.MessageAttachment) -> Unit,
+private fun CurriculumBody(
+    plan: CurriculumPlan,
+    materialFiles: Map<String, List<PlanMaterialFile>>,
+    materialFilesLoading: Set<String>,
+    downloading: Set<String>,
+    onLoadMaterial: (PlanMaterial) -> Unit,
+    onOpenMaterialFile: (PlanMaterialFile) -> Unit,
 ) {
-    val badgeColor = if (topic.isTaught) MaterialTheme.colorScheme.primary
+    val chapterById = plan.chapters.associateBy { it.chapterId }
+    val grouped = plan.topics.groupBy { it.chapterId }
+    val orderedChapterIds = buildList {
+        plan.chapters.forEach { chapter ->
+            if (grouped.containsKey(chapter.chapterId)) add(chapter.chapterId)
+        }
+        grouped.keys
+            .filter { id -> plan.chapters.none { it.chapterId == id } }
+            .forEach { add(it) }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        item(key = "curriculum-summary") {
+            PlanSummary(plan)
+        }
+        orderedChapterIds.forEach { chapterId ->
+            val topics = grouped[chapterId].orEmpty()
+            item(key = "chapter-$chapterId") {
+                ChapterHeader(chapterById[chapterId], topics.size)
+            }
+            items(
+                count = topics.size,
+                key = { index -> "topic-$chapterId-$index-${topics[index].topicId}" },
+            ) { index ->
+                PlanTopicRow(
+                    topic = topics[index],
+                    materialFiles = materialFiles,
+                    materialFilesLoading = materialFilesLoading,
+                    downloading = downloading,
+                    onLoadMaterial = onLoadMaterial,
+                    onOpenMaterialFile = onOpenMaterialFile,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanSummary(plan: CurriculumPlan) {
+    val total = plan.topics.size
+    val taught = plan.topics.count { it.done }
+    val progress = if (total > 0) taught.toFloat() / total else 0f
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    text = stringResource(R.string.curriculum_progress, taught, total),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChapterHeader(chapter: PlanChapter?, topicCount: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = chapter?.name?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.curriculum_topic_ungrouped),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = stringResource(R.string.curriculum_topic_count, topicCount),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun PlanTopicRow(
+    topic: com.edupage.api.model.PlanTopic,
+    materialFiles: Map<String, List<PlanMaterialFile>>,
+    materialFilesLoading: Set<String>,
+    downloading: Set<String>,
+    onLoadMaterial: (PlanMaterial) -> Unit,
+    onOpenMaterialFile: (PlanMaterialFile) -> Unit,
+) {
+    val badgeColor = if (topic.done) MaterialTheme.colorScheme.primary
     else MaterialTheme.colorScheme.tertiary
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -526,21 +645,34 @@ private fun TopicRow(
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = topic.topic,
+                        text = topic.name,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    val meta = buildList {
-                        topic.date?.let { add(it.format(mediumDateFmt)) }
-                        topic.period?.let { add(stringResource(R.string.curriculum_period, it)) }
-                        topic.teacher?.takeIf { it.isNotBlank() }?.let { add(it) }
-                    }.joinToString(" · ")
-                    if (meta.isNotBlank()) {
+                    val planned = topic.plannedLessons
+                    val taught = topic.taughtLessons
+                    val lessons = when {
+                        planned != null && taught != null ->
+                            stringResource(R.string.curriculum_lessons_taught_of, taught, planned)
+                        planned != null ->
+                            stringResource(R.string.curriculum_lessons_planned, planned)
+                        taught != null ->
+                            stringResource(R.string.curriculum_lessons_taught, taught)
+                        else -> null
+                    }
+                    lessons?.let {
                         Text(
-                            text = meta,
+                            text = it,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    topic.lastTaught?.takeIf { it.isNotBlank() }?.let { last ->
+                        Text(
+                            text = stringResource(R.string.curriculum_last_taught, last),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -550,8 +682,8 @@ private fun TopicRow(
                 ) {
                     Text(
                         text = stringResource(
-                            if (topic.isTaught) R.string.curriculum_taught
-                            else R.string.curriculum_planned
+                            if (topic.done) R.string.curriculum_taught
+                            else R.string.curriculum_untaught
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
@@ -561,32 +693,137 @@ private fun TopicRow(
                 }
             }
 
-            if (topic.attachments.isNotEmpty()) {
-                topic.attachments.forEach { attachment ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenAttachment(attachment) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            Icons.Rounded.AttachFile,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = attachment.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+            if (topic.materials.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.curriculum_materials),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                topic.materials.forEach { material ->
+                    PlanMaterialRow(
+                        material = material,
+                        files = material.objectId?.let { materialFiles[it] },
+                        filesLoading = material.objectId != null && material.objectId in materialFilesLoading,
+                        downloading = downloading,
+                        onLoadMaterial = onLoadMaterial,
+                        onOpenMaterialFile = onOpenMaterialFile,
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PlanMaterialRow(
+    material: PlanMaterial,
+    files: List<PlanMaterialFile>?,
+    filesLoading: Boolean,
+    downloading: Set<String>,
+    onLoadMaterial: (PlanMaterial) -> Unit,
+    onOpenMaterialFile: (PlanMaterialFile) -> Unit,
+) {
+    val icon = when (material.materialType) {
+        1 -> Icons.Rounded.Slideshow
+        0 -> Icons.Rounded.Quiz
+        else -> Icons.Rounded.Description
+    }
+    val name = material.name?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.curriculum_material)
+    Surface(
+        onClick = { onLoadMaterial(material) },
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (filesLoading) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.5.dp)
+                }
+            }
+            when {
+                files == null -> Text(
+                    text = stringResource(R.string.curriculum_material_tap),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                files.isEmpty() -> Text(
+                    text = stringResource(R.string.curriculum_material_no_files),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> files.forEach { file ->
+                    PlanMaterialFileRow(
+                        file = file,
+                        isDownloading = file.src in downloading,
+                        onOpen = { onOpenMaterialFile(file) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanMaterialFileRow(
+    file: PlanMaterialFile,
+    isDownloading: Boolean,
+    onOpen: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !isDownloading, onClick = onOpen)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            Icons.Rounded.AttachFile,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = file.name,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (isDownloading) {
+            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 1.5.dp)
+        } else {
+            Icon(
+                Icons.Rounded.Download,
+                contentDescription = stringResource(R.string.curriculum_download_open),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }

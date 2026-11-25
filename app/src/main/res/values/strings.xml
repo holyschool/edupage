@@ -1078,12 +1078,26 @@
     <string name="absence_unexcused_label">Unexcused</string>
     <string name="curriculum_error_loading">Could not load curriculum.</string>
     <string name="curriculum_empty">No curriculum plans available.</string>
-    <string name="curriculum_taught_topics">Topics from your lesson plan</string>
+    <string name="curriculum_taught_topics">Taught and upcoming topics</string>
     <string name="curriculum_topics_loading">Loading topics…</string>
     <string name="curriculum_topics_empty">No topics recorded for this subject yet.</string>
     <string name="curriculum_taught">Taught</string>
+    <string name="curriculum_untaught">Not taught</string>
     <string name="curriculum_planned">Planned</string>
     <string name="curriculum_period">%d. period</string>
+    <string name="curriculum_topic_ungrouped">Other topics</string>
+    <string name="curriculum_topic_count">%1$d topics</string>
+    <string name="curriculum_lessons_taught_of">Taught %1$d of %2$d lessons</string>
+    <string name="curriculum_lessons_planned">%1$d lessons planned</string>
+    <string name="curriculum_lessons_taught">%1$d lessons taught</string>
+    <string name="curriculum_last_taught">Last taught %1$s</string>
+    <string name="curriculum_materials">Materials</string>
+    <string name="curriculum_material">Material</string>
+    <string name="curriculum_material_tap">Tap to load attachments</string>
+    <string name="curriculum_material_no_files">No files attached</string>
+    <string name="curriculum_download_open">Download and open</string>
+    <string name="curriculum_download_failed">Could not download the file.</string>
+    <string name="curriculum_no_app">No app can open this file.</string>
     <string name="curriculum_unknown_subject">Unknown subject</string>
     <string name="curriculum_progress">Taught %1$d of %2$d topics</string>
 

@@ -579,12 +579,26 @@
     <string name="absence_unexcused_label">Neospravedlnené</string>
     <string name="curriculum_error_loading">Nepodarilo sa načítať učebný plán.</string>
     <string name="curriculum_empty">Žiadne učebné plány.</string>
-    <string name="curriculum_taught_topics">Témy z plánu výučby</string>
+    <string name="curriculum_taught_topics">Prebrané a plánované témy</string>
     <string name="curriculum_topics_loading">Načítavanie tém…</string>
     <string name="curriculum_topics_empty">Pre tento predmet zatiaľ nie sú zapísané žiadne témy.</string>
     <string name="curriculum_taught">Prebrané</string>
+    <string name="curriculum_untaught">Neprebrané</string>
     <string name="curriculum_planned">Plánované</string>
     <string name="curriculum_period">%d. hodina</string>
+    <string name="curriculum_topic_ungrouped">Ostatné témy</string>
+    <string name="curriculum_topic_count">%1$d tém</string>
+    <string name="curriculum_lessons_taught_of">Prebrané %1$d z %2$d hodín</string>
+    <string name="curriculum_lessons_planned">Naplánovaných %1$d hodín</string>
+    <string name="curriculum_lessons_taught">Prebraných %1$d hodín</string>
+    <string name="curriculum_last_taught">Naposledy prebrané %1$s</string>
+    <string name="curriculum_materials">Materiály</string>
+    <string name="curriculum_material">Materiál</string>
+    <string name="curriculum_material_tap">Klepnite na načítanie príloh</string>
+    <string name="curriculum_material_no_files">Žiadne prílohy</string>
+    <string name="curriculum_download_open">Stiahnuť a otvoriť</string>
+    <string name="curriculum_download_failed">Súbor sa nepodarilo stiahnuť.</string>
+    <string name="curriculum_no_app">Súbor nevie otvoriť žiadna aplikácia.</string>
     <string name="curriculum_unknown_subject">Neznámy predmet</string>
     <string name="curriculum_progress">Prebrané %1$d z %2$d tém</string>
 

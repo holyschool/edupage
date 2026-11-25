@@ -180,6 +180,38 @@ class Edupage(timeoutSeconds: Long = 15L) {
     suspend fun getPlans(): List<com.edupage.api.model.SchoolPlan> =
         com.edupage.api.modules.Plans(session).getPlans()
 
+    /** The full topic tree (taught and untaught) of one subject plan. */
+    suspend fun getPlan(
+        planId: Int,
+        includeMaterials: Boolean = false,
+    ): com.edupage.api.model.CurriculumPlan? =
+        com.edupage.api.modules.Plans(session).getPlan(planId, includeMaterials)
+
+    /** Tests, presentations and other materials linked to a plan's topics. */
+    suspend fun getPlanMaterials(
+        planId: Int,
+    ): List<com.edupage.api.model.PlanMaterial>? =
+        com.edupage.api.modules.Plans(session).getPlanMaterials(planId)
+
+    /** Raw `materialData` for a presentation/test, including its card widgets. */
+    suspend fun getMaterial(
+        testId: String,
+    ): com.google.gson.JsonObject? =
+        com.edupage.api.modules.Plans(session).getMaterial(testId)
+
+    /** Files embedded in a presentation/test material (usually a `.pptx`). */
+    suspend fun getMaterialFiles(
+        testId: String,
+    ): List<com.edupage.api.model.PlanMaterialFile>? =
+        com.edupage.api.modules.Plans(session).getMaterialFiles(testId)
+
+    /** Download a material file returned by [getMaterialFiles] into [destination]. */
+    suspend fun downloadMaterialFile(
+        src: String,
+        destination: java.io.File,
+    ): java.io.File =
+        com.edupage.api.modules.Plans(session).downloadMaterialFile(src, destination)
+
     suspend fun getAbsences(dateFrom: java.time.LocalDate): List<com.edupage.api.model.Absence> =
         com.edupage.api.modules.Attendance(session).getAbsences(dateFrom)
 

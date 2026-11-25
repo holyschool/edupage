@@ -66,7 +66,9 @@ internal object Eqap {
         return when {
             cleaned.startsWith("eqwd:") -> base64ToString(cleaned.substring(5))
             cleaned.startsWith("eqz:") -> base64ToString(cleaned.substring(4))
-            else -> cleaned
+            // Uncompressed responses must stay byte-for-byte intact: stripping whitespace
+            // would also eat the spaces inside JSON strings such as topic names.
+            else -> response
         }
     }
 
