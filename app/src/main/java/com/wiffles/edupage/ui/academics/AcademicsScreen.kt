@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -69,6 +68,9 @@ import com.edupage.api.model.SchoolPlan
 import com.wiffles.edupage.R
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
+import com.wiffles.edupage.data.SubjectStyle
+import com.wiffles.edupage.ui.subjects.SubjectAvatar
+import com.wiffles.edupage.ui.subjects.SubjectIconsViewModel
 import com.wiffles.edupage.ui.util.ShimmerBox
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import java.time.format.DateTimeFormatter
@@ -80,6 +82,7 @@ import java.util.Locale
 fun AcademicsScreen(
     onBack: () -> Unit,
     viewModel: AcademicsViewModel = hiltViewModel(),
+    subjectIconsVm: SubjectIconsViewModel = hiltViewModel(),
 ) {
     val selectedTab by viewModel.selectedTab.collectAsState()
     val absences by viewModel.absences.collectAsState()
@@ -88,6 +91,8 @@ fun AcademicsScreen(
     val materialFiles by viewModel.materialFiles.collectAsState()
     val materialFilesLoading by viewModel.materialFilesLoading.collectAsState()
     val downloading by viewModel.downloading.collectAsState()
+    val subjectIconsEnabled by subjectIconsVm.enabled.collectAsState()
+    val subjectStyles by subjectIconsVm.styles.collectAsState()
     val haptics = rememberAppHaptics()
     var detailPlan by remember { mutableStateOf<SchoolPlan?>(null) }
 
@@ -142,6 +147,8 @@ fun AcademicsScreen(
                 AcademicsTab.ABSENCES -> AbsencesContent(absences, onRetry = { viewModel.refreshAbsences() })
                 AcademicsTab.CURRICULUM -> CurriculumContent(
                     state = plans,
+                    subjectIconsEnabled = subjectIconsEnabled,
+                    subjectStyles = subjectStyles,
                     onRetry = { viewModel.refreshPlans() },
                     onSelectPlan = { plan ->
                         haptics.virtualKey()
@@ -160,6 +167,8 @@ fun AcademicsScreen(
             materialFiles = materialFiles,
             materialFilesLoading = materialFilesLoading,
             downloading = downloading,
+            subjectIconsEnabled = subjectIconsEnabled,
+            subjectStyle = subjectStyles[plan.subjectName],
             onLoadMaterial = viewModel::loadMaterialFiles,
             onOpenMaterialFile = viewModel::downloadAndOpenMaterial,
             onDismiss = {
@@ -284,6 +293,8 @@ private fun StatItem(label: String, value: String, color: androidx.compose.ui.gr
 @Composable
 private fun CurriculumContent(
     state: PlansUiState,
+    subjectIconsEnabled: Boolean,
+    subjectStyles: Map<String, SubjectStyle>,
     onRetry: () -> Unit,
     onSelectPlan: (SchoolPlan) -> Unit,
 ) {
@@ -313,7 +324,12 @@ private fun CurriculumContent(
                             RoundedCardContainer {
                                 list.forEach {
                                     key(it.planId) {
-                                        PlanCard(it, onClick = { onSelectPlan(it) })
+                                        PlanCard(
+                                            plan = it,
+                                            subjectIconsEnabled = subjectIconsEnabled,
+                                            subjectStyle = subjectStyles[it.subjectName],
+                                            onClick = { onSelectPlan(it) },
+                                        )
                                     }
                                 }
                             }
@@ -326,15 +342,25 @@ private fun CurriculumContent(
 }
 
 @Composable
-private fun PlanCard(plan: SchoolPlan, onClick: () -> Unit) {
+private fun PlanCard(
+    plan: SchoolPlan,
+    subjectIconsEnabled: Boolean,
+    subjectStyle: SubjectStyle?,
+    onClick: () -> Unit,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         color = MaterialTheme.colorScheme.surfaceBright,
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Rounded.School, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SubjectAvatar(
+                    subjectName = plan.subjectName ?: stringResource(R.string.curriculum_unknown_subject),
+                    style = subjectStyle,
+                    enabled = subjectIconsEnabled,
+                    containerSize = 40.dp,
+                    iconSize = 20.dp,
+                )
                 Column(Modifier.weight(1f)) {
                     Text(plan.subjectName ?: stringResource(R.string.curriculum_unknown_subject),
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -435,6 +461,8 @@ private fun PlanDetailSheet(
     materialFiles: Map<String, List<PlanMaterialFile>>,
     materialFilesLoading: Set<String>,
     downloading: Set<String>,
+    subjectIconsEnabled: Boolean,
+    subjectStyle: SubjectStyle?,
     onLoadMaterial: (PlanMaterial) -> Unit,
     onOpenMaterialFile: (PlanMaterialFile) -> Unit,
     onDismiss: () -> Unit,
@@ -447,17 +475,31 @@ private fun PlanDetailSheet(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = plan.subjectName ?: stringResource(R.string.curriculum_unknown_subject),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            plan.teacherName?.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SubjectAvatar(
+                    subjectName = plan.subjectName ?: stringResource(R.string.curriculum_unknown_subject),
+                    style = subjectStyle,
+                    enabled = subjectIconsEnabled,
+                    containerSize = 48.dp,
+                    iconSize = 24.dp,
                 )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = plan.subjectName ?: stringResource(R.string.curriculum_unknown_subject),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    plan.teacherName?.takeIf { it.isNotBlank() }?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
             Text(
                 text = stringResource(R.string.curriculum_taught_topics),
