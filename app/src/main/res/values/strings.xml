@@ -149,6 +149,13 @@
     <string name="messages_format_italic">Italic</string>
     <string name="messages_format_underline">Underline</string>
     <string name="messages_format_strike">Strikethrough</string>
+    <string name="messages_format_bullets">Bulleted list</string>
+    <string name="messages_format_numbers">Numbered list</string>
+    <string name="messages_format_quote">Block quote</string>
+    <string name="messages_signature">Signature</string>
+    <string name="messages_signature_add">Add a signature</string>
+    <string name="messages_signature_edit">Edit signature</string>
+    <string name="messages_signature_hint">Appended to every message you send</string>
     <string name="messages_fullscreen">Fullscreen</string>
     <string name="messages_exit_fullscreen">Exit fullscreen</string>
     <string name="messages_poll">Poll</string>

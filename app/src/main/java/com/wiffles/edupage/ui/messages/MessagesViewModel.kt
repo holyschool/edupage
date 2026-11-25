@@ -456,6 +456,13 @@ class MessagesViewModel @Inject constructor(
 
     suspend fun uploadFile(file: java.io.File): EduCloudFile = edupage.cloudUpload(file)
 
+    /** Signature appended to outgoing messages, read once when the composer opens. */
+    val messageSignature: String get() = prefs.messageSignature
+
+    fun setMessageSignature(value: String) {
+        prefs.messageSignature = value
+    }
+
     suspend fun sendPoll(
         recipients: List<EduAccount>,
         question: String,

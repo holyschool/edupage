@@ -267,6 +267,7 @@ class AppPreferences @Inject constructor(
         private const val KEY_MESSAGES_VIEW_MODE = "messages_view_mode"
         private const val KEY_MESSAGES_PRIORITY = "messages_priority"
         private const val KEY_MESSAGES_NEW_ON_TOP = "messages_new_on_top"
+        private const val KEY_MESSAGE_SIGNATURE = "message_signature"
 
         private const val KEY_SUBJECT_ICONS_ENABLED = "subject_icons_enabled"
         private const val KEY_AI_QUIZ_ENABLED = "ai_quiz_enabled"
@@ -746,6 +747,11 @@ class AppPreferences @Inject constructor(
         key = KEY_MESSAGES_NEW_ON_TOP,
         current = { messagesNewOnTop },
     )
+
+    /** Optional plain-text block appended to every new message; empty disables it. */
+    var messageSignature: String
+        get() = prefs.getString(KEY_MESSAGE_SIGNATURE, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_MESSAGE_SIGNATURE, value).apply()
 
     var subjectIconsEnabled: Boolean
         get() = prefs.getBoolean(KEY_SUBJECT_ICONS_ENABLED, false)

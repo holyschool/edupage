@@ -42,15 +42,20 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
+import androidx.compose.material.icons.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.FormatStrikethrough
 import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -109,6 +114,7 @@ import com.wiffles.edupage.ui.core.feedback.ExpressiveLoadingIndicator
 import com.wiffles.edupage.ui.theme.PillShape
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -138,10 +144,13 @@ fun ComposeScreen(
     val contentResolver = context.contentResolver
     val haptics = rememberAppHaptics()
     val scope = rememberCoroutineScope()
+    val draftStore = remember(context) { MessageDraftStore(context) }
 
     var isPollMode by remember { mutableStateOf(false) }
-    var isImportant by remember { mutableStateOf(false) }
-    var bodyText by remember { mutableStateOf(TextFieldValue("")) }
+    var isImportant by remember { mutableStateOf(draftStore.isImportant) }
+    var bodyText by remember { mutableStateOf(TextFieldValue(draftStore.body)) }
+    var signature by remember { mutableStateOf(viewModel.messageSignature) }
+    var showSignatureDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var isUploading by remember { mutableStateOf(false) }
     val selectedRecipients = remember { mutableStateListOf<EduAccount>() }
@@ -150,6 +159,15 @@ fun ComposeScreen(
     var pollQuestion by remember { mutableStateOf("") }
     var pollAnonymous by remember { mutableStateOf(false) }
     var pollSingleChoice by remember { mutableStateOf(false) }
+
+    // Persist the draft while typing. The composer is a dialog backed by remember state, so
+    // closing it used to lose everything; a short debounce keeps disk writes off every keystroke.
+    LaunchedEffect(bodyText.text, isImportant, isPollMode) {
+        if (isPollMode) return@LaunchedEffect
+        delay(500)
+        draftStore.body = bodyText.text
+        draftStore.isImportant = isImportant
+    }
 
     val suggestions = remember(recipientsState, searchQuery) {
         derivedStateOf {
@@ -234,8 +252,16 @@ fun ComposeScreen(
                 pollSingleChoice,
             )
         } else {
-            onSend(selectedRecipients.toList(), bodyText.text, isImportant, attachments.map { it.cloudFile })
+            onSend(
+                selectedRecipients.toList(),
+                appendSignature(bodyText.text, signature),
+                isImportant,
+                attachments.map { it.cloudFile },
+            )
         }
+        // A draft that actually left the device should not come back the next time.
+        draftStore.clear()
+        bodyText = TextFieldValue("")
         onDismiss()
     }
 
@@ -345,6 +371,8 @@ fun ComposeScreen(
                                 MessageSegment(
                                     value = bodyText,
                                     onValueChange = { bodyText = it },
+                                    signature = signature,
+                                    onEditSignature = { showSignatureDialog = true },
                                 )
                             } else {
                                 PollSegment(
@@ -389,6 +417,18 @@ fun ComposeScreen(
                 }
             }
         }
+    }
+
+    if (showSignatureDialog) {
+        SignatureDialog(
+            initial = signature,
+            onDismiss = { showSignatureDialog = false },
+            onSave = { value ->
+                signature = value
+                viewModel.setMessageSignature(value)
+                showSignatureDialog = false
+            },
+        )
     }
 }
 
@@ -781,11 +821,11 @@ private fun RecipientSuggestionRow(
 private fun MessageSegment(
     value: TextFieldValue,
     onValueChange: (TextFieldValue) -> Unit,
+    signature: String,
+    onEditSignature: () -> Unit,
 ) {
-    ComposeSegment(
-        title = stringResource(R.string.messages_type_message),
-        trailing = { FormattingBar(value = value, onValueChange = onValueChange) },
-    ) {
+    ComposeSegment(title = stringResource(R.string.messages_type_message)) {
+        FormattingBar(value = value, onValueChange = onValueChange)
         TextField(
             value = value,
             onValueChange = onValueChange,
@@ -806,7 +846,99 @@ private fun MessageSegment(
                 )
             },
         )
+        SignatureFooter(
+            signature = signature,
+            onEdit = onEditSignature,
+        )
     }
+}
+
+/** Preview of the automatic signature, tappable to edit it. */
+@Composable
+private fun SignatureFooter(
+    signature: String,
+    onEdit: () -> Unit,
+) {
+    val label = if (signature.isBlank()) {
+        stringResource(R.string.messages_signature_add)
+    } else {
+        signature.lines().joinToString(" · ").trim()
+    }
+    Surface(
+        onClick = onEdit,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                Icons.Filled.FormatQuote,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.messages_signature),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                Icons.Filled.Edit,
+                contentDescription = stringResource(R.string.messages_signature_edit),
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SignatureDialog(
+    initial: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var draft by remember(initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.messages_signature)) },
+        text = {
+            TextField(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = { Text(stringResource(R.string.messages_signature_hint)) },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+                maxLines = 6,
+                shape = RoundedCornerShape(18.dp),
+                colors = flatFieldColors(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(draft.trim()) }) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -821,6 +953,7 @@ private fun flatFieldColors() = TextFieldDefaults.colors(
     errorIndicatorColor = Color.Transparent,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FormattingBar(
     value: TextFieldValue,
@@ -838,26 +971,76 @@ private fun FormattingBar(
         onValueChange(value.copy(text = updated, selection = selection))
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    fun applyLineToggle(transform: (String) -> String) {
+        val range = lineRange(value) ?: return
+        val selected = value.text.substring(range.first, range.last + 1)
+        val replacement = transform(selected)
+        val updated = value.text.substring(0, range.first) +
+            replacement +
+            value.text.substring(range.last + 1)
+        val selection = TextRange(range.first, range.first + replacement.length)
+        onValueChange(value.copy(text = updated, selection = selection))
+    }
+
+    // The selection (or the word at the cursor) decides which chips are lit.
+    val target = formattingRange(value)
+        ?.let { value.text.substring(it.first, it.last + 1) }
+        .orEmpty()
+    val boldActive = target.isNotEmpty() && isAllBold(target)
+    val italicActive = target.isNotEmpty() && isAllItalic(target)
+    val strikeActive = target.contains(STRIKE_MARK)
+    val underlineActive = target.contains(UNDERLINE_MARK)
+    val bulletActive = target.hasLinePrefix(BULLET_PREFIX)
+    val quoteActive = target.hasLinePrefix(QUOTE_PREFIX)
+    val numberedActive = target.lines()
+        .filter { it.isNotBlank() }
+        .let { lines -> lines.isNotEmpty() && lines.all { NUMBERED_LINE.matches(it.trimStart()) } }
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         FormatChip(
             icon = Icons.Filled.FormatBold,
             contentDescription = stringResource(R.string.messages_format_bold),
+            active = boldActive,
             onClick = { applyToggle(::toggleBold) },
         )
         FormatChip(
             icon = Icons.Filled.FormatItalic,
             contentDescription = stringResource(R.string.messages_format_italic),
+            active = italicActive,
             onClick = { applyToggle(::toggleItalic) },
         )
         FormatChip(
             icon = Icons.Filled.FormatStrikethrough,
             contentDescription = stringResource(R.string.messages_format_strike),
+            active = strikeActive,
             onClick = { applyToggle { toggleCombining(it, STRIKE_MARK) } },
         )
         FormatChip(
             icon = Icons.Filled.FormatUnderlined,
             contentDescription = stringResource(R.string.messages_format_underline),
+            active = underlineActive,
             onClick = { applyToggle { toggleCombining(it, UNDERLINE_MARK) } },
+        )
+        FormatChip(
+            icon = Icons.Filled.FormatListBulleted,
+            contentDescription = stringResource(R.string.messages_format_bullets),
+            active = bulletActive,
+            onClick = { applyLineToggle(::toggleBulletList) },
+        )
+        FormatChip(
+            icon = Icons.Filled.FormatListNumbered,
+            contentDescription = stringResource(R.string.messages_format_numbers),
+            active = numberedActive,
+            onClick = { applyLineToggle(::toggleNumberedList) },
+        )
+        FormatChip(
+            icon = Icons.Filled.FormatQuote,
+            contentDescription = stringResource(R.string.messages_format_quote),
+            active = quoteActive,
+            onClick = { applyLineToggle(::toggleQuote) },
         )
     }
 }
@@ -866,12 +1049,22 @@ private fun FormattingBar(
 private fun FormatChip(
     icon: ImageVector,
     contentDescription: String,
+    active: Boolean,
     onClick: () -> Unit,
 ) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (active) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (active) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
         modifier = Modifier.size(36.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -892,6 +1085,76 @@ private fun FormatChip(
 
 private const val STRIKE_MARK = '\u0336' // combining long stroke overlay
 private const val UNDERLINE_MARK = '\u0332' // combining low line
+
+private const val BULLET_PREFIX = "• "
+private const val QUOTE_PREFIX = "▌ "
+private val NUMBERED_LINE = Regex("""^\d+\.\s""")
+
+/**
+ * Links and e-mail addresses must stay plain. Styling them with Mathematical Alphanumeric glyphs
+ * silently breaks EduPage's auto-linking and makes the address impossible to copy or tap, so the
+ * formatter skips every match of this pattern.
+ */
+private val LINK_OR_EMAIL = Regex(
+    """(?i)(?:https?://|www\.)\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+""",
+)
+
+/** The whole line(s) touched by the selection, used by list and quote prefixes. */
+private fun lineRange(value: TextFieldValue): IntRange? {
+    val text = value.text
+    if (text.isEmpty()) return null
+    val start = minOf(value.selection.start, value.selection.end).coerceIn(0, text.length)
+    val end = maxOf(value.selection.start, value.selection.end).coerceIn(0, text.length)
+    val from = text.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
+    val to = text.indexOf('\n', end).let { if (it < 0) text.length else it }
+    if (to <= from) return null
+    return from..(to - 1)
+}
+
+private fun toggleBulletList(text: String): String = toggleLinePrefix(text, BULLET_PREFIX)
+
+private fun toggleQuote(text: String): String = toggleLinePrefix(text, QUOTE_PREFIX)
+
+private fun toggleLinePrefix(text: String, prefix: String): String {
+    val lines = text.split('\n')
+    val targets = lines.indices.filter { lines[it].isNotBlank() }
+    if (targets.isEmpty()) return text
+    val remove = targets.all { lines[it].trimStart().startsWith(prefix) }
+    return lines.mapIndexed { index, line ->
+        when {
+            index !in targets -> line
+            remove -> line.trimStart().removePrefix(prefix)
+            else -> prefix + line.trimStart()
+        }
+    }.joinToString("\n")
+}
+
+private fun toggleNumberedList(text: String): String {
+    val lines = text.split('\n')
+    val targets = lines.indices.filter { lines[it].isNotBlank() }
+    if (targets.isEmpty()) return text
+    val remove = targets.all { NUMBERED_LINE.containsMatchIn(lines[it].trimStart()) }
+    var number = 1
+    return lines.mapIndexed { index, line ->
+        when {
+            index !in targets -> line
+            remove -> line.trimStart().replace(NUMBERED_LINE, "")
+            else -> "${number++}. " + line.trimStart()
+        }
+    }.joinToString("\n")
+}
+
+private fun String.hasLinePrefix(prefix: String): Boolean {
+    val lines = lines().filter { it.isNotBlank() }
+    return lines.isNotEmpty() && lines.all { it.trimStart().startsWith(prefix) }
+}
+
+private fun appendSignature(body: String, signature: String): String {
+    val trimmed = signature.trim()
+    if (trimmed.isEmpty()) return body
+    val base = body.trimEnd()
+    return if (base.endsWith(trimmed)) body else "$base\n\n$trimmed"
+}
 
 /** The selection, or the word at the cursor when nothing is selected. */
 private fun formattingRange(value: TextFieldValue): IntRange? {
@@ -915,13 +1178,14 @@ private fun toggleItalic(text: String): String =
 /** Adds or removes a combining overlay (strike or underline) from every non-space glyph. */
 private fun toggleCombining(text: String, mark: Char): String? {
     val removing = text.indexOf(mark) >= 0
+    val protected = protectedRanges(text)
     val out = StringBuilder(text.length + 16)
     var i = 0
     while (i < text.length) {
         val cp = text.codePointAt(i)
         when {
             cp == mark.code -> Unit // drop existing overlay (removing) or duplicate (adding)
-            Character.isWhitespace(cp) -> out.appendCodePoint(cp)
+            Character.isWhitespace(cp) || protected.any { i in it } -> out.appendCodePoint(cp)
             else -> {
                 out.appendCodePoint(cp)
                 if (!removing && !isCombiningMark(cp)) out.append(mark)
@@ -933,15 +1197,24 @@ private fun toggleCombining(text: String, mark: Char): String? {
 }
 
 private fun restyle(text: String, bold: Boolean, italic: Boolean): String {
+    val protected = protectedRanges(text)
     val out = StringBuilder(text.length + 8)
     var i = 0
     while (i < text.length) {
         val cp = text.codePointAt(i)
-        out.appendCodePoint(styledCodePoint(baseCodePoint(cp), bold, italic))
+        if (protected.any { i in it }) {
+            out.appendCodePoint(cp)
+        } else {
+            out.appendCodePoint(styledCodePoint(baseCodePoint(cp), bold, italic))
+        }
         i += Character.charCount(cp)
     }
     return out.toString()
 }
+
+/** Character ranges occupied by links and e-mail addresses; formatting leaves them untouched. */
+private fun protectedRanges(text: String): List<IntRange> =
+    LINK_OR_EMAIL.findAll(text).map { it.range }.toList()
 
 /** Maps a Mathematical Alphanumeric code point back to its plain ASCII base. */
 private fun baseCodePoint(cp: Int): Int = when {
