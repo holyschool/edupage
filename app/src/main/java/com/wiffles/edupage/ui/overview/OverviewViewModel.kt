@@ -154,6 +154,25 @@ class OverviewViewModel @Inject constructor(
         _homeworkItems.value = homeworkStore.getAll()
     }
 
+    /** Guards [seedHomeworkFromCache] so a manual refresh never re-adds deleted homework. */
+    private var homeworkSeededFromCache = false
+
+    /**
+     * Seeds the homework store from the cached timeline once per process. The overview renders
+     * cached messages straight away, so derived homework should be available at the same moment
+     * instead of only after the messages fetch returns.
+     */
+    private fun seedHomeworkFromCache() {
+        if (!homeworkSeededFromCache) {
+            homeworkSeededFromCache = true
+            if (homeworkStore.getAll().isEmpty()) {
+                val cachedEvents = timelineCache.load()?.first.orEmpty()
+                if (cachedEvents.isNotEmpty()) homeworkStore.importFromMessages(cachedEvents)
+            }
+        }
+        refreshHomework()
+    }
+
     init {
         // The homework file is parsed off the main thread; the overview simply renders the
         // cached list as soon as it is ready.
@@ -201,6 +220,10 @@ class OverviewViewModel @Inject constructor(
         // Cache reads/writes below are blocking file I/O, so run the whole load off the
         // main thread. All published state is StateFlow (thread-safe).
         viewModelScope.launch(Dispatchers.IO) {
+            // Homework comes from the timeline, so seed it from the cached timeline before the
+            // network work below: the messages card already renders its cache, and the homework
+            // card next to it should not sit empty just because the fetch has not returned yet.
+            seedHomeworkFromCache()
             val timetableDeferred = async { loadTimetable(forceRefresh, silent) }
             val gradesDeferred    = async { loadGrades(forceRefresh, silent) }
             val messagesDeferred  = async { loadMessages(forceRefresh, silent) }
@@ -337,18 +360,15 @@ class OverviewViewModel @Inject constructor(
     }
 
     private suspend fun loadGrades(forceRefresh: Boolean, silent: Boolean = false) {
+        // Cache first, without any network round-trip: the school year is stored in the cache
+        // files, so cached grades can be on screen immediately while a refresh is running.
+        // Both terms are read and the one holding grades wins, because the grades screen also
+        // writes an empty file for the inactive term.
+        val cached = gradesCache.cachedYear()?.let { loadCachedGrades(it) }
+        val hasCached = !cached.isNullOrEmpty()
 
-        val cachedYear = (try {
-            edupage.getSchoolYear()
-        } catch (_: Exception) {
-            null
-        }) ?: gradesCache.cachedYear()
-        val cached = cachedYear?.let {
-            gradesCache.load(Term.SECOND, it) ?: gradesCache.load(Term.FIRST, it)
-        }
-        if (cached != null) {
-            val recent = cached.sortedByDescending { it.date }.take(10)
-            _gradesState.value = GradesOverviewState.Success(recent)
+        if (hasCached) {
+            _gradesState.value = GradesOverviewState.Success(recentGrades(cached!!))
             if (!forceRefresh) return
         } else if (!silent && _gradesState.value !is GradesOverviewState.Success) {
             _gradesState.value = GradesOverviewState.Loading
@@ -376,14 +396,21 @@ class OverviewViewModel @Inject constructor(
                 return
             }
 
+            // The school year can roll over between the cache read and the fetch, so re-read the
+            // cache for the resolved year when it holds no grades yet.
+            val fallback = cached?.takeIf { it.isNotEmpty() } ?: loadCachedGrades(year)
+
             val t2 = edupage.getGradesForTerm(year, Term.SECOND)
             val grades = t2.ifEmpty { edupage.getGradesForTerm(year, Term.FIRST) }
-            if (grades.isEmpty() && cached == null) {
-                _gradesState.value = GradesOverviewState.Unavailable
+            val finalGrades = grades.ifEmpty { fallback.orEmpty() }
+            if (finalGrades.isEmpty()) {
+                // Never downgrade a card that is already showing grades: an empty or partial
+                // response during a refresh must not blank the overview.
+                if (_gradesState.value !is GradesOverviewState.Success) {
+                    _gradesState.value = GradesOverviewState.Unavailable
+                }
             } else {
-                val finalGrades = grades.ifEmpty { cached ?: emptyList() }
-                val recent = finalGrades.sortedByDescending { it.date }.take(10)
-                _gradesState.value = GradesOverviewState.Success(recent)
+                _gradesState.value = GradesOverviewState.Success(recentGrades(finalGrades))
                 if (grades.isNotEmpty()) {
                     gradesCache.save(if (t2.isNotEmpty()) Term.SECOND else Term.FIRST, year, grades)
                 }
@@ -400,6 +427,25 @@ class OverviewViewModel @Inject constructor(
             }
         }
     }
+
+    /**
+     * Cached grades for [year], preferring the term that actually holds grades. The grades
+     * screen saves both terms, including an empty file for the inactive one, so simply reading
+     * `Term.SECOND` first would blank the overview card while a refresh is in flight.
+     */
+    private fun loadCachedGrades(year: Int): List<EduGrade>? {
+        val second = gradesCache.load(Term.SECOND, year)
+        val first = gradesCache.load(Term.FIRST, year)
+        return when {
+            !second.isNullOrEmpty() -> second
+            first != null           -> first
+            else                    -> null
+        }
+    }
+
+    /** Newest ten grades, the same window the overview card shows expanded. */
+    private fun recentGrades(grades: List<EduGrade>): List<EduGrade> =
+        grades.sortedByDescending { it.date }.take(10)
 
     private suspend fun loadMessages(forceRefresh: Boolean, silent: Boolean = false) {
 
