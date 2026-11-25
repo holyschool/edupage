@@ -31,6 +31,16 @@
 # Keep enum values (Gson stores/reads them by name).
 -keepclassmembers enum * { *; }
 
+# ---------------------------------------------------------------------------
+# Room / WorkManager
+# ---------------------------------------------------------------------------
+# Room instantiates the generated `*_Impl` database class through reflection by
+# name. Room 2.6 ships a rule that keeps the class itself, but R8 still strips
+# the no-arg constructor, so the first WorkManager access dies with
+# `NoSuchMethodException: androidx.work.impl.WorkDatabase_Impl.<init> []`.
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keepclassmembers class * extends androidx.room.RoomDatabase { <init>(); }
+
 # Kotlin metadata used by reflection / coroutines.
 -keep class kotlin.Metadata { *; }
 -keepclassmembers class **$WhenMappings { <fields>; }
