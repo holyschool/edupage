@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -141,7 +142,14 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     val prepareEnabled by shellVm.prepareEnabled.collectAsState()
     val tabs = tabList(mealsEnabled)
     val pagerState = rememberPagerState(initialPage = defaultTabPref.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))) { tabs.size }
+    // The bar highlights the tapped destination on the same frame as the tap. Waiting for
+    // pagerState.currentPage would only update after the target page has been composed, which
+    // is what made switching tabs feel like it lagged behind the finger.
+    var selectedTab by remember { mutableIntStateOf(pagerState.currentPage) }
     val activity = LocalContext.current as? android.app.Activity
+    // Pre-composing the neighbouring page makes the next tab tap instant, but doing it on the
+    // very first frame would put that cost on the startup path. Enable it once the shell is up.
+    var preloadNeighborTabs by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         withFrameNanos { }
         StartupTrace.mark("first frame")
@@ -150,6 +158,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         // first frame (which is just the theme window).
         activity?.reportFullyDrawn()
         StartupTrace.mark("reported fully drawn")
+        preloadNeighborTabs = true
     }
     StartupTrace.mark("main screen compose")
     // Grades are loaded by their own view model the first time the tab is opened.
@@ -170,6 +179,10 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         var lastNudge = System.currentTimeMillis()
         snapshotFlow { pagerState.currentPage }
             .collect { page ->
+                selectedTab = page
+                // Real visibility, not pre-composition: only fetch the timeline once the
+                // Messages tab is actually the current page.
+                if (page == 1) messagesVm.onScreenVisible()
                 val now = System.currentTimeMillis()
                 if (page == 0 && now - lastNudge > 90_000L) {
                     lastNudge = now
@@ -180,7 +193,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
 
     LaunchedEffect(mealsEnabled, pagerState) {
         if (pagerState.currentPage >= tabs.size) {
-            pagerState.scrollToPage((tabs.size - 1).coerceAtLeast(0))
+            pagerState.requestScrollToPage((tabs.size - 1).coerceAtLeast(0))
         }
     }
 
@@ -223,7 +236,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         }
 
         if (targetPage != null) {
-            pagerState.scrollToPage(targetPage)
+            selectedTab = targetPage
+            pagerState.requestScrollToPage(targetPage)
         }
         if (deepLinkInfo.target == DeepLinkHelper.TARGET_HOMEWORK) {
             showHomework = true
@@ -308,12 +322,16 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     }
 
     fun goToTab(index: Int) {
+        if (index == selectedTab && pagerState.currentPage == index) return
+        selectedTab = index
         haptics.tick()
         closeAllOverlays()
         // Bottom navigation switches destinations instantly, like Material's own bars. Animating
         // the pager would compose every tab in between, and each of those builds a whole screen
         // and its view models, which shows up as a long stutter before the target tab appears.
-        scope.launch { pagerState.scrollToPage(index) }
+        // requestScrollToPage is non-suspending, so the jump is requested inside the tap itself
+        // instead of waiting for the next dispatched coroutine.
+        pagerState.requestScrollToPage(index)
     }
 
     val anyOverlayOpen = showAbout || showSettings || showDeveloperOptions || showHomework ||
@@ -355,7 +373,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             showAcademics -> showAcademics = false
             showCloud -> showCloud = false
             showSettings -> showSettings = false
-            else         -> scope.launch { pagerState.scrollToPage(0) }
+            else         -> goToTab(0)
         }
     }
 
@@ -383,7 +401,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 }
                 ExpressiveNavigationBar(
                     items = navItems,
-                    selectedIndex = pagerState.currentPage,
+                    selectedIndex = selectedTab,
                     onSelect = { goToTab(it) },
                 )
             }
@@ -430,7 +448,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                     },
                 userScrollEnabled = !showAbout &&
                     !(tabs.getOrNull(pagerState.currentPage)?.labelRes == R.string.tab_timetable && timetableWeekMode),
-                beyondViewportPageCount = 0,
+                beyondViewportPageCount = if (preloadNeighborTabs) 1 else 0,
                 key = { it },
             ) { page ->
                 when (tabs[page].labelRes) {
@@ -439,10 +457,10 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                             screenPadding,
                             viewModel       = overviewVm,
                             onSettings      = goToSettings,
-                            onGoToMessages  = { scope.launch { pagerState.scrollToPage(1) } },
-                            onGoToTimetable = { scope.launch { pagerState.scrollToPage(2) } },
-                            onGoToGrades    = { scope.launch { pagerState.scrollToPage(3) } },
-                            onGoToMeals     = if (mealsEnabled) { { scope.launch { pagerState.scrollToPage(4) } } } else { null },
+                            onGoToMessages  = { goToTab(1) },
+                            onGoToTimetable = { goToTab(2) },
+                            onGoToGrades    = { goToTab(3) },
+                            onGoToMeals     = if (mealsEnabled) { { goToTab(4) } } else { null },
                             onHomework      = { showHomework = true },
                             aiStudyEnabled  = aiStudyEnabled,
                             onAiQuiz        = { showAiQuiz = true },
@@ -490,7 +508,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             ) {
                 FloatingNavigationBar(
                     items = floatingItems,
-                    selectedIndex = pagerState.currentPage,
+                    selectedIndex = selectedTab,
                     onSelect = { goToTab(it) },
                 )
             }

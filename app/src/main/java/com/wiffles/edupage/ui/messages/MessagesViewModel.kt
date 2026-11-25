@@ -32,6 +32,12 @@ import javax.inject.Inject
 
 private const val PAGE_SIZE = 20
 
+private data class PreparedTimeline(
+    val events: List<TimelineEvent>,
+    val unread: Int,
+    val groups: List<MessageGroup>,
+)
+
 private val HIDDEN_TYPES = setOf(
     "h_timetable", "h_dailyplan", "h_clearplany", "h_pripravy",
     "h_clearcache", "h_cleardbi", "h_clearisicdata",
@@ -122,13 +128,37 @@ class MessagesViewModel @Inject constructor(
 
     private var loadJob: Job? = null
 
+    private var screenVisible = false
+    private var networkLoadStarted = false
+
     init {
         Log.i(TAG, "init: loading timeline")
         loadInitial()
     }
 
+    /**
+     * The shell builds this view model during startup only so the bottom bar can show the
+     * unread badge. Reading the cache is enough for that; the network fetch is postponed until
+     * the Messages tab is actually shown, so it no longer competes with the overview load for
+     * the CPU and the connection during the first seconds of a cold start.
+     */
+    fun onScreenVisible() {
+        if (screenVisible) return
+        screenVisible = true
+        startNetworkLoad()
+    }
+
+    private fun startNetworkLoad() {
+        if (networkLoadStarted) return
+        networkLoadStarted = true
+        loadJob = viewModelScope.launch {
+            fetchAndUpdate(backgroundUpdate = _uiState.value is MessagesUiState.Success)
+        }
+    }
+
     fun refresh() {
         Log.i(TAG, "refresh triggered")
+        networkLoadStarted = true
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             val current = _uiState.value
@@ -430,22 +460,36 @@ class MessagesViewModel @Inject constructor(
             val cached = withContext(Dispatchers.IO) { cache.load() }
             if (cached != null) {
                 val (events, isStale) = cached
-                allEvents = events.sortedByDescending { it.timestamp }
-                updateUnreadCount()
-                val groups = allEvents.toGroups()
+                // Sorting, grouping and the seen-id diff are pure CPU work; do them on a
+                // background dispatcher so they cannot stall the first frames.
+                val prepared = withContext(Dispatchers.Default) {
+                    val sorted = events.sortedByDescending { it.timestamp }
+                    val seen = prefs.getSeenTimelineIds()
+                    PreparedTimeline(
+                        events = sorted,
+                        unread = sorted.count { it.timelineId !in seen },
+                        groups = sorted.toGroups(),
+                    )
+                }
+                allEvents = prepared.events
+                _unreadCount.value = prepared.unread
                 Log.i(TAG, "cache hit: ${events.size} events, stale=$isStale")
-                syncReadState()
                 _uiState.value = MessagesUiState.Success(
-                    groups       = groups,
+                    groups       = prepared.groups,
                     isRefreshing = isStale,
                     canLoadMore  = true,
                     seenIds      = prefs.getSeenTimelineIds(),
                 )
+                // Registering the local read state with the backend is a network call, so let
+                // the cached list be usable first.
+                launch { syncReadState() }
                 if (!isStale) return@launch
             } else {
                 _uiState.value = MessagesUiState.Loading
             }
-            fetchAndUpdate(backgroundUpdate = cached != null)
+            // Only fetch from the network once the Messages tab is on screen; otherwise the
+            // shell's badge would trigger a full timeline download during app startup.
+            if (screenVisible) startNetworkLoad()
         }
     }
 

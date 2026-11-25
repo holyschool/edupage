@@ -20,6 +20,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.HiltAndroidApp
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
@@ -44,20 +45,27 @@ class EdupageApp : Application(), Configuration.Provider {
         StartupTrace.mark("app.onCreate")
         super.onCreate()
         installNetworkExceptionHandler()
-        ConnectivityObserver.init(this)
+        StartupTrace.mark("app.onCreate done")
 
         // Everything below is not needed for the first frame, so it is deferred off the main
         // thread. This keeps Application.onCreate cheap and lets the splash screen appear sooner.
-        StartupTrace.mark("app.onCreate done")
         applicationScope.launch {
             StartupTrace.mark("background work start")
+            ConnectivityObserver.init(this@EdupageApp)
             // The first getSharedPreferences() call parses an XML file; do it here so the
-            // activity's first composition never has to.
+            // activity's first composition never has to. These three are cheap and the UI
+            // genuinely needs them soon.
             appPreferences.preload()
             createNotificationChannels()
             appPreferences.appVersionName = runCatching {
                 packageManager.getPackageInfo(packageName, 0).versionName
             }.getOrNull().orEmpty()
+
+            // Firebase init, WorkManager's database, the widget provider and the update check
+            // are all heavy binder/disk work. Give the first frames a moment to get on screen
+            // before they start competing for the CPU and the main-thread message queue.
+            delay(1200)
+            StartupTrace.mark("deferred work start")
 
             val pushReady = runCatching { com.google.firebase.FirebaseApp.getInstance() }.isSuccess
             if (pushReady) {
