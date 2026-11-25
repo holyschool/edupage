@@ -43,25 +43,40 @@ class LocalHomeworkStore @Inject constructor(
     private val file: File get() = File(context.filesDir, FILE_NAME)
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val items = CopyOnWriteArrayList<HomeworkItem>().apply {
-        loadFromDisk()?.let { addAll(it) }
-    }
+    private val items = CopyOnWriteArrayList<HomeworkItem>()
 
-    init {
+    /**
+     * The store is a singleton injected while the first screen is being composed. Parsing the
+     * homework file there used to be blocking disk I/O on the startup path, so the file is only
+     * read the first time something actually asks for the homework — usually from an IO
+     * coroutine, after the shell has already been drawn.
+     */
+    private var loaded = false
+
+    @Synchronized
+    private fun ensureLoaded() {
+        if (loaded) return
+        loadFromDisk()?.let { items.addAll(it) }
         items.sortWith(compareBy<HomeworkItem> { it.done }.then { a, b -> a.date.compareTo(b.date) })
+        loaded = true
     }
 
-    fun getAll(): List<HomeworkItem> = items.sortedWith(
-        compareBy<HomeworkItem> { it.done }.then { a, b -> a.date.compareTo(b.date) }
-    )
+    fun getAll(): List<HomeworkItem> {
+        ensureLoaded()
+        return items.sortedWith(
+            compareBy<HomeworkItem> { it.done }.then { a, b -> a.date.compareTo(b.date) }
+        )
+    }
 
     fun addOrUpdate(item: HomeworkItem) {
+        ensureLoaded()
         val idx = items.indexOfFirst { it.id == item.id }
         if (idx >= 0) items[idx] = item else items.add(item)
         persist()
     }
 
     fun remove(id: String) {
+        ensureLoaded()
         items.removeIf { it.id == id }
         persist()
     }
@@ -81,6 +96,7 @@ class LocalHomeworkStore @Inject constructor(
     )
 
     fun importFromMessages(events: List<com.edupage.api.model.TimelineEvent>): Int {
+        ensureLoaded()
         val knownIds = items.mapNotNull { it.sourceTimelineId }.toSet()
         var added = 0
         for (event in events) {
@@ -130,6 +146,7 @@ class LocalHomeworkStore @Inject constructor(
 
     /** Marks every not-yet-done item dated before today as done. Returns how many changed. */
     fun markOverdueDone(): Int {
+        ensureLoaded()
         val today = java.time.LocalDate.now()
         var changed = 0
         items.forEachIndexed { index, item ->
@@ -147,6 +164,7 @@ class LocalHomeworkStore @Inject constructor(
     }
 
     fun clear() {
+        ensureLoaded()
         items.clear()
         persist()
     }

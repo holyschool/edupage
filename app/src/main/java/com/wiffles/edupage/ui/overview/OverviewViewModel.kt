@@ -147,7 +147,7 @@ class OverviewViewModel @Inject constructor(
     val overviewTimetableRedesign: StateFlow<Boolean> = prefs.overviewTimetableRedesignFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, prefs.overviewTimetableRedesign)
 
-    private val _homeworkItems = MutableStateFlow<List<HomeworkItem>>(homeworkStore.getAll())
+    private val _homeworkItems = MutableStateFlow<List<HomeworkItem>>(emptyList())
     val homeworkItems: StateFlow<List<HomeworkItem>> = _homeworkItems.asStateFlow()
 
     fun refreshHomework() {
@@ -155,6 +155,12 @@ class OverviewViewModel @Inject constructor(
     }
 
     init {
+        // The homework file is parsed off the main thread; the overview simply renders the
+        // cached list as soon as it is ready.
+        viewModelScope.launch(Dispatchers.IO) {
+            _homeworkItems.value = homeworkStore.getAll()
+        }
+
         val shouldRefresh = !hasRefreshedThisSession
         load(forceRefresh = shouldRefresh)
         hasRefreshedThisSession = true
