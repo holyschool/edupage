@@ -49,9 +49,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -423,31 +420,80 @@ private fun ComposeActionBar(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        HorizontalFloatingToolbar(
-            expanded = true,
-            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(
-                toolbarContainerColor = MaterialTheme.colorScheme.primary,
-                toolbarContentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-            floatingActionButton = {
-                FloatingActionButton(
-                    onClick = { if (canSend) onSend() },
-                    containerColor = if (canSend) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    },
-                    contentColor = if (canSend) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    shape = MaterialTheme.shapes.large,
+        // A plain Surface pill instead of FloatingToolbar: the M3 toolbar with a FAB measures
+        // its content intrinsically and crashes when the parent hands it a fixed width.
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shadowElevation = 3.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = onAttach,
+                    modifier = Modifier.size(48.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ),
+                ) {
+                    Icon(
+                        Icons.Filled.AttachFile,
+                        contentDescription = stringResource(R.string.messages_attachment_pick),
+                    )
+                }
+                if (!isPollMode) {
+                    Spacer(Modifier.width(6.dp))
+                    IconButton(
+                        onClick = onToggleImportant,
+                        modifier = Modifier.size(48.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = if (isImportant) {
+                                MaterialTheme.colorScheme.errorContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            contentColor = if (isImportant) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                        ),
+                    ) {
+                        Icon(
+                            Icons.Filled.PriorityHigh,
+                            contentDescription = stringResource(R.string.messages_important),
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                FilledTonalIconButton(
+                    onClick = { if (canSend && !isSending) onSend() },
+                    modifier = Modifier.size(48.dp),
+                    enabled = !isSending,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = if (canSend) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        contentColor = if (canSend) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    ),
                 ) {
                     if (isSending) {
                         ExpressiveLoadingIndicator(
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            indicatorSize = 24.dp,
+                            indicatorSize = 20.dp,
                         )
                     } else {
                         Icon(
@@ -455,44 +501,6 @@ private fun ComposeActionBar(
                             contentDescription = stringResource(R.string.messages_send),
                         )
                     }
-                }
-            },
-        ) {
-            IconButton(
-                onClick = onAttach,
-                modifier = Modifier.size(48.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                ),
-            ) {
-                Icon(
-                    Icons.Filled.AttachFile,
-                    contentDescription = stringResource(R.string.messages_attachment_pick),
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-            if (!isPollMode) {
-                IconButton(
-                    onClick = onToggleImportant,
-                    modifier = Modifier.size(48.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = if (isImportant) {
-                            MaterialTheme.colorScheme.errorContainer
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                        contentColor = if (isImportant) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                    ),
-                ) {
-                    Icon(
-                        Icons.Filled.PriorityHigh,
-                        contentDescription = stringResource(R.string.messages_important),
-                    )
                 }
             }
         }
@@ -621,7 +629,7 @@ private fun RecipientsCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(vertical = 2.dp),
                     ) {
-                        items(items = filteredRecipients, key = { it.getId() }) { account ->
+                        items(items = filteredRecipients) { account ->
                             PersonCard(
                                 account = account,
                                 selected = account in selectedRecipients,
