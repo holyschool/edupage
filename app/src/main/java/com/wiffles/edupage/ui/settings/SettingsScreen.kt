@@ -236,6 +236,7 @@ fun SettingsScreen(
     var showAiKeySheet by remember { mutableStateOf(false) }
     var showAiStudySheet by remember { mutableStateOf(false) }
     var showAccentSheet by remember { mutableStateOf(false) }
+    var showLiveClassSheet by remember { mutableStateOf(false) }
     var showSetPinDialog by remember { mutableStateOf(false) }
     var showDisablePinDialog by remember { mutableStateOf(false) }
     var showChangePinDialog by remember { mutableStateOf(false) }
@@ -522,6 +523,10 @@ fun SettingsScreen(
                     haptics.virtualKey()
                     showAccentSheet = true
                 },
+                onEditLiveClass = {
+                    haptics.virtualKey()
+                    showLiveClassSheet = true
+                },
                 viewModel = viewModel,
             )
             }
@@ -593,6 +598,12 @@ fun SettingsScreen(
         CustomAccentSheet(
             viewModel = viewModel,
             onDismiss = { showAccentSheet = false },
+        )
+    }
+
+    if (showLiveClassSheet) {
+        LiveClassConfiguratorSheet(
+            onDismiss = { showLiveClassSheet = false },
         )
     }
 
@@ -928,6 +939,7 @@ private fun SettingsDetail(
     onEditAiKey: () -> Unit,
     onEditStudySettings: () -> Unit,
     onEditAccent: () -> Unit,
+    onEditLiveClass: () -> Unit,
     viewModel: SettingsViewModel,
 ) {
     val title = when (section) {
@@ -994,7 +1006,7 @@ private fun SettingsDetail(
                     onDisablePin = onDisablePin,
                     onChangePin = onChangePin,
                 )
-                SettingsSection.NOTIFICATIONS -> notificationsDetail(viewModel)
+                SettingsSection.NOTIFICATIONS -> notificationsDetail(viewModel, onEditLiveClass)
                 SettingsSection.EXPERIMENTAL -> experimentalDetail(
                     viewModel = viewModel,
                     onEditSubjectIcons = onEditSubjectIcons,
@@ -1414,6 +1426,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.securityDetail(
 
 private fun androidx.compose.foundation.lazy.LazyListScope.notificationsDetail(
     viewModel: SettingsViewModel,
+    onEditLiveClass: () -> Unit,
 ) {
     item {
         SettingsSectionHeader(text = stringResource(R.string.settings_section_notifications))
@@ -1478,7 +1491,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.notificationsDetail(
                 },
             )
             AnimatedVisibility(visible = liveClassNotif) {
-                LiveClassConfigurator()
+                SettingsNavigationRow(
+                    title = stringResource(R.string.settings_live_class_customize),
+                    description = stringResource(R.string.settings_live_class_customize_desc),
+                    icon = Icons.Rounded.Tune,
+                    onClick = onEditLiveClass,
+                )
             }
         }
         RoundedCardContainer { MasterRows() }

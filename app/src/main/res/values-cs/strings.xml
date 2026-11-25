@@ -514,6 +514,12 @@
     <string name="onboarding_amoled_desc">Používá skutečně černé plochy pro úsporu energie na OLED displejích.</string>
     <string name="onboarding_high_refresh">Vysoká obnovovací frekvence</string>
     <string name="onboarding_high_refresh_desc">Vyžádá nejvyšší obnovovací frekvenci displeje, dokud je aplikace otevřená.</string>
+    <string name="settings_live_class_customize">Přizpůsobit oznámení hodiny</string>
+    <string name="settings_live_class_customize_desc">Pole, pořadí a zkušební náhled</string>
+    <string name="settings_live_class_sheet_title">Oznámení o probíhající hodině</string>
+    <string name="settings_live_class_sheet_desc">Vyberte, co má karta probíhající hodiny zobrazovat, a hned si ji vyzkoušejte.</string>
+    <string name="settings_live_class_test">Odeslat zkušební oznámení</string>
+    <string name="settings_live_class_test_blocked">Oznámení jsou pro EduPage vypnutá. Zapněte je v nastavení systému.</string>
     <string name="settings_live_class_configurator_title">Obsah oznámení</string>
     <string name="settings_live_class_configurator_desc">Podržte a přetáhněte pro změnu pořadí. Vypnutím pole skryjete.</string>
     <string name="settings_live_class_field_subject">Předmět</string>
@@ -525,6 +531,11 @@
     <string name="settings_live_class_field_hidden">Skryto</string>
     <string name="notif_live_break_left">zbývá %1$s</string>
     <string name="notif_live_ongoing">Probíhá hodina</string>
+    <string name="notif_live_test_subject">Matematika</string>
+    <string name="notif_live_test_subject_short">MAT</string>
+    <string name="notif_live_test_room">Učebna 101</string>
+    <string name="notif_live_test_teacher">Mgr. Novák</string>
+    <string name="notif_live_test_next_subject">Fyzika</string>
 
     <string name="settings_meals_enabled">Jídelnice / Kredit</string>
     <string name="settings_meals_enabled_desc">Zobrazit záložku Jídelnice s informacemi o jídelně.</string>

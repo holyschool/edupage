@@ -1,5 +1,12 @@
 package com.wiffles.edupage.ui.settings
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.Timer
@@ -19,6 +28,9 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,22 +49,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import com.wiffles.edupage.R
 import com.wiffles.edupage.data.AppPreferences
 import com.wiffles.edupage.data.LiveClassField
+import com.wiffles.edupage.notification.ClassLiveController
 import com.wiffles.edupage.ui.core.cards.IconToggleItem
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.containers.SectionLabel
+import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +78,7 @@ import kotlin.math.sign
 
 @HiltViewModel
 class LiveClassConfigViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val appPreferences: AppPreferences,
 ) : ViewModel() {
 
@@ -102,6 +120,9 @@ class LiveClassConfigViewModel @Inject constructor(
         _shortSubject.value = value
     }
 
+    /** Posts a sample card with the current configuration. Returns false if blocked. */
+    fun sendTestNotification(): Boolean = ClassLiveController.showTest(context)
+
     private fun visibility(): Map<LiveClassField, Boolean> = mapOf(
         LiveClassField.SUBJECT to appPreferences.liveClassShowSubject,
         LiveClassField.ROOM to appPreferences.liveClassShowRoom,
@@ -121,13 +142,16 @@ private val ConfigRowSpacing = 4.dp
 @Composable
 fun LiveClassConfigurator(
     viewModel: LiveClassConfigViewModel = hiltViewModel(),
+    showSectionLabel: Boolean = true,
 ) {
     val fields by viewModel.fields.collectAsState()
     val visibility by viewModel.visibility.collectAsState()
     val shortSubject by viewModel.shortSubject.collectAsState()
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        SectionLabel(text = stringResource(R.string.settings_live_class_configurator_title))
+        if (showSectionLabel) {
+            SectionLabel(text = stringResource(R.string.settings_live_class_configurator_title))
+        }
 
         RoundedCardContainer {
             Column(
@@ -156,6 +180,79 @@ fun LiveClassConfigurator(
             )
         }
     }
+}
+
+/**
+ * Bottom sheet that hosts the live-class configurator and a button posting a sample card with
+ * the current settings, so the user can preview the notification without waiting for a lesson.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LiveClassConfiguratorSheet(
+    onDismiss: () -> Unit,
+    viewModel: LiveClassConfigViewModel = hiltViewModel(),
+) {
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            if (!viewModel.sendTestNotification()) showBlockedToast(context)
+        } else {
+            showBlockedToast(context)
+        }
+    }
+
+    fun sendTest() {
+        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (!viewModel.sendTestNotification()) {
+            showBlockedToast(context)
+        }
+    }
+
+    AppBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_live_class_sheet_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.settings_live_class_sheet_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            LiveClassConfigurator(viewModel = viewModel, showSectionLabel = false)
+            FilledTonalButton(
+                onClick = { sendTest() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                Icon(Icons.Rounded.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.settings_live_class_test))
+            }
+        }
+    }
+}
+
+private fun showBlockedToast(context: Context) {
+    Toast.makeText(context, R.string.settings_live_class_test_blocked, Toast.LENGTH_LONG).show()
 }
 
 @Composable
