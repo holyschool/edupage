@@ -28,6 +28,15 @@
 -keep class com.wiffles.edupage.network.** { *; }
 -keep class com.wiffles.edupage.ui.widgets.** { *; }
 
+# ---------------------------------------------------------------------------
+# TLS
+# ---------------------------------------------------------------------------
+# OkHttp discovers this three-argument overload reflectively (via
+# android.net.http.X509TrustManagerExtensions), so R8 must not rename or remove it.
+-keepclassmembers class com.edupage.api.tls.RevocationLenientTrustManager {
+    public <methods>;
+}
+
 # Keep enum values (Gson stores/reads them by name).
 -keepclassmembers enum * { *; }
 

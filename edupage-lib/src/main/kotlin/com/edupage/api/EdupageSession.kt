@@ -3,6 +3,7 @@ package com.edupage.api
 import com.edupage.api.model.people.EduAccount
 import com.edupage.api.model.people.EduAccountType
 import com.edupage.api.model.people.EduStudent
+import com.edupage.api.tls.SystemTrust
 import com.google.gson.JsonObject
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -12,6 +13,9 @@ class EdupageSession(timeoutSeconds: Long = 15L) {
     val cookieJar = SessionCookieJar()
 
     val httpClient: OkHttpClient = OkHttpClient.Builder()
+        // Sectigo's OCSP responder currently returns `trylater`, which Android 17 treats as a
+        // hard certificate failure. Validate the chain ourselves with revocation soft-failed.
+        .sslSocketFactory(SystemTrust.socketFactory, SystemTrust.trustManager)
         .cookieJar(cookieJar)
         .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
         .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
