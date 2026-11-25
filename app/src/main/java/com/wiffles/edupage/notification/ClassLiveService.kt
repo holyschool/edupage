@@ -170,18 +170,18 @@ class ClassLiveService : Service() {
         val next = lessons.firstOrNull { l -> l.start != null && current.end != null && l.start.isAfter(current.end.minusSeconds(1)) && l != current }
             ?: lessons.firstOrNull { l -> l.start != null && now.isBefore(l.start) }
         val nextText = next?.let {
-            getString(R.string.notif_live_next, describeLesson(it))
+            val description = describeLesson(it)
+            if (description.isBlank()) null
+            else getString(R.string.notif_live_next, description)
         }
-        val title = if (prefs.liveClassShowSubject) {
-            getString(R.string.notif_live_class_title, describeLesson(current))
-        } else {
-            getString(R.string.notif_live_break_title)
-        }
-        val text = buildList {
-            if (showProgress) {
-                add(getString(R.string.notif_live_ends_in, formatMinutes(leftMin)))
+        val title = describeLesson(current).ifBlank { getString(R.string.notif_live_ongoing) }
+        val text = orderedFields().mapNotNull { field ->
+            when (field) {
+                com.wiffles.edupage.data.LiveClassField.PROGRESS ->
+                    getString(R.string.notif_live_ends_in, formatMinutes(leftMin))
+                com.wiffles.edupage.data.LiveClassField.NEXT -> nextText
+                else -> null
             }
-            nextText?.let { add(it) }
         }.joinToString(" · ").ifBlank { title }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_LIVE_CLASS)
@@ -198,13 +198,28 @@ class ClassLiveService : Service() {
 
     private fun describeLesson(lesson: com.wiffles.edupage.ui.widgets.WidgetLesson): String {
         val subject = lesson.displaySubject(prefs.liveClassShortSubject)
-        val parts = mutableListOf<String>()
-        if (prefs.liveClassShowSubject) parts.add(subject)
-        if (prefs.liveClassShowRoom) lesson.room?.let { parts.add(it) }
-        if (prefs.liveClassShowTeacher) lesson.teacher?.let { parts.add(it) }
-        if (parts.isEmpty()) parts.add(subject)
+        val parts = orderedFields().mapNotNull { field ->
+            when (field) {
+                com.wiffles.edupage.data.LiveClassField.SUBJECT -> subject
+                com.wiffles.edupage.data.LiveClassField.ROOM -> lesson.room
+                com.wiffles.edupage.data.LiveClassField.TEACHER -> lesson.teacher
+                else -> null
+            }
+        }
         return parts.joinToString(" · ")
     }
+
+    /** Fields the user kept enabled, in their configured order. */
+    private fun orderedFields(): List<com.wiffles.edupage.data.LiveClassField> =
+        prefs.liveClassFieldOrder.filter { field ->
+            when (field) {
+                com.wiffles.edupage.data.LiveClassField.SUBJECT -> prefs.liveClassShowSubject
+                com.wiffles.edupage.data.LiveClassField.ROOM -> prefs.liveClassShowRoom
+                com.wiffles.edupage.data.LiveClassField.TEACHER -> prefs.liveClassShowTeacher
+                com.wiffles.edupage.data.LiveClassField.PROGRESS -> prefs.liveClassShowProgress
+                com.wiffles.edupage.data.LiveClassField.NEXT -> prefs.liveClassShowNext
+            }
+        }
 
     private fun buildBreakNotification(
         next: com.wiffles.edupage.ui.widgets.WidgetLesson,
@@ -221,15 +236,15 @@ class ClassLiveService : Service() {
         val elapsed = (totalMin - leftMin).coerceIn(0, totalMin).toInt()
         val showProgress = prefs.liveClassShowProgress
         val title = getString(R.string.notif_live_break_title)
-        val text = if (showProgress) {
-            getString(
-                R.string.notif_live_break_text,
-                formatMinutes(leftMin),
-                describeLesson(next),
-            )
-        } else {
-            describeLesson(next)
-        }
+        val text = orderedFields().mapNotNull { field ->
+            when (field) {
+                com.wiffles.edupage.data.LiveClassField.PROGRESS ->
+                    getString(R.string.notif_live_break_left, formatMinutes(leftMin))
+                com.wiffles.edupage.data.LiveClassField.NEXT ->
+                    getString(R.string.notif_live_next, describeLesson(next))
+                else -> null
+            }
+        }.joinToString(" · ")
 
         val builder = NotificationCompat.Builder(this, CHANNEL_LIVE_CLASS)
             .setSmallIcon(R.drawable.ic_notification)

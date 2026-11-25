@@ -1,5 +1,6 @@
 package com.wiffles.edupage.ui.onboarding
 
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,13 +31,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.Grade
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocalDining
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tab
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -78,6 +84,7 @@ private enum class OnboardingStep {
     WELCOME,
     ACKNOWLEDGEMENT,
     PREFERENCES,
+    APPEARANCE,
     FEATURE_INTRODUCTION,
 }
 
@@ -133,13 +140,24 @@ fun OnboardingScreen(
                         },
                         onNext = {
                             haptics.virtualKey()
+                            currentStep = OnboardingStep.APPEARANCE
+                        },
+                    )
+                    OnboardingStep.APPEARANCE -> AppearanceStepContent(
+                        viewModel = viewModel,
+                        onBack = {
+                            haptics.virtualKey()
+                            currentStep = OnboardingStep.PREFERENCES
+                        },
+                        onNext = {
+                            haptics.virtualKey()
                             currentStep = OnboardingStep.FEATURE_INTRODUCTION
                         },
                     )
                     OnboardingStep.FEATURE_INTRODUCTION -> FeatureIntroStepContent(
                         onBack = {
                             haptics.virtualKey()
-                            currentStep = OnboardingStep.PREFERENCES
+                            currentStep = OnboardingStep.APPEARANCE
                         },
                         onFinish = {
                             haptics.virtualKey()
@@ -561,8 +579,128 @@ private fun PreferencesStepContent(
         OnboardingBottomBar(
             onBack = onBack,
             onNext = onNext,
-            nextLabel = stringResource(R.string.action_all_set),
-            nextIcon = Icons.Rounded.Check,
+            nextLabel = stringResource(R.string.onboarding_next),
+            nextIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+        )
+    }
+}
+
+@Composable
+private fun AppearanceStepContent(
+    viewModel: OnboardingViewModel,
+    onBack: () -> Unit,
+    onNext: () -> Unit,
+) {
+    val motionBlur by viewModel.motionBlurEnabled.collectAsState()
+    val backBlur by viewModel.backBlurEnabled.collectAsState()
+    val bottomBarBlur by viewModel.bottomBarBlurEnabled.collectAsState()
+    val dynamicColor by viewModel.dynamicColor.collectAsState()
+    val useAmoled by viewModel.useAmoled.collectAsState()
+    val highRefreshRate by viewModel.highRefreshRate.collectAsState()
+    val dynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(modifier = Modifier.statusBarsPadding())
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Text(
+                text = stringResource(R.string.onboarding_appearance_title),
+                style = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = stringResource(R.string.onboarding_appearance_desc),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            SectionLabel(text = stringResource(R.string.onboarding_section_blur))
+
+            RoundedCardContainer {
+                IconToggleItem(
+                    icon = Icons.Filled.BlurOn,
+                    title = stringResource(R.string.onboarding_motion_blur),
+                    description = stringResource(R.string.onboarding_motion_blur_desc),
+                    checked = motionBlur,
+                    onCheckedChange = viewModel::setMotionBlurEnabled,
+                )
+                IconToggleItem(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    title = stringResource(R.string.onboarding_back_blur),
+                    description = stringResource(R.string.onboarding_back_blur_desc),
+                    checked = backBlur,
+                    onCheckedChange = viewModel::setBackBlurEnabled,
+                )
+                IconToggleItem(
+                    icon = Icons.Rounded.Tab,
+                    title = stringResource(R.string.onboarding_bottom_bar_blur),
+                    description = stringResource(R.string.onboarding_bottom_bar_blur_desc),
+                    checked = bottomBarBlur,
+                    onCheckedChange = viewModel::setBottomBarBlurEnabled,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            SectionLabel(text = stringResource(R.string.onboarding_section_display))
+
+            RoundedCardContainer {
+                IconToggleItem(
+                    icon = Icons.Rounded.ColorLens,
+                    title = stringResource(R.string.onboarding_dynamic_color),
+                    description = stringResource(R.string.onboarding_dynamic_color_desc),
+                    checked = dynamicColor,
+                    onCheckedChange = viewModel::setDynamicColor,
+                    enabled = dynamicColorSupported,
+                )
+                IconToggleItem(
+                    icon = Icons.Rounded.DarkMode,
+                    title = stringResource(R.string.onboarding_amoled),
+                    description = stringResource(R.string.onboarding_amoled_desc),
+                    checked = useAmoled,
+                    onCheckedChange = viewModel::setUseAmoled,
+                )
+                IconToggleItem(
+                    icon = Icons.Rounded.Speed,
+                    title = stringResource(R.string.onboarding_high_refresh),
+                    description = stringResource(R.string.onboarding_high_refresh_desc),
+                    checked = highRefreshRate,
+                    onCheckedChange = viewModel::setHighRefreshRate,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OnboardingBottomBar(
+            onBack = onBack,
+            onNext = onNext,
+            nextLabel = stringResource(R.string.onboarding_next),
+            nextIcon = Icons.AutoMirrored.Rounded.ArrowForward,
         )
     }
 }

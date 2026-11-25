@@ -143,6 +143,31 @@ enum class MessagesViewMode(val key: String) {
     }
 }
 
+/** The pieces of a live-class notification, in the order the user arranged them. */
+enum class LiveClassField(val key: String) {
+    SUBJECT("subject"),
+    ROOM("room"),
+    TEACHER("teacher"),
+    PROGRESS("progress"),
+    NEXT("next");
+
+    companion object {
+        val DEFAULT_ORDER = listOf(SUBJECT, ROOM, TEACHER, PROGRESS, NEXT)
+
+        fun fromKey(key: String?) = entries.firstOrNull { it.key == key }
+
+        /** Keeps the stored order, drops unknown keys and appends fields added in later versions. */
+        fun parseOrder(raw: String?): List<LiveClassField> {
+            val ordered = LinkedHashSet<LiveClassField>()
+            raw?.split(',')?.forEach { part ->
+                fromKey(part.trim())?.let(ordered::add)
+            }
+            DEFAULT_ORDER.forEach(ordered::add)
+            return ordered.toList()
+        }
+    }
+}
+
 enum class AppFontScale(val key: String, val multiplier: Float) {
     SMALL("small", 0.90f),
     DEFAULT("default", 1.00f),
@@ -225,6 +250,10 @@ class AppPreferences @Inject constructor(
         private const val KEY_LIVE_CLASS_SHOW_ROOM = "live_class_show_room"
         private const val KEY_LIVE_CLASS_SHOW_TEACHER = "live_class_show_teacher"
         private const val KEY_LIVE_CLASS_SHOW_PROGRESS = "live_class_show_progress"
+        private const val KEY_LIVE_CLASS_SHOW_NEXT = "live_class_show_next"
+        private const val KEY_LIVE_CLASS_FIELD_ORDER = "live_class_field_order"
+        private const val KEY_BACK_BLUR = "back_blur"
+        private const val KEY_BOTTOM_BAR_BLUR = "bottom_bar_blur"
 
         private const val KEY_COMPACT_TIMETABLE = "compact_timetable"
         private const val KEY_TIMETABLE_WEEK_VIEW = "timetable_week_view"
@@ -578,6 +607,38 @@ class AppPreferences @Inject constructor(
     var liveClassShowProgress: Boolean
         get() = prefs.getBoolean(KEY_LIVE_CLASS_SHOW_PROGRESS, true)
         set(value) = prefs.edit().putBoolean(KEY_LIVE_CLASS_SHOW_PROGRESS, value).apply()
+
+    /** Show the upcoming lesson in the live-class notification. */
+    var liveClassShowNext: Boolean
+        get() = prefs.getBoolean(KEY_LIVE_CLASS_SHOW_NEXT, true)
+        set(value) = prefs.edit().putBoolean(KEY_LIVE_CLASS_SHOW_NEXT, value).apply()
+
+    /** Order in which the live-class notification fields are rendered. */
+    var liveClassFieldOrder: List<LiveClassField>
+        get() = LiveClassField.parseOrder(prefs.getString(KEY_LIVE_CLASS_FIELD_ORDER, null))
+        set(value) = prefs.edit()
+            .putString(KEY_LIVE_CLASS_FIELD_ORDER, value.joinToString(",") { it.key })
+            .apply()
+
+    /** Blur the content behind predictive-back transitions. */
+    var backBlurEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BACK_BLUR, true)
+        set(value) = prefs.edit().putBoolean(KEY_BACK_BLUR, value).apply()
+
+    val backBlurEnabledFlow: Flow<Boolean> = prefFlow(
+        key = KEY_BACK_BLUR,
+        current = { backBlurEnabled },
+    )
+
+    /** Frost the content behind the floating bottom navigation bar. */
+    var bottomBarBlurEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BOTTOM_BAR_BLUR, true)
+        set(value) = prefs.edit().putBoolean(KEY_BOTTOM_BAR_BLUR, value).apply()
+
+    val bottomBarBlurEnabledFlow: Flow<Boolean> = prefFlow(
+        key = KEY_BOTTOM_BAR_BLUR,
+        current = { bottomBarBlurEnabled },
+    )
 
     val mealsEnabledFlow: Flow<Boolean> = prefFlow(
         key = KEY_MEALS_ENABLED,

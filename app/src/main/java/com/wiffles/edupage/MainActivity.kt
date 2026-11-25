@@ -153,6 +153,8 @@ class MainActivity : FragmentActivity() {
                     appPreferences.motionBlurScope
                 com.wiffles.edupage.ui.modifiers.MotionBlurGate.scale =
                     appPreferences.motionBlurStrength.scale
+                com.wiffles.edupage.ui.modifiers.MotionBlurGate.backBlurEnabled =
+                    appPreferences.backBlurEnabled
             }
             val darkModePref by appPreferences.darkModeFlow.collectAsState(
                 initial = appPreferences.darkMode

@@ -40,6 +40,24 @@ class OnboardingViewModel @Inject constructor(
     private val _notificationsEnabled = MutableStateFlow(appPreferences.notificationsEnabled)
     val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
 
+    private val _motionBlurEnabled = MutableStateFlow(appPreferences.motionBlurEnabled)
+    val motionBlurEnabled: StateFlow<Boolean> = _motionBlurEnabled.asStateFlow()
+
+    private val _backBlurEnabled = MutableStateFlow(appPreferences.backBlurEnabled)
+    val backBlurEnabled: StateFlow<Boolean> = _backBlurEnabled.asStateFlow()
+
+    private val _bottomBarBlurEnabled = MutableStateFlow(appPreferences.bottomBarBlurEnabled)
+    val bottomBarBlurEnabled: StateFlow<Boolean> = _bottomBarBlurEnabled.asStateFlow()
+
+    private val _dynamicColor = MutableStateFlow(appPreferences.dynamicColor)
+    val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
+
+    private val _useAmoled = MutableStateFlow(appPreferences.useAmoled)
+    val useAmoled: StateFlow<Boolean> = _useAmoled.asStateFlow()
+
+    private val _highRefreshRate = MutableStateFlow(appPreferences.forceHighRefreshRate)
+    val highRefreshRate: StateFlow<Boolean> = _highRefreshRate.asStateFlow()
+
     fun setMealsEnabled(value: Boolean) {
         appPreferences.mealsEnabled = value
         _mealsEnabled.value = value
@@ -89,6 +107,38 @@ class OnboardingViewModel @Inject constructor(
 
     fun completeOnboarding() {
         appPreferences.onboardingCompleted = true
+    }
+
+    fun setMotionBlurEnabled(value: Boolean) {
+        appPreferences.motionBlurEnabled = value
+        _motionBlurEnabled.value = value
+        com.wiffles.edupage.ui.modifiers.MotionBlurGate.enabled = value
+    }
+
+    fun setBackBlurEnabled(value: Boolean) {
+        appPreferences.backBlurEnabled = value
+        _backBlurEnabled.value = value
+        com.wiffles.edupage.ui.modifiers.MotionBlurGate.backBlurEnabled = value
+    }
+
+    fun setBottomBarBlurEnabled(value: Boolean) {
+        appPreferences.bottomBarBlurEnabled = value
+        _bottomBarBlurEnabled.value = value
+    }
+
+    fun setDynamicColor(value: Boolean) {
+        appPreferences.dynamicColor = value
+        _dynamicColor.value = value
+    }
+
+    fun setUseAmoled(value: Boolean) {
+        appPreferences.useAmoled = value
+        _useAmoled.value = value
+    }
+
+    fun setHighRefreshRate(value: Boolean) {
+        appPreferences.forceHighRefreshRate = value
+        _highRefreshRate.value = value
     }
 }
 

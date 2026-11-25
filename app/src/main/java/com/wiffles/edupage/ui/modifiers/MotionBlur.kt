@@ -102,7 +102,7 @@ private fun TransitionBlurEffect(
     modifier: Modifier,
     progress01: Float,
 ): Modifier {
-    if (!MotionBlurGate.forChrome()) {
+    if (!MotionBlurGate.forTransitions()) {
         return modifier
     }
     val shader = remember { RuntimeShader(SWIPE_BLUR_AGSL) }
@@ -268,12 +268,19 @@ object MotionBlurGate {
     @Volatile
     var scale: Float = 1.0f
 
+    /** Separate from [enabled]: predictive-back blur can be turned off on its own. */
+    @Volatile
+    var backBlurEnabled: Boolean = true
+
     fun forTabs(): Boolean =
         enabled && (scope == com.wiffles.edupage.data.MotionBlurScope.FULL ||
             scope == com.wiffles.edupage.data.MotionBlurScope.TABS)
 
     fun forChrome(): Boolean =
         enabled && scope == com.wiffles.edupage.data.MotionBlurScope.FULL
+
+    /** Transition/back-gesture blur uses its own toggle, not the scroll-blur scope. */
+    fun forTransitions(): Boolean = backBlurEnabled
 }
 
 fun Modifier.scrollMotionBlur(

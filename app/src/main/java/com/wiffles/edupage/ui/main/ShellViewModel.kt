@@ -34,6 +34,10 @@ class ShellViewModel @Inject constructor(
     val experimentalUi: StateFlow<Boolean> = appPreferences.experimentalUiFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, appPreferences.experimentalUi)
 
+    /** Whether the frosted gradient behind the floating navigation bar is enabled. */
+    val bottomBarBlurEnabled: StateFlow<Boolean> = appPreferences.bottomBarBlurEnabledFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, appPreferences.bottomBarBlurEnabled)
+
     val prepareEnabled: StateFlow<Boolean> = appPreferences.prepareEnabledFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, appPreferences.prepareEnabled)
 }

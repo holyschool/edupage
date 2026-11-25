@@ -71,7 +71,6 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Password
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PriorityHigh
@@ -79,7 +78,6 @@ import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.ShortText
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
@@ -154,7 +152,7 @@ import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.containers.SectionLabel
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.update.UpdateAvailableSheet
-import com.wiffles.edupage.ui.update.UpdateCheckDialog
+import com.wiffles.edupage.ui.update.UpdateCheckSheet
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
@@ -255,12 +253,7 @@ fun SettingsScreen(
     LaunchedEffect(updateCheckState) {
         when (val state = updateCheckState) {
             is SettingsViewModel.UpdateCheckState.UpToDate -> {
-                android.widget.Toast.makeText(
-                    context,
-                    context.getString(R.string.update_up_to_date),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
-                // Let the result dialog land for a moment, then close it.
+                // Let the result sheet land for a moment, then close it.
                 kotlinx.coroutines.delay(1300)
                 viewModel.consumeUpdateState()
             }
@@ -523,16 +516,16 @@ fun SettingsScreen(
 
     when (val state = updateCheckState) {
         is SettingsViewModel.UpdateCheckState.Checking -> {
-            UpdateCheckDialog(phase = UpdateCheckPhase.CHECKING, onDismiss = {})
+            UpdateCheckSheet(phase = UpdateCheckPhase.CHECKING, onDismiss = {})
         }
         is SettingsViewModel.UpdateCheckState.UpToDate -> {
-            UpdateCheckDialog(
+            UpdateCheckSheet(
                 phase = UpdateCheckPhase.UP_TO_DATE,
                 onDismiss = { viewModel.consumeUpdateState() },
             )
         }
         is SettingsViewModel.UpdateCheckState.Failed -> {
-            UpdateCheckDialog(
+            UpdateCheckSheet(
                 phase = UpdateCheckPhase.FAILED,
                 message = state.message,
                 onDismiss = { viewModel.consumeUpdateState() },
@@ -1362,11 +1355,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.notificationsDetail(
             val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
             val notifCheckIntervalMinutes by viewModel.notifCheckIntervalMinutes.collectAsState()
             val liveClassNotif by viewModel.liveClassNotif.collectAsState()
-            val liveClassShowSubject by viewModel.liveClassShowSubject.collectAsState()
-            val liveClassShortSubject by viewModel.liveClassShortSubject.collectAsState()
-            val liveClassShowRoom by viewModel.liveClassShowRoom.collectAsState()
-            val liveClassShowTeacher by viewModel.liveClassShowTeacher.collectAsState()
-            val liveClassShowProgress by viewModel.liveClassShowProgress.collectAsState()
             val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
             ) { granted ->
@@ -1422,44 +1410,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.notificationsDetail(
                 },
             )
             AnimatedVisibility(visible = liveClassNotif) {
-                Column {
-                    SectionLabel(
-                        text = stringResource(R.string.settings_live_class_display),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    IconToggleItem(
-                        icon = Icons.Rounded.Grade,
-                        title = stringResource(R.string.settings_live_class_show_subject),
-                        checked = liveClassShowSubject,
-                        onCheckedChange = { viewModel.setLiveClassShowSubject(it) },
-                    )
-                    IconToggleItem(
-                        icon = Icons.Rounded.ShortText,
-                        title = stringResource(R.string.settings_live_class_short_subject),
-                        description = stringResource(R.string.settings_live_class_short_subject_desc),
-                        checked = liveClassShortSubject,
-                        onCheckedChange = { viewModel.setLiveClassShortSubject(it) },
-                    )
-                    IconToggleItem(
-                        icon = Icons.Rounded.Home,
-                        title = stringResource(R.string.settings_live_class_show_room),
-                        checked = liveClassShowRoom,
-                        onCheckedChange = { viewModel.setLiveClassShowRoom(it) },
-                    )
-                    IconToggleItem(
-                        icon = Icons.Rounded.Person,
-                        title = stringResource(R.string.settings_live_class_show_teacher),
-                        checked = liveClassShowTeacher,
-                        onCheckedChange = { viewModel.setLiveClassShowTeacher(it) },
-                    )
-                    IconToggleItem(
-                        icon = Icons.Filled.Timer,
-                        title = stringResource(R.string.settings_live_class_show_progress),
-                        description = stringResource(R.string.settings_live_class_show_progress_desc),
-                        checked = liveClassShowProgress,
-                        onCheckedChange = { viewModel.setLiveClassShowProgress(it) },
-                    )
-                }
+                LiveClassConfigurator()
             }
         }
         RoundedCardContainer { MasterRows() }

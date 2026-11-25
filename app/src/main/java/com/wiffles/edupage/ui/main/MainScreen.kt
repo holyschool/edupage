@@ -139,6 +139,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     val aiStudyEnabled by shellVm.aiQuizEnabled.collectAsState()
     val defaultTabPref by shellVm.defaultTab.collectAsState()
     val experimentalUi by shellVm.experimentalUi.collectAsState()
+    val bottomBarBlurEnabled by shellVm.bottomBarBlurEnabled.collectAsState()
     val prepareEnabled by shellVm.prepareEnabled.collectAsState()
     val tabs = tabList(mealsEnabled)
     val pagerState = rememberPagerState(initialPage = defaultTabPref.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))) { tabs.size }
@@ -434,7 +435,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 modifier = Modifier
                     .fillMaxSize()
                     .progressiveBottomBlur(
-                        enabled = experimentalUi && blurAvailable,
+                        enabled = experimentalUi && bottomBarBlurEnabled && blurAvailable,
                     )
                     .graphicsLayer {
                         val p = overlayContentProgress
