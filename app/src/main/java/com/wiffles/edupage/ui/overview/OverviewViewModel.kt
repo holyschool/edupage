@@ -467,8 +467,7 @@ class OverviewViewModel @Inject constructor(
             main to replies.filter { it.reactionTo == main.timelineId }
         }.sortedByDescending { it.first.timestamp ?: it.second.maxOfOrNull { r -> r.timestamp ?: java.time.LocalDateTime.MIN } ?: java.time.LocalDateTime.MIN }
 
-        val seenIds = prefs.getSeenTimelineIds()
-        val unread = filtered.count { it.timelineId !in seenIds }
+        val unread = filtered.count { !prefs.isTimelineSeen(it.timelineId) }
         _messagesState.value = MessagesOverviewState.Success(
             recentMessages = groups.map { it.first }.take(3),
             unreadCount    = unread,

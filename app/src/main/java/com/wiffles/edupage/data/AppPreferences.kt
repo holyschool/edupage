@@ -195,6 +195,10 @@ class AppPreferences @Inject constructor(
         private const val KEY_NOTIFIED_GRADE_IDS = "notified_grade_ids"
 
         private const val KEY_SEEN_TIMELINE_IDS = "seen_timeline_ids"
+        private const val KEY_READ_ALL_TIMELINE_ID = "read_all_timeline_id"
+
+        /** Guards the read-modify-write cycles below; AppPreferences has several instances. */
+        private val SEEN_LOCK = Any()
         private const val KEY_BACKEND_BASE_URL = "backend_base_url"
         private const val KEY_BACKEND_API_KEY = "backend_api_key"
         private const val KEY_APP_VERSION_NAME = "app_version_name"
@@ -409,8 +413,21 @@ class AppPreferences @Inject constructor(
             .remove(KEY_NOTIFIED_GRADE_IDS)
             .remove(KEY_LAST_TIMELINE_ID)
             .remove(KEY_SEEN_TIMELINE_IDS)
+            .remove(KEY_READ_ALL_TIMELINE_ID)
             .apply()
     }
+
+    /**
+     * Newest timeline id up to which everything counts as read. Timeline ids grow
+     * monotonically, so this covers messages that were never paged into memory and keeps
+     * the explicit seen-id list from having to remember years of history.
+     */
+    var readAllTimelineId: Int
+        get() = prefs.getInt(KEY_READ_ALL_TIMELINE_ID, -1)
+        set(value) = prefs.edit().putInt(KEY_READ_ALL_TIMELINE_ID, value).apply()
+
+    fun isTimelineSeen(timelineId: Int): Boolean =
+        (timelineId > 0 && timelineId <= readAllTimelineId) || timelineId in getSeenTimelineIds()
 
     fun getSeenTimelineIds(): Set<Int> {
         val raw = prefs.getString(KEY_SEEN_TIMELINE_IDS, "") ?: ""
@@ -419,9 +436,27 @@ class AppPreferences @Inject constructor(
     }
 
     fun markTimelineIdsSeen(ids: Collection<Int>) {
-        val merged = getSeenTimelineIds() + ids
-        val trimmed = if (merged.size > 1000) merged.sortedDescending().take(1000).toSet() else merged
-        prefs.edit().putString(KEY_SEEN_TIMELINE_IDS, trimmed.joinToString(",")).apply()
+        synchronized(SEEN_LOCK) {
+            val watermark = readAllTimelineId
+            val newIds = ids.filter { it > watermark }
+            if (newIds.isEmpty()) return
+            val merged = getSeenTimelineIds() + newIds
+            val trimmed = if (merged.size > 1000) merged.sortedDescending().take(1000).toSet() else merged
+            prefs.edit().putString(KEY_SEEN_TIMELINE_IDS, trimmed.joinToString(",")).apply()
+        }
+    }
+
+    /** Marks every message up to [timelineId] as read, including history not loaded yet. */
+    fun markAllTimelineSeenThrough(timelineId: Int) {
+        if (timelineId <= 0) return
+        synchronized(SEEN_LOCK) {
+            if (timelineId <= readAllTimelineId) return
+            val remaining = getSeenTimelineIds().filter { it > timelineId }
+            prefs.edit()
+                .putInt(KEY_READ_ALL_TIMELINE_ID, timelineId)
+                .putString(KEY_SEEN_TIMELINE_IDS, remaining.joinToString(","))
+                .apply()
+        }
     }
 
     var backendBaseUrl: String
@@ -737,7 +772,10 @@ class AppPreferences @Inject constructor(
     )
 
     fun clearSeenIds() {
-        prefs.edit().remove(KEY_SEEN_TIMELINE_IDS).apply()
+        prefs.edit()
+            .remove(KEY_SEEN_TIMELINE_IDS)
+            .remove(KEY_READ_ALL_TIMELINE_ID)
+            .apply()
     }
 
     val backendEffectiveUrl: String

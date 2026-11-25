@@ -144,6 +144,9 @@ class Edupage(timeoutSeconds: Long = 15L) {
     suspend fun getNotificationHistory(dateFrom: LocalDate): List<TimelineEvent> =
         Timeline(session).getNotificationsHistory(dateFrom)
 
+    suspend fun getTimelineHistory(dateFrom: LocalDate): List<TimelineEvent> =
+        Timeline(session).getTimelineHistory(dateFrom)
+
     /**
      * School events ("akcie") — field trips, excursions, cultural events, holidays and
      * parents' evenings — that fall between [dateFrom] and [dateTo] (inclusive).

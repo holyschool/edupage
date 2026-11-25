@@ -284,7 +284,7 @@ fun MessagesScreen(
     val hasUnread = remember(uiState) {
         val s = uiState as? MessagesUiState.Success ?: return@remember false
         s.groups.any { g ->
-            g.main.timelineId !in s.seenIds || g.replies.any { it.timelineId !in s.seenIds }
+            !s.isSeen(g.main.timelineId) || g.replies.any { !s.isSeen(it.timelineId) }
         }
     }
 
@@ -526,6 +526,7 @@ fun MessagesScreen(
                             val searchGroups = remember(
                                 state.groups,
                                 state.seenIds,
+                                state.readAllThrough,
                                 selectedFilter,
                                 starredOnly,
                                 unreadOnly,
@@ -536,8 +537,8 @@ fun MessagesScreen(
                                 val byStarred = if (starredOnly) byFilter.filter { it.main.isStarred } else byFilter
                                 val byUnread = if (unreadOnly) {
                                     byStarred.filter { g ->
-                                        g.main.timelineId !in state.seenIds ||
-                                            g.replies.any { it.timelineId !in state.seenIds }
+                                        !state.isSeen(g.main.timelineId) ||
+                                            g.replies.any { !state.isSeen(it.timelineId) }
                                     }
                                 } else {
                                     byStarred
@@ -585,8 +586,8 @@ fun MessagesScreen(
                                     onLoadMore = { viewModel.loadMore() },
                                     onItemClick = { group ->
                                         haptics.virtualKey()
-                                        val unseen = group.main.timelineId !in state.seenIds ||
-                                            group.replies.any { it.timelineId !in state.seenIds }
+                                        val unseen = !state.isSeen(group.main.timelineId) ||
+                                            group.replies.any { !state.isSeen(it.timelineId) }
                                         if (group.main.isImportant && unseen) {
                                             // Warn only on the first open, then remember it as read.
                                             viewModel.markMessageSeen(group.main.timelineId)
@@ -1028,10 +1029,9 @@ private fun MessagesList(
     }
 
     val mixed = priority || newOnTop
-    val listItems = remember(state.groups, state.seenIds, selectedFilter, viewMode, priority, newOnTop) {
-        val seenIds = state.seenIds
+    val listItems = remember(state.groups, state.seenIds, state.readAllThrough, selectedFilter, viewMode, priority, newOnTop) {
         fun isUnread(group: MessageGroup) =
-            group.main.timelineId !in seenIds || group.replies.any { it.timelineId !in seenIds }
+            !state.isSeen(group.main.timelineId) || group.replies.any { !state.isSeen(it.timelineId) }
 
         val items = mutableListOf<MessageListItem>()
         val showCategories = selectedFilter == null && viewMode == MessagesViewMode.CATEGORIES && !mixed

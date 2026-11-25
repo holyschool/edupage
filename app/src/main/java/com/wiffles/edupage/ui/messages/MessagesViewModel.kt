@@ -64,10 +64,16 @@ sealed interface MessagesUiState {
         val isLoadingMore: Boolean = false,
         val canLoadMore: Boolean = true,
         val seenIds: Set<Int> = emptySet(),
+        /** Newest timeline id up to which every message counts as read. */
+        val readAllThrough: Int = -1,
         val isSending: Boolean = false,
         val sendError: String? = null,
     ) : MessagesUiState
 }
+
+/** Read check that also honours the "mark all" watermark covering unloaded history. */
+internal fun MessagesUiState.Success.isSeen(timelineId: Int): Boolean =
+    (timelineId > 0 && timelineId <= readAllThrough) || timelineId in seenIds
 
 sealed interface RecipientsState {
     object Idle : RecipientsState
@@ -198,6 +204,7 @@ class MessagesViewModel @Inject constructor(
                     isLoadingMore = false,
                     canLoadMore   = canLoadMore,
                     seenIds       = prefs.getSeenTimelineIds(),
+                    readAllThrough = prefs.readAllTimelineId,
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "loadMore failed: ${e.message}", e)
@@ -210,22 +217,59 @@ class MessagesViewModel @Inject constructor(
         val current = _uiState.value as? MessagesUiState.Success ?: return
 
         val ids = allEvents.map { it.timelineId }
+        // Timeline ids grow monotonically, so a watermark at the newest known id also covers
+        // every older message that has not been paged into allEvents yet. This is what makes
+        // "mark all read" stick across restarts instead of only clearing the loaded page.
+        val newest = maxOf(ids.maxOrNull() ?: 0, prefs.readAllTimelineId)
+        if (newest > 0) prefs.markAllTimelineSeenThrough(newest)
         prefs.markTimelineIdsSeen(ids)
-        _uiState.value = current.copy(seenIds = prefs.getSeenTimelineIds())
+        _uiState.value = current.copy(
+            seenIds = prefs.getSeenTimelineIds(),
+            readAllThrough = prefs.readAllTimelineId,
+        )
         updateUnreadCount()
         viewModelScope.launch {
+            // Recent ids go out immediately; the rest of the history is walked in the
+            // background so receipts for never-loaded messages reach the server too.
             backendRegistrationManager.markMessagesRead(ids)
             ids.forEach { id -> try { edupage.markMessageSeen(id) } catch (_: Exception) {} }
+
+            val allIds = fetchAllHistoryIds()
+            val olderIds = allIds - ids.toSet()
+            if (olderIds.isNotEmpty()) {
+                Log.i(TAG, "markAllSeen: registering ${olderIds.size} older ids")
+                olderIds.chunked(500).forEach { chunk ->
+                    backendRegistrationManager.markMessagesRead(chunk)
+                }
+            }
         }
+    }
+
+    /** Every timeline id we can reach, walking further back in coarse steps. */
+    private suspend fun fetchAllHistoryIds(): Set<Int> {
+        val ids = allEvents.mapTo(mutableSetOf()) { it.timelineId }
+        for (months in listOf(6L, 12L, 24L, 36L)) {
+            val batch = runCatching {
+                edupage.getTimelineHistory(LocalDate.now().minusMonths(months))
+            }.getOrNull() ?: continue
+            batch.forEach { ids += it.timelineId }
+        }
+        return ids
     }
 
     fun markMessageSeen(timelineId: Int) {
         if (timelineId <= 0) return
+        // Already covered by an earlier read or by the mark-all watermark: no need to hit
+        // the network again for every recomposition/scroll.
+        if (prefs.isTimelineSeen(timelineId)) return
         prefs.markTimelineIdsSeen(listOf(timelineId))
         if (timelineId > prefs.lastTimelineId) prefs.lastTimelineId = timelineId
         val current = _uiState.value as? MessagesUiState.Success
         if (current != null) {
-            _uiState.value = current.copy(seenIds = prefs.getSeenTimelineIds())
+            _uiState.value = current.copy(
+                seenIds = prefs.getSeenTimelineIds(),
+                readAllThrough = prefs.readAllTimelineId,
+            )
         }
         updateUnreadCount()
         viewModelScope.launch {
@@ -330,7 +374,11 @@ class MessagesViewModel @Inject constructor(
                 edupage.deleteMessage(timelineId)
                 allEvents = allEvents.filter { it.timelineId != timelineId }
                 cache.save(allEvents)
-                _uiState.value = current.copy(groups = allEvents.toGroups(), seenIds = prefs.getSeenTimelineIds())
+                _uiState.value = current.copy(
+                    groups = allEvents.toGroups(),
+                    seenIds = prefs.getSeenTimelineIds(),
+                    readAllThrough = prefs.readAllTimelineId,
+                )
                 updateUnreadCount()
             } catch (e: Exception) {
                 Log.e(TAG, "deleteMessage failed: ${e.message}", e)
@@ -399,7 +447,11 @@ class MessagesViewModel @Inject constructor(
         val current = _uiState.value as? MessagesUiState.Success ?: return
         allEvents = allEvents.map { if (it.timelineId == timelineId) transform(it) else it }
         cache.save(allEvents)
-        _uiState.value = current.copy(groups = allEvents.toGroups(), seenIds = prefs.getSeenTimelineIds())
+        _uiState.value = current.copy(
+            groups = allEvents.toGroups(),
+            seenIds = prefs.getSeenTimelineIds(),
+            readAllThrough = prefs.readAllTimelineId,
+        )
     }
 
     suspend fun uploadFile(file: java.io.File): EduCloudFile = edupage.cloudUpload(file)
@@ -434,7 +486,7 @@ class MessagesViewModel @Inject constructor(
     }
 
     private fun updateUnreadCount() {
-        _unreadCount.value = allEvents.count { it.timelineId !in prefs.getSeenTimelineIds() }
+        _unreadCount.value = allEvents.count { !prefs.isTimelineSeen(it.timelineId) }
     }
 
     private fun List<TimelineEvent>.toGroups(): List<MessageGroup> {
@@ -464,10 +516,9 @@ class MessagesViewModel @Inject constructor(
                 // background dispatcher so they cannot stall the first frames.
                 val prepared = withContext(Dispatchers.Default) {
                     val sorted = events.sortedByDescending { it.timestamp }
-                    val seen = prefs.getSeenTimelineIds()
                     PreparedTimeline(
                         events = sorted,
-                        unread = sorted.count { it.timelineId !in seen },
+                        unread = sorted.count { !prefs.isTimelineSeen(it.timelineId) },
                         groups = sorted.toGroups(),
                     )
                 }
@@ -479,6 +530,7 @@ class MessagesViewModel @Inject constructor(
                     isRefreshing = isStale,
                     canLoadMore  = true,
                     seenIds      = prefs.getSeenTimelineIds(),
+                    readAllThrough = prefs.readAllTimelineId,
                 )
                 // Registering the local read state with the backend is a network call, so let
                 // the cached list be usable first.
@@ -519,6 +571,7 @@ class MessagesViewModel @Inject constructor(
                 isRefreshing = false,
                 canLoadMore  = true,
                 seenIds      = prefs.getSeenTimelineIds(),
+                readAllThrough = prefs.readAllTimelineId,
             )
         } catch (e: Exception) {
             val current = _uiState.value
@@ -541,7 +594,10 @@ class MessagesViewModel @Inject constructor(
             prefs.markTimelineIdsSeen(result.ids)
             val current = _uiState.value as? MessagesUiState.Success
             if (current != null) {
-                _uiState.value = current.copy(seenIds = prefs.getSeenTimelineIds())
+                _uiState.value = current.copy(
+                    seenIds = prefs.getSeenTimelineIds(),
+                    readAllThrough = prefs.readAllTimelineId,
+                )
             }
         }
     }

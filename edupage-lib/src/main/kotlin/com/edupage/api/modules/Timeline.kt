@@ -30,6 +30,12 @@ internal class Timeline(private val session: EdupageSession) {
         return fetchTimeline(dateFrom, filterTab = "messages")
     }
 
+    /** Full timeline history, including homework and other non-message event types. */
+    suspend fun getTimelineHistory(dateFrom: LocalDate): List<TimelineEvent> {
+        if (!session.isLoggedIn) throw NotLoggedInException()
+        return fetchTimeline(dateFrom)
+    }
+
     /**
      * Taught-curriculum entries recorded in the timeline over [dateFrom]. EduPage
      * stores these as `ucivo` (and `ucivo_reminder`) timeline events whose text is
