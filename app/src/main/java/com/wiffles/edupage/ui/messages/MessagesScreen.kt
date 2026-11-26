@@ -720,7 +720,7 @@ fun MessagesScreen(
                 viewModel.sendReply(
                     replyBody,
                     group.main.timelineId,
-                    if (toAll) null else group.main.authorId,
+                    if (toAll) null else group.main.authorId?.takeIf { it.isNotBlank() },
                 )
             },
             onStarToggle = { timelineId, starred -> viewModel.toggleMessageStarred(timelineId, starred) },

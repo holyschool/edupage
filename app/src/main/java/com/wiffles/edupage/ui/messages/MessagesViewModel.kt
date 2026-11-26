@@ -562,8 +562,12 @@ class MessagesViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = current.copy(isSending = true, sendError = null)
             try {
-                edupage.sendReply(recipientUserString, body, replyToTimelineId)
-                Log.i(TAG, "reply sent to $replyToTimelineId, refreshing")
+                val sentId = edupage.sendReply(recipientUserString, body, replyToTimelineId)
+                Log.i(
+                    TAG,
+                    "reply sent to $replyToTimelineId (id=$sentId, recipient=${recipientUserString ?: "<all>"}), refreshing",
+                )
+                if (sentId < 0) throw IllegalStateException(context.getString(R.string.messages_send_error))
                 historyMonthsBack = 1
                 fetchAndUpdate(backgroundUpdate = true)
             } catch (e: Exception) {

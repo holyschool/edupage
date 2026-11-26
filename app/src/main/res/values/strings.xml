@@ -125,6 +125,9 @@
     <string name="batch_pick_groups">Choose groups</string>
     <string name="batch_groups_title">Recipient groups</string>
     <string name="batch_groups_subtitle">Pick the groups that should receive this message.</string>
+    <string name="batch_search_hint">Search groups</string>
+    <string name="batch_search_empty">No groups match your search.</string>
+    <string name="batch_clear_selection">Clear</string>
     <string name="batch_no_groups_selected">No groups selected</string>
     <string name="batch_no_groups_available">No groups available</string>
     <string name="batch_selected_count">%1$d group(s) selected</string>

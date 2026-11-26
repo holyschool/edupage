@@ -123,10 +123,12 @@ internal class Messages(private val session: EdupageSession) {
         if (!session.isLoggedIn) throw NotLoggedInException()
         if (body.isBlank()) return -1
 
-        val recipient = recipientUserString?.takeIf { it.isNotBlank() } ?: ""
+        val recipient = recipientUserString?.trim().orEmpty()
 
+        // The reply body follows the same `moredata` contract as the official editor:
+        // `{"attachments":[{ "<cloud file path>": "<name>" }]}`.
         val moredata = JsonObject().apply {
-            add("attachements", JsonArray().apply {
+            add("attachments", JsonArray().apply {
                 files.forEach { file ->
                     val obj = JsonObject()
                     obj.addProperty(
@@ -138,7 +140,11 @@ internal class Messages(private val session: EdupageSession) {
             })
         }
 
-        val url = "https://${session.subdomain}.edupage.org/timeline/?akcia=createReply"
+        // `eqav`/`maxEqav` opt into the same compressed-request protocol the composer
+        // uses for `createItem`. Without them the server rejects the `eqaz=1` payload,
+        // which silently produced replies that reached nobody.
+        val url = "https://${session.subdomain}.edupage.org/timeline/" +
+            "?=&akcia=createReply&eqav=1&maxEqav=7"
         val form = linkedMapOf(
             "groupid" to replyToTimelineId.toString(),
             "recipient" to recipient,
@@ -156,9 +162,29 @@ internal class Messages(private val session: EdupageSession) {
         val decoded = Eqap.decodeResponse(responseStr)
         val parsed = runCatching { JsonParser.parseString(decoded) }.getOrNull()
         if (parsed?.isJsonObject != true) return -1
-        val changes = parsed.asJsonObject.getAsJsonArray("changes") ?: return -1
-        if (changes.isEmpty) return -1
-        return runCatching { changes[0].asJsonObject?.get("timelineid")?.asInt }.getOrNull() ?: -1
+        val root = parsed.asJsonObject
+
+        // Newer responses report created items through `changes`; older ones answer
+        // with the refreshed root message under `data.reakcie`. Accept both so a
+        // successful reply is never mistaken for a failure.
+        root.getAsJsonArray("changes")
+            ?.firstOrNull()
+            ?.takeIf { it.isJsonObject }
+            ?.asJsonObject
+            ?.get("timelineid")
+            ?.takeIf { !it.isJsonNull }
+            ?.let { return runCatching { it.asInt }.getOrDefault(-1) }
+
+        root.getAsJsonObject("data")
+            ?.getAsJsonArray("reakcie")
+            ?.lastOrNull()
+            ?.takeIf { it.isJsonObject }
+            ?.asJsonObject
+            ?.get("timelineid")
+            ?.takeIf { !it.isJsonNull }
+            ?.let { return runCatching { it.asInt }.getOrDefault(0) }
+
+        return 0
     }
 
     suspend fun createPoll(
