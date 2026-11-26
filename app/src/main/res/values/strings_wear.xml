@@ -4,22 +4,12 @@
     <string name="settings_section_wear">WearOS and compatibility</string>
     <string name="settings_hub_wear_desc">Sync companion for the watch app</string>
     <string name="settings_wear_sync_title">Sync companion</string>
-    <string name="settings_wear_watch_app">Watch app</string>
-    <string name="settings_wear_watch_app_desc">Standalone Wear OS app that signs in directly to EduPage</string>
-    <string name="settings_wear_sync">Automatic sync</string>
-    <string name="settings_wear_sync_desc">Both apps read the same EduPage account, so grades, messages and timetable stay in sync without a phone connection.</string>
     <string name="settings_wear_copy_account">Copy account for the watch</string>
     <string name="settings_wear_copy_account_desc">Copies the school address and username so you can sign in on the watch.</string>
-    <string name="settings_wear_account">Account</string>
     <string name="settings_wear_no_account">No account signed in</string>
     <string name="settings_wear_copy_done">Account copied</string>
     <string name="settings_wear_share">Share setup instructions</string>
     <string name="settings_wear_share_desc">Send the sign-in steps to yourself or a family member.</string>
     <string name="settings_wear_share_title">Set up EduPage on Wear OS</string>
     <string name="settings_wear_share_text">Set up EduPage on your watch:\n1. Install EduPage Wear on the watch.\n2. Sign in with %1$s.\n3. Turn on notifications on the watch.\n\nThe watch app is standalone; it reads the same account as this phone.</string>
-    <string name="settings_section_wear_compat">Compatibility</string>
-    <string name="settings_wear_features">Watch features</string>
-    <string name="settings_wear_features_desc">Messages, grades, notifications, timetable, substitutions and a watch-face tile.</string>
-    <string name="settings_wear_requirements">Requirements</string>
-    <string name="settings_wear_requirements_desc">Wear OS 3 or newer with an internet connection for sync.</string>
 </resources>

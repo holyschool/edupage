@@ -1632,21 +1632,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.wearOsDetail(
             val activeProfile by viewModel.activeProfile.collectAsState()
             val account = activeProfile?.let { "${it.username}@${it.subdomain}" }
 
-            SettingsInfoRow(
-                title = stringResource(R.string.settings_wear_watch_app),
-                description = stringResource(R.string.settings_wear_watch_app_desc),
-                icon = Icons.Rounded.Watch,
-            )
-            SettingsInfoRow(
-                title = stringResource(R.string.settings_wear_sync),
-                description = stringResource(R.string.settings_wear_sync_desc),
-                icon = Icons.Rounded.Sync,
-            )
-            SettingsInfoRow(
-                title = stringResource(R.string.settings_wear_account),
-                description = account ?: stringResource(R.string.settings_wear_no_account),
-                icon = Icons.Rounded.Person,
-            )
             SettingsNavigationRow(
                 title = stringResource(R.string.settings_wear_copy_account),
                 description = stringResource(R.string.settings_wear_copy_account_desc),
@@ -1684,23 +1669,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.wearOsDetail(
             )
         }
         RoundedCardContainer { SyncRows() }
-    }
-
-    item {
-        Spacer(modifier = Modifier.height(20.dp))
-        SettingsSectionHeader(text = stringResource(R.string.settings_section_wear_compat))
-        RoundedCardContainer {
-            SettingsInfoRow(
-                title = stringResource(R.string.settings_wear_features),
-                description = stringResource(R.string.settings_wear_features_desc),
-                icon = Icons.Rounded.List,
-            )
-            SettingsInfoRow(
-                title = stringResource(R.string.settings_wear_requirements),
-                description = stringResource(R.string.settings_wear_requirements_desc),
-                icon = Icons.Rounded.Info,
-            )
-        }
     }
 }
 
