@@ -233,7 +233,7 @@ fun MessagesScreen(
     val uiState         by viewModel.uiState.collectAsState()
     val recipientsState by viewModel.recipientsState.collectAsState()
     val importedHomework by viewModel.importedHomework.collectAsState()
-    val viewMode        by viewModel.viewModeFlow.collectAsState(initial = MessagesViewMode.ALL)
+    val viewMode        by viewModel.viewModeFlow.collectAsState(initial = MessagesViewMode.DEFAULT)
     val priorityMessages by viewModel.priorityFlow.collectAsState(initial = false)
     val newMessagesOnTop by viewModel.newOnTopFlow.collectAsState(initial = false)
     val haptics         = rememberAppHaptics()
@@ -532,7 +532,16 @@ fun MessagesScreen(
                                 unreadOnly,
                                 debouncedQuery,
                             ) {
-                                val byFilter = if (selectedFilter == null) state.groups
+                                // "No grades" is the default inbox view; choosing a specific
+                                // category (including Grade) overrides it.
+                                val baseGroups = if (viewMode == MessagesViewMode.NO_GRADES) {
+                                    state.groups.filter {
+                                        typeInfoFor(it.main.type).labelRes != R.string.messages_type_grade
+                                    }
+                                } else {
+                                    state.groups
+                                }
+                                val byFilter = if (selectedFilter == null) baseGroups
                                 else state.groups.filter { typeInfoFor(it.main.type).labelRes == selectedFilter }
                                 val byStarred = if (starredOnly) byFilter.filter { it.main.isStarred } else byFilter
                                 val byUnread = if (unreadOnly) {
@@ -736,8 +745,9 @@ private fun MessagesViewModeRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val options = listOf(
-            MessagesViewMode.CATEGORIES to R.string.messages_view_categories,
+            MessagesViewMode.NO_GRADES to R.string.messages_view_no_grades,
             MessagesViewMode.ALL to R.string.messages_view_all,
+            MessagesViewMode.CATEGORIES to R.string.messages_view_categories,
         )
         options.forEach { (mode, labelRes) ->
             FilterChip(

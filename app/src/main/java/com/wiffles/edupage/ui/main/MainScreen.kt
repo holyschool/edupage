@@ -99,6 +99,7 @@ import com.wiffles.edupage.ui.timetable.TimetableScreen
 import com.wiffles.edupage.ui.util.ConnectivityObserver
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import com.wiffles.edupage.util.StartupTrace
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private data class TabItem(
@@ -371,6 +372,18 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
 
     val overlayPadding = remember { mutableStateOf(PaddingValues(0.dp)) }
 
+    // Let the bottom bar finish hiding before Settings takes over the screen. Without this the
+    // page appears instantly on top of the still-collapsing bar, which reads as a snap.
+    var settingsVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(showSettings) {
+        if (showSettings) {
+            delay(200)
+            settingsVisible = true
+        } else {
+            settingsVisible = false
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             bottomBar = {
@@ -511,7 +524,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         Box(modifier = Modifier.fillMaxSize()) {
             OverlayTransition(
                 back = back,
-                visible = showSettings,
+                visible = settingsVisible,
             ) {
                 SettingsScreen(
                     bottomPadding = overlayPadding.value,

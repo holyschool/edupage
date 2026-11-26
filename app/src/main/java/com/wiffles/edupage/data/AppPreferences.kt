@@ -135,10 +135,13 @@ enum class TimetableViewMode(val key: String) {
 
 enum class MessagesViewMode(val key: String) {
     CATEGORIES("categories"),
-    ALL("all");
+    ALL("all"),
+
+    /** Everything except grades, the useful default for a parent/student inbox. */
+    NO_GRADES("no_grades");
 
     companion object {
-        val DEFAULT = ALL
+        val DEFAULT = NO_GRADES
         fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: DEFAULT
     }
 }

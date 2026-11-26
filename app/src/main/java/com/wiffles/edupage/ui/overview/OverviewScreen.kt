@@ -475,18 +475,25 @@ private fun TimetableCard(
                 text = stringResource(R.string.offline_no_cache_short),
                 onRetry = onRetry,
             )
-            is TimetableOverviewState.Success -> TimetableCardContent(
-                state        = state,
-                dayEvents    = (eventsState as? EventsOverviewState.Success)
-                    ?.on(state.date).orEmpty(),
-                currentTime  = currentTime,
-                expanded     = expanded,
-                onToggle     = { haptics.virtualKey(); expanded = !expanded },
-                onGoToTimetable = onGoToTimetable,
-                haptics      = haptics,
-                showSeconds  = showSeconds,
-                redesign     = redesign,
-            )
+            // Wait for the events so the card is built once. Drawing the raw lessons first and
+            // then collapsing EduPage's "Event" placeholders into their event row made the
+            // timetable visibly replace itself a moment after appearing.
+            is TimetableOverviewState.Success -> if (eventsState is EventsOverviewState.Loading) {
+                TimetableCardLoading(redesign)
+            } else {
+                TimetableCardContent(
+                    state        = state,
+                    dayEvents    = (eventsState as? EventsOverviewState.Success)
+                        ?.on(state.date).orEmpty(),
+                    currentTime  = currentTime,
+                    expanded     = expanded,
+                    onToggle     = { haptics.virtualKey(); expanded = !expanded },
+                    onGoToTimetable = onGoToTimetable,
+                    haptics      = haptics,
+                    showSeconds  = showSeconds,
+                    redesign     = redesign,
+                )
+            }
         }
     }
 }

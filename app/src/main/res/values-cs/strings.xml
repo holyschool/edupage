@@ -99,6 +99,7 @@
     <string name="messages_search_hint">Hledat ve zprávách</string>
     <string name="messages_no_results">Žádné výsledky</string>
     <string name="messages_message_body_hint">Napište zprávu\u2026</string>
+    <string name="messages_view_no_grades">Bez známek</string>
     <string name="messages_type_message">Zpráva</string>
     <string name="messages_type_homework">Domácí úkol</string>
     <string name="messages_type_test">Test</string>

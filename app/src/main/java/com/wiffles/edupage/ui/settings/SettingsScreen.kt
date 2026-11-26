@@ -48,7 +48,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ColorLens
@@ -78,7 +77,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
@@ -518,7 +516,6 @@ fun SettingsScreen(
             SettingsHub(
                 bottomPadding = bottomPadding,
                 onOpenCategory = ::openCategory,
-                onOpenSection = ::openDetail,
                 viewModel = viewModel,
             )
         }
@@ -820,20 +817,11 @@ fun SettingsScreen(
     }
 }
 
-private data class SettingsSearchEntry(
-    val section: SettingsSection,
-    val title: String,
-    val description: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val keywords: String,
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsHub(
     bottomPadding: PaddingValues,
     onOpenCategory: (SettingsCategory) -> Unit,
-    onOpenSection: (SettingsSection) -> Unit,
     viewModel: SettingsViewModel,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -851,90 +839,6 @@ private fun SettingsHub(
         listOf(SettingsCategory.SECURITY, SettingsCategory.NOTIFICATIONS, SettingsCategory.AI_EXPERIMENTAL),
         listOf(SettingsCategory.ACCOUNTS_DATA, SettingsCategory.ABOUT_DEVELOPER),
     )
-    val searchEntries = listOf(
-        SettingsSearchEntry(
-            SettingsSection.TIMETABLE,
-            stringResource(R.string.settings_section_timetable),
-            stringResource(R.string.settings_hub_timetable_desc),
-            Icons.Rounded.Schedule,
-            "timetable schedule lessons week rozvrh",
-        ),
-        SettingsSearchEntry(
-            SettingsSection.GENERAL,
-            stringResource(R.string.settings_general_section),
-            stringResource(R.string.settings_hub_general_desc),
-            Icons.Rounded.Tune,
-            "general language meals jazyk",
-        ),
-        SettingsSearchEntry(
-            SettingsSection.APPEARANCE,
-            stringResource(R.string.settings_section_appearance),
-            stringResource(R.string.settings_hub_appearance_desc),
-            Icons.Rounded.Palette,
-            "appearance theme dark light color accent haptics display",
-        ),
-        SettingsSearchEntry(
-            SettingsSection.BLUR_OPTIONS,
-            stringResource(R.string.settings_blur_options),
-            stringResource(R.string.settings_blur_options_desc),
-            Icons.Filled.BlurOn,
-            "blur motion bottom bar sheets transitions",
-        ),
-        SettingsSearchEntry(
-            SettingsSection.SECURITY,
-            stringResource(R.string.settings_section_security),
-            stringResource(R.string.settings_hub_security_desc),
-            Icons.Rounded.Lock,
-            "security lock pin biometrics fingerprint",
-        ),
-        SettingsSearchEntry(
-            SettingsSection.NOTIFICATIONS,
-            stringResource(R.string.settings_section_notifications),
-            stringResource(R.string.settings_hub_notifications_desc),
-            Icons.Rounded.Notifications,
-            "notifications alerts live class push",
-        ),
-        SettingsSearchEntry(
-            SettingsSection.EXPERIMENTAL,
-            stringResource(R.string.settings_section_experimental_features),
-            stringResource(R.string.settings_hub_experimental_desc),
-            Icons.Rounded.Science,
-            "experimental ai quiz flashcards subjects cloud",
-        ),
-        SettingsSearchEntry(
-            SettingsSection.WEAR_OS,
-            stringResource(R.string.settings_section_wear),
-            stringResource(R.string.settings_hub_wear_desc),
-            Icons.Rounded.Watch,
-            "wear os watch",
-        ),
-        SettingsSearchEntry(
-            SettingsSection.ACCOUNTS,
-            stringResource(R.string.settings_section_accounts),
-            stringResource(R.string.settings_hub_data_desc),
-            Icons.Rounded.SwapHoriz,
-            "account profile logout switch",
-        ),
-        SettingsSearchEntry(
-            SettingsSection.BACKUP,
-            stringResource(R.string.settings_backup_title),
-            stringResource(R.string.settings_backup_desc),
-            Icons.Rounded.Archive,
-            "backup export import restore data json",
-        ),
-    )
-    var query by remember { mutableStateOf("") }
-    val normalizedQuery = query.trim().lowercase()
-    val searchResults = if (normalizedQuery.isEmpty()) {
-        emptyList()
-    } else {
-        searchEntries.filter { entry ->
-            entry.title.lowercase().contains(normalizedQuery) ||
-                entry.description.lowercase().contains(normalizedQuery) ||
-                entry.keywords.contains(normalizedQuery)
-        }
-    }
-
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -973,66 +877,20 @@ private fun SettingsHub(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.settings_search_hint)) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    trailingIcon = if (query.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = null)
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
-                )
-            }
-            if (normalizedQuery.isEmpty()) {
-                groups.forEach { group ->
-                    item {
-                        RoundedCardContainer {
-                            group.forEachIndexed { index, category ->
-                                LargeSettingsCard(
-                                    title = stringResource(category.titleRes),
-                                    description = if (category == SettingsCategory.ACCOUNTS_DATA) {
-                                        accountsDescription
-                                    } else {
-                                        stringResource(category.descRes)
-                                    },
-                                    icon = category.icon,
-                                    onClick = { onOpenCategory(category) },
-                                    shape = groupCardShape(index, group.size),
-                                )
-                            }
-                        }
-                    }
-                }
-            } else if (searchResults.isEmpty()) {
-                item {
-                    Text(
-                        text = stringResource(R.string.settings_search_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                    )
-                }
-            } else {
+            groups.forEach { group ->
                 item {
                     RoundedCardContainer {
-                        searchResults.forEachIndexed { index, entry ->
+                        group.forEachIndexed { index, category ->
                             LargeSettingsCard(
-                                title = entry.title,
-                                description = entry.description,
-                                icon = entry.icon,
-                                onClick = { onOpenSection(entry.section) },
-                                compact = true,
-                                shape = groupCardShape(index, searchResults.size),
+                                title = stringResource(category.titleRes),
+                                description = if (category == SettingsCategory.ACCOUNTS_DATA) {
+                                    accountsDescription
+                                } else {
+                                    stringResource(category.descRes)
+                                },
+                                icon = category.icon,
+                                onClick = { onOpenCategory(category) },
+                                shape = groupCardShape(index, group.size),
                             )
                         }
                     }

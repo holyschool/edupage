@@ -103,6 +103,11 @@ class MainActivity : FragmentActivity() {
                 android.graphics.Color.TRANSPARENT,
             ),
         )
+        // enableEdgeToEdge() turns on nav-bar contrast enforcement in light mode, which paints a
+        // scrim behind the gesture area. Keep it off so the page itself shows through the bar.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
 
         lifecycleScope.launch {
             sessionRepository.get().authInvalid.collect {
