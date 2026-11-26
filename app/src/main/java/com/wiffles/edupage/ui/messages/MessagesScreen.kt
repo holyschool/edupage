@@ -241,6 +241,7 @@ fun MessagesScreen(
     val priorityMessages by viewModel.priorityFlow.collectAsState(initial = false)
     val newMessagesOnTop by viewModel.newOnTopFlow.collectAsState(initial = false)
     val expressiveShapes by viewModel.expressiveShapesFlow.collectAsState(initial = false)
+    val pendingOpenMessage by viewModel.pendingOpenMessage.collectAsState()
     val haptics         = rememberAppHaptics()
     val scope           = rememberCoroutineScope()
     val refreshState    = rememberPullToRefreshState()
@@ -282,6 +283,29 @@ fun MessagesScreen(
         snapshotFlow { searchQuery }
             .debounce(200)
             .collect { debouncedQuery = it }
+    }
+
+    // A message notification asks for one specific entry. Resolve it against the real groups so
+    // the normal detail sheet (replies, reply, delete, vote) opens instead of a detached preview.
+    var lastOpenRefreshId by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(pendingOpenMessage, uiState) {
+        val targetId = pendingOpenMessage ?: return@LaunchedEffect
+        val state = uiState as? MessagesUiState.Success ?: return@LaunchedEffect
+        val group = state.groups.firstOrNull { candidate ->
+            candidate.main.timelineId == targetId ||
+                candidate.replies.any { it.timelineId == targetId }
+        }
+        if (group != null) {
+            viewModel.markMessageSeen(group.main.timelineId)
+            group.replies.forEach { viewModel.markMessageSeen(it.timelineId) }
+            detailGroup = group
+            lastOpenRefreshId = null
+            viewModel.consumePendingOpenMessage()
+        } else if (lastOpenRefreshId != targetId) {
+            // The notification may be newer than the cached window; refresh once and retry.
+            lastOpenRefreshId = targetId
+            viewModel.refresh()
+        }
     }
 
     val isRefreshing = (uiState as? MessagesUiState.Success)?.isRefreshing == true

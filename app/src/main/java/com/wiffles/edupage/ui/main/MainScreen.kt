@@ -198,8 +198,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         }
     }
 
-    var detailGroup by remember { mutableStateOf<com.wiffles.edupage.ui.messages.MessageGroup?>(null) }
-    var viewerAttachment by remember { mutableStateOf<com.edupage.api.model.MessageAttachment?>(null) }
     var deepLinkDetail by remember { mutableStateOf<DeepLinkHelper.DeepLinkInfo?>(null) }
 
     var showAbout    by remember { mutableStateOf(false) }
@@ -239,12 +237,11 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
 
         if (deepLinkInfo.timelineId > 0) {
             messagesVm.markMessageSeen(deepLinkInfo.timelineId)
-            val event = messagesVm.getEventById(deepLinkInfo.timelineId)
-            if (event != null) {
-                detailGroup = com.wiffles.edupage.ui.messages.MessageGroup(event, emptyList())
-            } else {
-                deepLinkDetail = deepLinkInfo
-            }
+            // Let the Messages screen open the real group, with replies and working actions.
+            messagesVm.requestOpenMessage(deepLinkInfo.timelineId)
+        } else if (deepLinkInfo.target == DeepLinkHelper.TARGET_MESSAGES) {
+            // Summary notifications carry no timeline id. The Messages tab is already selected,
+            // so land on the real inbox instead of a dead-end preview sheet.
         } else if (!deepLinkInfo.detailTitle.isNullOrBlank()) {
             deepLinkDetail = deepLinkInfo
         }
@@ -282,25 +279,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     val onOpenCloud: () -> Unit = {
         showSettings = false
         showCloud = true
-    }
-
-    detailGroup?.let { group ->
-        com.wiffles.edupage.ui.messages.DetailSheet(            group = group,
-            onDismiss = { detailGroup = null },
-            onDelete = { },
-            onReply = { },
-            onStarToggle = { _, _ -> },
-            onVote = { _, _ -> },
-            onOpenAttachment = { viewerAttachment = it },
-            currentUserId = null,
-        )
-    }
-
-    viewerAttachment?.let { attachment ->
-        com.wiffles.edupage.ui.attachments.AttachmentViewerSheet(
-            attachment = attachment,
-            onDismiss = { viewerAttachment = null },
-        )
     }
 
     var showAccountSwitcher by remember { mutableStateOf(false) }

@@ -112,6 +112,25 @@ class MessagesViewModel @Inject constructor(
         _importedHomework.value = 0
     }
 
+    /**
+     * A message notification asked for one specific timeline entry. The Messages screen resolves
+     * it against the real groups (with replies and working actions) instead of opening a detached
+     * preview sheet, and clears the request once the message has been shown.
+     */
+    private val _pendingOpenMessage = MutableStateFlow<Int?>(null)
+    val pendingOpenMessage: StateFlow<Int?> = _pendingOpenMessage.asStateFlow()
+
+    fun requestOpenMessage(timelineId: Int) {
+        if (timelineId <= 0) return
+        _pendingOpenMessage.value = timelineId
+        // The notification can arrive before the tab has ever fetched the timeline.
+        onScreenVisible()
+    }
+
+    fun consumePendingOpenMessage() {
+        _pendingOpenMessage.value = null
+    }
+
     val viewModeFlow: Flow<MessagesViewMode> = prefs.messagesViewModeFlow
     val priorityFlow: Flow<Boolean> = prefs.messagesPriorityFlow
     val newOnTopFlow: Flow<Boolean> = prefs.messagesNewOnTopFlow
