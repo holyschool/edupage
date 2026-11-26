@@ -1520,9 +1520,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceDetail(
         @Composable
         fun MotionRows() {
             val hapticIntensity by viewModel.hapticIntensity.collectAsState()
-            val motionBlurEnabled by viewModel.motionBlurEnabled.collectAsState()
-            val motionBlurScope by viewModel.motionBlurScope.collectAsState()
-            val motionBlurStrength by viewModel.motionBlurStrength.collectAsState()
 
             SettingsSelectRow(
                 title = stringResource(R.string.settings_haptics),
@@ -1535,38 +1532,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceDetail(
                 selectedOption = hapticIntensity,
                 onOptionSelected = { viewModel.setHapticIntensity(it) }
             )
-            IconToggleItem(
-                icon = Icons.Filled.BlurOn,
-                title = stringResource(R.string.settings_motion_blur),
-                description = stringResource(R.string.settings_motion_blur_desc),
-                checked = motionBlurEnabled,
-                onCheckedChange = { viewModel.setMotionBlurEnabled(it) }
-            )
-            AnimatedVisibility(visible = motionBlurEnabled) {
-                Column {
-                    SettingsSelectRow(
-                        title = stringResource(R.string.settings_motion_blur_scope),
-                        icon = Icons.Filled.BlurOn,
-                        options = listOf(
-                            MotionBlurScope.FULL to stringResource(R.string.settings_motion_blur_scope_full),
-                            MotionBlurScope.TABS to stringResource(R.string.settings_motion_blur_scope_tabs)
-                        ),
-                        selectedOption = motionBlurScope,
-                        onOptionSelected = { viewModel.setMotionBlurScope(it) }
-                    )
-                    SettingsSelectRow(
-                        title = stringResource(R.string.settings_motion_blur_strength),
-                        icon = Icons.Filled.BlurOn,
-                        options = listOf(
-                            MotionBlurStrength.SUBTLE to stringResource(R.string.settings_motion_blur_strength_subtle),
-                            MotionBlurStrength.NORMAL to stringResource(R.string.settings_motion_blur_strength_normal),
-                            MotionBlurStrength.STRONG to stringResource(R.string.settings_motion_blur_strength_strong)
-                        ),
-                        selectedOption = motionBlurStrength,
-                        onOptionSelected = { viewModel.setMotionBlurStrength(it) }
-                    )
-                }
-            }
         }
         RoundedCardContainer { MotionRows() }
     }
