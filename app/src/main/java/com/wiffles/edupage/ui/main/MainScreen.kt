@@ -426,7 +426,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                     onRetry = { overviewVm.refresh(); messagesVm.refresh() }
                 )
             }
-            ScreenSurface(covered = anyOverlayOpen) {
+            ScreenSurface {
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier

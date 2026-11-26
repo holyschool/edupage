@@ -1,7 +1,7 @@
-// Copied from PixelPlayerOSS: app/src/main/java/com/lostf1sh/pixelplayeross/presentation/navigation/Transitions.kt
 package com.wiffles.edupage.ui.transitions
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,51 +9,63 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.ui.graphics.TransformOrigin
 
-private val EmphasizedEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+/** SystemUI's predictive back-to-home interpolator. */
+private val SystemBackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
-private val EmphasizedDecelerateEasing = CubicBezierEasing(0.2f, 0.85f, 0.7f, 1f)
-
-private val EmphasizedAccelerateEasing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+/** Standard decelerate, used to map raw gesture progress to the pre-commit preview. */
+val PredictiveBackPreviewEasing = CubicBezierEasing(0f, 0f, 0f, 1f)
 
 const val TRANSITION_DURATION = 450
 
-fun enterTransition() = slideInHorizontally(
-    animationSpec = tween(TRANSITION_DURATION, easing = EmphasizedDecelerateEasing),
-    initialOffsetX = { (it * 0.5f).toInt() }
-) + scaleIn(
-    animationSpec = tween(TRANSITION_DURATION, easing = EmphasizedDecelerateEasing),
-    initialScale = 0.92f,
-    transformOrigin = TransformOrigin(0.5f, 0.5f)
-) + fadeIn(
-    animationSpec = tween(TRANSITION_DURATION, easing = EmphasizedAccelerateEasing)
-)
+private const val FADE_THRESHOLD = 0.35f
 
-fun exitTransition() = slideOutHorizontally(
-    animationSpec = tween(TRANSITION_DURATION, easing = EmphasizedAccelerateEasing),
-    targetOffsetX = { -(it * 0.25f).toInt() }
-) + fadeOut(
-    animationSpec = tween(TRANSITION_DURATION / 2, easing = EmphasizedAccelerateEasing)
-)
+private fun exitFade() = keyframes<Float> {
+    durationMillis = TRANSITION_DURATION
+    1f at 0
+    0f at (TRANSITION_DURATION * FADE_THRESHOLD).toInt() using SystemBackEasing
+    0f at TRANSITION_DURATION
+}
 
-fun popEnterTransition() = slideInHorizontally(
-    animationSpec = tween(TRANSITION_DURATION, easing = EmphasizedDecelerateEasing),
-    initialOffsetX = { -(it * 0.25f).toInt() }
-) + scaleIn(
-    animationSpec = tween(TRANSITION_DURATION, easing = EmphasizedDecelerateEasing),
-    initialScale = 0.95f
-) + fadeIn(
-    animationSpec = tween(TRANSITION_DURATION / 2, easing = EmphasizedDecelerateEasing)
-)
+private fun enterFade() = keyframes<Float> {
+    durationMillis = TRANSITION_DURATION
+    0f at 0
+    0f at (TRANSITION_DURATION * FADE_THRESHOLD).toInt()
+    1f at TRANSITION_DURATION using SystemBackEasing
+}
 
-fun popExitTransition() = slideOutHorizontally(
-    animationSpec = tween(TRANSITION_DURATION, easing = EmphasizedAccelerateEasing),
-    targetOffsetX = { (it * 0.5f).toInt() }
-) + scaleOut(
-    animationSpec = tween(TRANSITION_DURATION, easing = EmphasizedAccelerateEasing),
-    targetScale = 0.92f,
-    transformOrigin = TransformOrigin(0.5f, 0.5f)
-) + fadeOut(
-    animationSpec = tween(TRANSITION_DURATION / 2, easing = EmphasizedAccelerateEasing)
-)
+/** A pushed page comes forward from 90% and fades in once the old page has gone. */
+fun enterTransition() = scaleIn(
+    animationSpec = tween(TRANSITION_DURATION, easing = SystemBackEasing),
+    initialScale = 0.9f,
+) + fadeIn(animationSpec = enterFade())
+
+/** The pushed-from page grows slightly and slides toward the gesture edge as it fades away. */
+fun exitTransition(swipeEdge: Int? = null, marginPx: Float = 0f) = scaleOut(
+    animationSpec = tween(TRANSITION_DURATION, easing = SystemBackEasing),
+    targetScale = 1.1f,
+) + slideOutHorizontally(
+    animationSpec = tween(TRANSITION_DURATION, easing = SystemBackEasing),
+    targetOffsetX = { width ->
+        val direction = if (swipeEdge == 1) -1 else 1
+        direction * (width / 20f - marginPx).toInt()
+    },
+) + fadeOut(animationSpec = exitFade())
+
+/** Back reveals the previous page from 110% down to full size, fading in after the threshold. */
+fun popEnterTransition() = scaleIn(
+    animationSpec = tween(TRANSITION_DURATION, easing = SystemBackEasing),
+    initialScale = 1.1f,
+) + fadeIn(animationSpec = enterFade())
+
+/** Stock back-to-home: the current page shrinks to 90%, shifts back and fades by 35%. */
+fun popExitTransition(swipeEdge: Int? = null, marginPx: Float = 0f) = scaleOut(
+    animationSpec = tween(TRANSITION_DURATION, easing = SystemBackEasing),
+    targetScale = 0.9f,
+) + slideOutHorizontally(
+    animationSpec = tween(TRANSITION_DURATION, easing = SystemBackEasing),
+    targetOffsetX = { width ->
+        val direction = if (swipeEdge == 1) -1 else 1
+        direction * (width / 20f - marginPx).toInt()
+    },
+) + fadeOut(animationSpec = exitFade())
