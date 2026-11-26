@@ -57,6 +57,13 @@ class FlashcardStore @Inject constructor(
 
     fun all(): List<FlashcardDeck> = items.sortedByDescending { it.createdAtMs }
 
+    /** Replaces every stored deck, used by backup restore. */
+    fun replaceAll(newDecks: List<FlashcardDeck>) {
+        items.clear()
+        items.addAll(newDecks)
+        publish()
+    }
+
     fun add(deck: FlashcardDeck) {
         items.add(0, deck)
         publish()

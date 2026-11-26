@@ -79,6 +79,13 @@ class QuizAttemptStore @Inject constructor(
     fun allSessions(): List<QuizAttempt> =
         items.values.flatten().sortedByDescending { it.timestampMs }
 
+    /** Replaces the whole session history, used by backup restore. */
+    fun replaceAll(newSessions: Map<String, List<QuizAttempt>>) {
+        items.clear()
+        newSessions.forEach { (id, list) -> items[id] = list.toMutableList() }
+        publish()
+    }
+
     fun record(
         quizId: String,
         score: Int,

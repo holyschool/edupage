@@ -240,6 +240,9 @@ class AppPreferences @Inject constructor(
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
         private const val KEY_PRERELEASE_UPDATES = "prerelease_updates"
+        private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
+        private const val KEY_LAST_EXPORT_MS = "last_export_ms"
+        private const val KEY_LAST_IMPORT_MS = "last_import_ms"
         private const val KEY_HAPTIC_INTENSITY = "haptic_intensity"
         private const val KEY_LAST_SEEN_VERSION = "last_seen_version"
         private const val KEY_MOTION_BLUR = "motion_blur"
@@ -564,6 +567,20 @@ class AppPreferences @Inject constructor(
     var skippedUpdateVersion: String
         get() = prefs.getString(KEY_SKIPPED_UPDATE_VERSION, "") ?: ""
         set(value) = prefs.edit().putString(KEY_SKIPPED_UPDATE_VERSION, value).apply()
+
+    /** Epoch millis of the last finished update check, 0 when never checked. */
+    var lastUpdateCheckMs: Long
+        get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_MS, value).apply()
+
+    /** Epoch millis of the last successful data export / import. */
+    var lastExportMs: Long
+        get() = prefs.getLong(KEY_LAST_EXPORT_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_EXPORT_MS, value).apply()
+
+    var lastImportMs: Long
+        get() = prefs.getLong(KEY_LAST_IMPORT_MS, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_IMPORT_MS, value).apply()
 
     /** When enabled, pre-releases (e.g. betas) are offered as updates too. */
     var prereleaseUpdates: Boolean

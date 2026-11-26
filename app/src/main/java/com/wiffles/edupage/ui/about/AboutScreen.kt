@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
@@ -39,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
@@ -148,7 +150,13 @@ fun AboutScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            AboutUpdatesSection(viewModel = viewModel)
+            AboutUpdatesSection(
+                viewModel = viewModel,
+                onOpenLink = { url ->
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        .onFailure { Log.w(TAG, "no browser to open $url") }
+                },
+            )
 
             Spacer(Modifier.height(12.dp))
 
@@ -352,54 +360,246 @@ private const val CONTRIBUTORS_API =
     "https://api.github.com/repos/holyschool/edupage/contributors?per_page=100"
 
 @Composable
-private fun AboutUpdatesSection(viewModel: SettingsViewModel) {
+private fun AboutUpdatesSection(
+    viewModel: SettingsViewModel,
+    onOpenLink: (String) -> Unit,
+) {
     val haptics = rememberAppHaptics()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsState()
     val prereleaseUpdates by viewModel.prereleaseUpdates.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    val lastCheckedMs by viewModel.lastUpdateCheckMs.collectAsState()
     val checking = updateState is SettingsViewModel.UpdateCheckState.Checking
+    val version = viewModel.appVersionName().ifBlank { "—" }
+    val lastChecked = remember(lastCheckedMs) {
+        if (lastCheckedMs <= 0) {
+            null
+        } else {
+            java.text.DateFormat.getDateTimeInstance(
+                java.text.DateFormat.MEDIUM,
+                java.text.DateFormat.SHORT,
+            ).format(java.util.Date(lastCheckedMs))
+        }
+    }
+    val buildLabel = if (com.wiffles.edupage.BuildConfig.DEBUG) {
+        stringResource(R.string.about_build_debug)
+    } else {
+        stringResource(R.string.about_build_release)
+    }
+    val channelLabel = if (prereleaseUpdates) {
+        stringResource(R.string.about_update_channel_beta)
+    } else {
+        stringResource(R.string.about_update_channel_stable)
+    }
 
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        UpdateStatusCard(
+            state = updateState,
+            checking = checking,
+            onCheck = {
+                haptics.virtualKey()
+                viewModel.checkForUpdates()
+            },
+        )
+
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceBright,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AboutMetaRow(label = stringResource(R.string.about_version_label), value = version)
+                AboutMetaRow(label = stringResource(R.string.about_build_channel), value = buildLabel)
+                AboutMetaRow(label = stringResource(R.string.about_update_channel), value = channelLabel)
+                AboutMetaRow(
+                    label = stringResource(R.string.about_last_checked_label),
+                    value = lastChecked ?: stringResource(R.string.about_never_checked),
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceBright,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.settings_updates_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                AboutToggleRow(
+                    icon = Icons.Filled.Refresh,
+                    title = stringResource(R.string.update_auto_check),
+                    description = stringResource(R.string.update_auto_check_desc, version),
+                    checked = autoCheckUpdates,
+                    onCheckedChange = { viewModel.setAutoCheckUpdates(it) },
+                )
+                AboutToggleRow(
+                    icon = Icons.Rounded.Science,
+                    title = stringResource(R.string.update_include_prerelease),
+                    description = stringResource(R.string.update_include_prerelease_desc),
+                    checked = prereleaseUpdates,
+                    onCheckedChange = { viewModel.setPrereleaseUpdates(it) },
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceBright,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(R.string.about_changelog),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                AboutChangelogRow(
+                    title = stringResource(R.string.whats_new_quiz),
+                    description = stringResource(R.string.whats_new_quiz_desc),
+                )
+                AboutChangelogRow(
+                    title = stringResource(R.string.whats_new_messages),
+                    description = stringResource(R.string.whats_new_messages_desc),
+                )
+                AboutChangelogRow(
+                    title = stringResource(R.string.whats_new_cloud),
+                    description = stringResource(R.string.whats_new_cloud_desc),
+                )
+                AboutActionRow(
+                    icon = Icons.Rounded.Info,
+                    title = stringResource(R.string.whats_new_title),
+                    description = stringResource(R.string.whats_new_retrigger_desc),
+                    onClick = { haptics.virtualKey(); WhatsNewCenter.request() },
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceBright,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.about_github),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                AboutActionRow(
+                    icon = Icons.Rounded.Code,
+                    title = stringResource(R.string.about_project),
+                    description = PROJECT_URL,
+                    onClick = { onOpenLink(PROJECT_URL) },
+                )
+                AboutActionRow(
+                    icon = Icons.Rounded.BugReport,
+                    title = stringResource(R.string.about_report_issue),
+                    description = ISSUES_URL,
+                    onClick = { onOpenLink(ISSUES_URL) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateStatusCard(
+    state: SettingsViewModel.UpdateCheckState,
+    checking: Boolean,
+    onCheck: () -> Unit,
+) {
+    val haptics = rememberAppHaptics()
+    val (title, description, icon) = when (state) {
+        is SettingsViewModel.UpdateCheckState.Checking -> Triple(
+            stringResource(R.string.about_update_checking),
+            stringResource(R.string.settings_check_updates),
+            Icons.Filled.Refresh,
+        )
+        is SettingsViewModel.UpdateCheckState.Available -> Triple(
+            stringResource(R.string.about_update_available),
+            stringResource(R.string.about_version, state.info.versionName),
+            Icons.Rounded.Info,
+        )
+        is SettingsViewModel.UpdateCheckState.UpToDate -> Triple(
+            stringResource(R.string.about_update_uptodate),
+            stringResource(R.string.about_version, com.wiffles.edupage.BuildConfig.VERSION_NAME),
+            Icons.Rounded.Check,
+        )
+        is SettingsViewModel.UpdateCheckState.Failed -> Triple(
+            stringResource(R.string.about_update_failed),
+            state.message.orEmpty(),
+            Icons.Rounded.Info,
+        )
+        else -> Triple(
+            stringResource(R.string.about_update_idle),
+            stringResource(R.string.settings_check_updates),
+            Icons.Filled.Refresh,
+        )
+    }
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceBright,
+        color = MaterialTheme.colorScheme.primaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(R.string.settings_updates_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(4.dp))
-
-            AboutToggleRow(
-                icon = Icons.Filled.Refresh,
-                title = stringResource(R.string.update_auto_check),
-                description = stringResource(R.string.update_auto_check_desc, viewModel.appVersionName()),
-                checked = autoCheckUpdates,
-                onCheckedChange = { viewModel.setAutoCheckUpdates(it) },
-            )
-            AboutToggleRow(
-                icon = Icons.Rounded.Science,
-                title = stringResource(R.string.update_include_prerelease),
-                description = stringResource(R.string.update_include_prerelease_desc),
-                checked = prereleaseUpdates,
-                onCheckedChange = { viewModel.setPrereleaseUpdates(it) },
-            )
-            AboutActionRow(
-                icon = Icons.Filled.Refresh,
-                title = stringResource(R.string.settings_check_updates),
-                description = if (checking) stringResource(R.string.settings_checking_updates)
-                else stringResource(R.string.about_version, viewModel.appVersionName()),
-                onClick = { haptics.virtualKey(); viewModel.checkForUpdates() },
-            )
-            AboutActionRow(
-                icon = Icons.Rounded.Info,
-                title = stringResource(R.string.whats_new_title),
-                description = stringResource(R.string.whats_new_retrigger_desc),
-                onClick = { haptics.virtualKey(); WhatsNewCenter.request() },
-            )
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.size(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (description.isNotBlank()) {
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                    )
+                }
+            }
+            TextButton(
+                enabled = !checking,
+                onClick = { haptics.virtualKey(); onCheck() },
+            ) {
+                Text(stringResource(R.string.settings_check_updates))
+            }
         }
+    }
+}
+
+@Composable
+private fun AboutMetaRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun AboutChangelogRow(title: String, description: String) {
+    Column {
+        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

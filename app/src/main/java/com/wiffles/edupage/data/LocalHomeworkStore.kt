@@ -68,6 +68,14 @@ class LocalHomeworkStore @Inject constructor(
         )
     }
 
+    /** Replaces every local item, used by backup restore. */
+    fun replaceAll(newItems: List<HomeworkItem>) {
+        ensureLoaded()
+        items.clear()
+        items.addAll(newItems)
+        persist()
+    }
+
     fun addOrUpdate(item: HomeworkItem) {
         ensureLoaded()
         val idx = items.indexOfFirst { it.id == item.id }

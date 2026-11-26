@@ -86,6 +86,9 @@ class SettingsViewModel @Inject constructor(
     private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
     val updateState: StateFlow<UpdateCheckState> = _updateState.asStateFlow()
 
+    private val _lastUpdateCheckMs = MutableStateFlow(appPreferences.lastUpdateCheckMs)
+    val lastUpdateCheckMs: StateFlow<Long> = _lastUpdateCheckMs.asStateFlow()
+
     fun checkForUpdates() {
         if (_updateState.value is UpdateCheckState.Checking) return
         viewModelScope.launch {
@@ -93,12 +96,18 @@ class SettingsViewModel @Inject constructor(
             val current = runCatching {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName
             }.getOrNull().orEmpty()
-            val info = updateChecker.check(current, appPreferences.prereleaseUpdates)
-            _updateState.value = if (info != null) {
-                UpdateCheckState.Available(info)
-            } else {
-                UpdateCheckState.UpToDate
+            val result = runCatching {
+                updateChecker.check(current, appPreferences.prereleaseUpdates)
             }
+            _updateState.value = result.fold(
+                onSuccess = { info ->
+                    if (info != null) UpdateCheckState.Available(info) else UpdateCheckState.UpToDate
+                },
+                onFailure = { UpdateCheckState.Failed(it.message) },
+            )
+            val now = System.currentTimeMillis()
+            appPreferences.lastUpdateCheckMs = now
+            _lastUpdateCheckMs.value = now
         }
     }
 
@@ -934,7 +943,30 @@ class SettingsViewModel @Inject constructor(
         edupage.session.gsecHash = null
     }
 
+    private val _lastExportMs = MutableStateFlow(appPreferences.lastExportMs)
+    val lastExportMs: StateFlow<Long> = _lastExportMs.asStateFlow()
+
+    private val _lastImportMs = MutableStateFlow(appPreferences.lastImportMs)
+    val lastImportMs: StateFlow<Long> = _lastImportMs.asStateFlow()
+
     fun exportDataJson(): String = dataExporter.exportAsJson()
+
+    fun markExportDone() {
+        val now = System.currentTimeMillis()
+        appPreferences.lastExportMs = now
+        _lastExportMs.value = now
+    }
+
+    fun previewImport(json: String): Result<DataExporter.ImportSummary> =
+        runCatching { dataExporter.previewImport(json) }
+
+    fun importDataJson(json: String): Result<DataExporter.ImportSummary> =
+        runCatching { dataExporter.importAsJson(json) }
+            .onSuccess {
+                val now = System.currentTimeMillis()
+                appPreferences.lastImportMs = now
+                _lastImportMs.value = now
+            }
 
     fun appVersionName(): String = appPreferences.appVersionName
 

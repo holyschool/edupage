@@ -42,11 +42,13 @@ import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ColorLens
@@ -75,6 +77,8 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
@@ -115,6 +119,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,6 +136,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.wiffles.edupage.R
 import com.wiffles.edupage.data.AccentColor
 import com.wiffles.edupage.data.AppFontScale
@@ -143,6 +151,7 @@ import com.wiffles.edupage.data.LessonGrouping
 import com.wiffles.edupage.data.MotionBlurScope
 import com.wiffles.edupage.data.MotionBlurStrength
 import com.wiffles.edupage.data.DarkModePreference
+import com.wiffles.edupage.data.DataExporter
 import com.wiffles.edupage.ui.core.cards.IconToggleItem
 import com.wiffles.edupage.ui.core.cards.PastelIcon
 import com.wiffles.edupage.ui.core.cards.pastelPair
@@ -178,6 +187,7 @@ private enum class SettingsSection {
     EXPERIMENTAL,
     WEAR_OS,
     ACCOUNTS,
+    BACKUP,
 }
 
 /** Sections opened from another detail page instead of straight from the hub. */
@@ -424,11 +434,49 @@ fun SettingsScreen(
                     out.write(viewModel.exportDataJson().toByteArray(Charsets.UTF_8))
                 }
             }.onSuccess {
+                viewModel.markExportDone()
                 android.widget.Toast.makeText(context, context.getString(R.string.settings_export_success), android.widget.Toast.LENGTH_SHORT).show()
             }.onFailure {
                 Log.e("SettingsScreen", "export failed", it)
                 android.widget.Toast.makeText(context, context.getString(R.string.settings_export_failed), android.widget.Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    var importBusy by remember { mutableStateOf(false) }
+    var pendingImport by remember { mutableStateOf<Pair<String, DataExporter.ImportSummary>?>(null) }
+    val importScope = rememberCoroutineScope()
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        importScope.launch {
+            importBusy = true
+            val json = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+            }
+            if (json == null) {
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(R.string.settings_backup_import_failed),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                viewModel.previewImport(json).fold(
+                    onSuccess = { pendingImport = json to it },
+                    onFailure = {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.settings_backup_import_failed),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                )
+            }
+            importBusy = false
         }
     }
 
@@ -470,6 +518,7 @@ fun SettingsScreen(
             SettingsHub(
                 bottomPadding = bottomPadding,
                 onOpenCategory = ::openCategory,
+                onOpenSection = ::openDetail,
                 viewModel = viewModel,
             )
         }
@@ -563,6 +612,10 @@ fun SettingsScreen(
                     onDisablePin = { showDisablePinDialog = true },
                     onChangePin = { showChangePinDialog = true },
                     onExport = exportData,
+                    onImport = {
+                        haptics.virtualKey()
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                    },
                     onEditSubjectIcons = {
                         haptics.virtualKey()
                         showSubjectIconsEditor = true
@@ -630,6 +683,52 @@ fun SettingsScreen(
         BackendSettingsBottomSheet(
             viewModel = viewModel,
             onDismiss = { showBackendSettings = false }
+        )
+    }
+
+    pendingImport?.let { (json, summary) ->
+        AlertDialog(
+            onDismissRequest = { if (!importBusy) pendingImport = null },
+            title = { Text(stringResource(R.string.settings_backup_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.settings_backup_confirm_text,
+                        summary.homework,
+                        summary.quizzes,
+                        summary.flashcards,
+                        summary.sessions,
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !importBusy,
+                    onClick = {
+                        importBusy = true
+                        val result = viewModel.importDataJson(json)
+                        importBusy = false
+                        pendingImport = null
+                        val message = if (result.isSuccess) {
+                            R.string.settings_backup_import_success
+                        } else {
+                            R.string.settings_backup_import_failed
+                        }
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(message),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_backup_replace))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
         )
     }
 
@@ -721,11 +820,20 @@ fun SettingsScreen(
     }
 }
 
+private data class SettingsSearchEntry(
+    val section: SettingsSection,
+    val title: String,
+    val description: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val keywords: String,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsHub(
     bottomPadding: PaddingValues,
     onOpenCategory: (SettingsCategory) -> Unit,
+    onOpenSection: (SettingsSection) -> Unit,
     viewModel: SettingsViewModel,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -743,6 +851,89 @@ private fun SettingsHub(
         listOf(SettingsCategory.SECURITY, SettingsCategory.NOTIFICATIONS, SettingsCategory.AI_EXPERIMENTAL),
         listOf(SettingsCategory.ACCOUNTS_DATA, SettingsCategory.ABOUT_DEVELOPER),
     )
+    val searchEntries = listOf(
+        SettingsSearchEntry(
+            SettingsSection.TIMETABLE,
+            stringResource(R.string.settings_section_timetable),
+            stringResource(R.string.settings_hub_timetable_desc),
+            Icons.Rounded.Schedule,
+            "timetable schedule lessons week rozvrh",
+        ),
+        SettingsSearchEntry(
+            SettingsSection.GENERAL,
+            stringResource(R.string.settings_general_section),
+            stringResource(R.string.settings_hub_general_desc),
+            Icons.Rounded.Tune,
+            "general language meals jazyk",
+        ),
+        SettingsSearchEntry(
+            SettingsSection.APPEARANCE,
+            stringResource(R.string.settings_section_appearance),
+            stringResource(R.string.settings_hub_appearance_desc),
+            Icons.Rounded.Palette,
+            "appearance theme dark light color accent haptics display",
+        ),
+        SettingsSearchEntry(
+            SettingsSection.BLUR_OPTIONS,
+            stringResource(R.string.settings_blur_options),
+            stringResource(R.string.settings_blur_options_desc),
+            Icons.Filled.BlurOn,
+            "blur motion bottom bar sheets transitions",
+        ),
+        SettingsSearchEntry(
+            SettingsSection.SECURITY,
+            stringResource(R.string.settings_section_security),
+            stringResource(R.string.settings_hub_security_desc),
+            Icons.Rounded.Lock,
+            "security lock pin biometrics fingerprint",
+        ),
+        SettingsSearchEntry(
+            SettingsSection.NOTIFICATIONS,
+            stringResource(R.string.settings_section_notifications),
+            stringResource(R.string.settings_hub_notifications_desc),
+            Icons.Rounded.Notifications,
+            "notifications alerts live class push",
+        ),
+        SettingsSearchEntry(
+            SettingsSection.EXPERIMENTAL,
+            stringResource(R.string.settings_section_experimental_features),
+            stringResource(R.string.settings_hub_experimental_desc),
+            Icons.Rounded.Science,
+            "experimental ai quiz flashcards subjects cloud",
+        ),
+        SettingsSearchEntry(
+            SettingsSection.WEAR_OS,
+            stringResource(R.string.settings_section_wear),
+            stringResource(R.string.settings_hub_wear_desc),
+            Icons.Rounded.Watch,
+            "wear os watch",
+        ),
+        SettingsSearchEntry(
+            SettingsSection.ACCOUNTS,
+            stringResource(R.string.settings_section_accounts),
+            stringResource(R.string.settings_hub_data_desc),
+            Icons.Rounded.SwapHoriz,
+            "account profile logout switch",
+        ),
+        SettingsSearchEntry(
+            SettingsSection.BACKUP,
+            stringResource(R.string.settings_backup_title),
+            stringResource(R.string.settings_backup_desc),
+            Icons.Rounded.Archive,
+            "backup export import restore data json",
+        ),
+    )
+    var query by remember { mutableStateOf("") }
+    val normalizedQuery = query.trim().lowercase()
+    val searchResults = if (normalizedQuery.isEmpty()) {
+        emptyList()
+    } else {
+        searchEntries.filter { entry ->
+            entry.title.lowercase().contains(normalizedQuery) ||
+                entry.description.lowercase().contains(normalizedQuery) ||
+                entry.keywords.contains(normalizedQuery)
+        }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -782,20 +973,66 @@ private fun SettingsHub(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            groups.forEach { group ->
+            item {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.settings_search_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = null)
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                )
+            }
+            if (normalizedQuery.isEmpty()) {
+                groups.forEach { group ->
+                    item {
+                        RoundedCardContainer {
+                            group.forEachIndexed { index, category ->
+                                LargeSettingsCard(
+                                    title = stringResource(category.titleRes),
+                                    description = if (category == SettingsCategory.ACCOUNTS_DATA) {
+                                        accountsDescription
+                                    } else {
+                                        stringResource(category.descRes)
+                                    },
+                                    icon = category.icon,
+                                    onClick = { onOpenCategory(category) },
+                                    shape = groupCardShape(index, group.size),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (searchResults.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.settings_search_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                    )
+                }
+            } else {
                 item {
                     RoundedCardContainer {
-                        group.forEachIndexed { index, category ->
+                        searchResults.forEachIndexed { index, entry ->
                             LargeSettingsCard(
-                                title = stringResource(category.titleRes),
-                                description = if (category == SettingsCategory.ACCOUNTS_DATA) {
-                                    accountsDescription
-                                } else {
-                                    stringResource(category.descRes)
-                                },
-                                icon = category.icon,
-                                onClick = { onOpenCategory(category) },
-                                shape = groupCardShape(index, group.size),
+                                title = entry.title,
+                                description = entry.description,
+                                icon = entry.icon,
+                                onClick = { onOpenSection(entry.section) },
+                                compact = true,
+                                shape = groupCardShape(index, searchResults.size),
                             )
                         }
                     }
@@ -1019,10 +1256,10 @@ private fun SettingsCategoryScreen(
                             shape = groupCardShape(1, 3),
                             )
                             LargeSettingsCard(
-                                title = stringResource(R.string.settings_export_data),
-                                description = stringResource(R.string.settings_export_data_desc),
-                                icon = Icons.Rounded.FileDownload,
-                                onClick = onExport,
+                                title = stringResource(R.string.settings_backup_title),
+                                description = stringResource(R.string.settings_backup_desc),
+                                icon = Icons.Rounded.Archive,
+                                onClick = { onOpenDetail(SettingsSection.BACKUP) },
                                 compact = true,
                             shape = groupCardShape(2, 3),
                             )
@@ -1094,6 +1331,7 @@ private fun SettingsDetail(
     onDisablePin: () -> Unit,
     onChangePin: () -> Unit,
     onExport: () -> Unit,
+    onImport: () -> Unit,
     onEditSubjectIcons: () -> Unit,
     onViewSubjects: () -> Unit,
     onOpenAiQuiz: () -> Unit,
@@ -1114,6 +1352,7 @@ private fun SettingsDetail(
         SettingsSection.EXPERIMENTAL -> stringResource(R.string.settings_section_experimental_features)
         SettingsSection.WEAR_OS -> stringResource(R.string.settings_section_wear)
         SettingsSection.ACCOUNTS -> stringResource(R.string.settings_section_accounts)
+        SettingsSection.BACKUP -> stringResource(R.string.settings_backup_title)
     }
 
     Scaffold(
@@ -1183,6 +1422,11 @@ private fun SettingsDetail(
                 )
                 SettingsSection.WEAR_OS -> wearOsDetail(viewModel)
                 SettingsSection.ACCOUNTS -> accountsDetail(viewModel, onLogout)
+                SettingsSection.BACKUP -> backupDetail(
+                    viewModel = viewModel,
+                    onExport = onExport,
+                    onImport = onImport,
+                )
             }
             item { Spacer(modifier = Modifier.height(16.dp)) }
         }
@@ -2381,6 +2625,60 @@ private fun androidx.compose.foundation.lazy.LazyListScope.accountsDetail(
             }
         }
         RoundedCardContainer { ProfileRows() }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.backupDetail(
+    viewModel: SettingsViewModel,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+) {
+    item {
+        SettingsSectionHeader(text = stringResource(R.string.settings_backup_title))
+        @Composable
+        fun BackupRows() {
+            val lastExportMs by viewModel.lastExportMs.collectAsState()
+            val formatter = remember {
+                java.text.DateFormat.getDateTimeInstance(
+                    java.text.DateFormat.MEDIUM,
+                    java.text.DateFormat.SHORT,
+                )
+            }
+            SettingsNavigationRow(
+                title = stringResource(R.string.settings_backup_export),
+                description = stringResource(R.string.settings_backup_export_desc),
+                icon = Icons.Rounded.Archive,
+                onClick = onExport,
+            )
+            SettingsNavigationRow(
+                title = stringResource(R.string.settings_backup_import),
+                description = stringResource(R.string.settings_backup_import_desc),
+                icon = Icons.Rounded.Restore,
+                onClick = onImport,
+            )
+            SettingsInfoRow(
+                title = stringResource(
+                    R.string.settings_backup_last_export,
+                    if (lastExportMs > 0) {
+                        formatter.format(java.util.Date(lastExportMs))
+                    } else {
+                        stringResource(R.string.settings_backup_never)
+                    },
+                ),
+                icon = Icons.Rounded.Schedule,
+            )
+        }
+        RoundedCardContainer { BackupRows() }
+    }
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_backup_import))
+        RoundedCardContainer {
+            SettingsInfoRow(
+                title = stringResource(R.string.settings_backup_import_desc),
+                icon = Icons.Rounded.Info,
+            )
+        }
     }
 }
 

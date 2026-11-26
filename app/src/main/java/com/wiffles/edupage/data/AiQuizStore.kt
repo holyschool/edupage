@@ -104,6 +104,13 @@ class AiQuizStore @Inject constructor(
             .distinct()
             .sorted()
 
+    /** Replaces every stored quiz, used by backup restore. */
+    fun replaceAll(newQuizzes: List<AiQuiz>) {
+        items.clear()
+        items.addAll(newQuizzes)
+        publish()
+    }
+
     fun add(quiz: AiQuiz) {
         items.add(0, quiz)
         publish()
