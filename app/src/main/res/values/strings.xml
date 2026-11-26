@@ -702,6 +702,7 @@
     <string name="settings_hub_security_desc">App lock and biometrics</string>
     <string name="settings_hub_notifications_desc">Alerts and check interval</string>
     <string name="settings_hub_data_desc">Homework, files and export</string>
+    <string name="settings_hub_about_desc">Version, updates and contributors</string>
     <string name="settings_hub_developer_desc">Tools and diagnostics</string>
     <string name="settings_hub_experimental_desc">Try beta features before they are ready</string>
 
@@ -925,6 +926,7 @@
     <string name="whats_new_cloud_desc">Cloud files get image previews and a new gallery view, plus uploads and shareable links.</string>
     <string name="whats_new_polish">Fresh About &amp; messages</string>
     <string name="whats_new_polish_desc">A new About screen with contributors, plus a cleaner important-message view.</string>
+    <string name="settings_updates_title">Updates</string>
     <string name="settings_check_updates">Check for updates</string>
     <string name="settings_checking_updates">Checking…</string>
     <string name="update_up_to_date">You\'re on the latest version</string>

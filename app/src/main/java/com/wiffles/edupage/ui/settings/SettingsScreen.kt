@@ -157,7 +157,7 @@ import com.wiffles.edupage.ui.update.UpdateCheckSheet
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
-import com.wiffles.edupage.ui.modifiers.transitionMotionBlur
+import com.wiffles.edupage.ui.modifiers.behindBackBlur
 import com.wiffles.edupage.ui.transitions.BackToHomeTransition
 import com.wiffles.edupage.ui.transitions.ScreenSurface
 import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
@@ -179,7 +179,6 @@ private enum class SettingsSection {
     EXPERIMENTAL,
     WEAR_OS,
     ACCOUNTS,
-    DATA_ABOUT,
 }
 
 /** Sections opened from another detail page instead of straight from the hub. */
@@ -248,7 +247,7 @@ private fun groupCardShape(index: Int, count: Int): Shape {
     )
 }
 
-/** The large icon + title + subtitle button used by the hub and its submenus. */
+/** Big colorful card for the hub; [compact] keeps the same style in submenus without dominating. */
 @Composable
 private fun LargeSettingsCard(
     title: String,
@@ -259,26 +258,32 @@ private fun LargeSettingsCard(
     shape: Shape = RoundedCornerShape(24.dp),
     checked: Boolean? = null,
     onCheckedChange: (Boolean) -> Unit = {},
+    compact: Boolean = false,
 ) {
     val darkTheme = isSystemInDarkTheme()
     val (cardColor, iconColor) = remember(title, darkTheme) { pastelPair(title, darkTheme) }
+    val rowHeight = if (compact) 72.dp else 88.dp
+    val iconBox = if (compact) 44.dp else 56.dp
+    val iconSize = if (compact) 22.dp else 24.dp
+    val gap = if (compact) 14.dp else 16.dp
+    val hPad = if (compact) 14.dp else 16.dp
     Surface(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .height(88.dp),
+            .height(rowHeight),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(horizontal = hPad, vertical = if (compact) 12.dp else 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(iconBox)
                     .clip(CircleShape)
                     .background(cardColor),
                 contentAlignment = Alignment.Center,
@@ -286,15 +291,15 @@ private fun LargeSettingsCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(iconSize),
                     tint = iconColor,
                 )
             }
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(gap))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (compact) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -303,9 +308,9 @@ private fun LargeSettingsCard(
                 if (description != null) {
                     Text(
                         text = description,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
-                        maxLines = 2,
+                        maxLines = if (compact) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -467,7 +472,7 @@ fun SettingsScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        ScreenSurface(modifier = Modifier.transitionMotionBlur(settingsBehindBlur)) {
+        ScreenSurface(modifier = Modifier.behindBackBlur(settingsBehindBlur)) {
             SettingsHub(
                 bottomPadding = bottomPadding,
                 onOpenCategory = ::openCategory,
@@ -482,7 +487,7 @@ fun SettingsScreen(
             Unit
         }
 
-        Box(Modifier.fillMaxSize().transitionMotionBlur(categoryBehindBlur)) {
+        Box(Modifier.fillMaxSize().behindBackBlur(categoryBehindBlur)) {
             BackToHomeTransition(
                 visible = openCategory != null,
                 back = categoryBack,
@@ -887,6 +892,7 @@ private fun SettingsCategoryScreen(
                             description = stringResource(R.string.settings_hub_timetable_desc),
                             icon = Icons.Rounded.Schedule,
                             onClick = { onOpenDetail(SettingsSection.TIMETABLE) },
+                            compact = true,
                             shape = groupCardShape(0, 1),
                         )
 
@@ -902,21 +908,24 @@ private fun SettingsCategoryScreen(
                                 description = stringResource(R.string.settings_hub_general_desc),
                                 icon = Icons.Rounded.Tune,
                                 onClick = { onOpenDetail(SettingsSection.GENERAL) },
-                                shape = groupCardShape(0, 3),
+                                compact = true,
+                            shape = groupCardShape(0, 3),
                             )
                             LargeSettingsCard(
                                 title = stringResource(R.string.settings_section_language),
                                 description = languageDescription,
                                 icon = Icons.Rounded.Language,
                                 onClick = onLanguageClick,
-                                shape = groupCardShape(1, 3),
+                                compact = true,
+                            shape = groupCardShape(1, 3),
                             )
                             LargeSettingsCard(
                                 title = stringResource(R.string.settings_meals_enabled),
                                 description = stringResource(R.string.settings_meals_enabled_desc),
                                 icon = Icons.Rounded.Restaurant,
                                 onClick = { viewModel.setMealsEnabled(!mealsEnabled) },
-                                shape = groupCardShape(2, 3),
+                                compact = true,
+                            shape = groupCardShape(2, 3),
                                 checked = mealsEnabled,
                                 onCheckedChange = { viewModel.setMealsEnabled(it) },
                             )
@@ -927,6 +936,7 @@ private fun SettingsCategoryScreen(
                             description = stringResource(R.string.settings_hub_appearance_desc),
                             icon = Icons.Rounded.Palette,
                             onClick = { onOpenDetail(SettingsSection.APPEARANCE) },
+                            compact = true,
                             shape = groupCardShape(0, 1),
                         )
 
@@ -935,6 +945,7 @@ private fun SettingsCategoryScreen(
                             description = stringResource(R.string.settings_hub_security_desc),
                             icon = Icons.Rounded.Lock,
                             onClick = { onOpenDetail(SettingsSection.SECURITY) },
+                            compact = true,
                             shape = groupCardShape(0, 1),
                         )
 
@@ -943,6 +954,7 @@ private fun SettingsCategoryScreen(
                             description = stringResource(R.string.settings_hub_notifications_desc),
                             icon = Icons.Rounded.Notifications,
                             onClick = { onOpenDetail(SettingsSection.NOTIFICATIONS) },
+                            compact = true,
                             shape = groupCardShape(0, 1),
                         )
 
@@ -986,7 +998,8 @@ private fun SettingsCategoryScreen(
                                     description = description,
                                     icon = icon,
                                     onClick = row.second,
-                                    shape = groupCardShape(index, rows.size),
+                                    compact = true,
+                            shape = groupCardShape(index, rows.size),
                                 )
                             }
                         }
@@ -997,14 +1010,8 @@ private fun SettingsCategoryScreen(
                                 description = stringResource(R.string.settings_hub_data_desc),
                                 icon = Icons.Rounded.SwapHoriz,
                                 onClick = { onOpenDetail(SettingsSection.ACCOUNTS) },
-                                shape = groupCardShape(0, 4),
-                            )
-                            LargeSettingsCard(
-                                title = stringResource(R.string.settings_section_about),
-                                description = stringResource(R.string.settings_hub_data_desc),
-                                icon = Icons.Rounded.MenuBook,
-                                onClick = { onOpenDetail(SettingsSection.DATA_ABOUT) },
-                                shape = groupCardShape(1, 4),
+                                compact = true,
+                            shape = groupCardShape(0, 3),
                             )
                             LargeSettingsCard(
                                 title = stringResource(R.string.settings_backend_title),
@@ -1014,14 +1021,16 @@ private fun SettingsCategoryScreen(
                                 },
                                 icon = Icons.Rounded.Dns,
                                 onClick = onBackendClick,
-                                shape = groupCardShape(2, 4),
+                                compact = true,
+                            shape = groupCardShape(1, 3),
                             )
                             LargeSettingsCard(
                                 title = stringResource(R.string.settings_export_data),
                                 description = stringResource(R.string.settings_export_data_desc),
                                 icon = Icons.Rounded.FileDownload,
                                 onClick = onExport,
-                                shape = groupCardShape(3, 4),
+                                compact = true,
+                            shape = groupCardShape(2, 3),
                             )
                         }
 
@@ -1029,7 +1038,7 @@ private fun SettingsCategoryScreen(
                             val rows = listOf(
                                 Triple(
                                     stringResource(R.string.about_title),
-                                    stringResource(R.string.settings_hub_data_desc),
+                                    stringResource(R.string.settings_hub_about_desc),
                                     Icons.Rounded.Info,
                                 ) to onAbout,
                                 Triple(
@@ -1037,11 +1046,6 @@ private fun SettingsCategoryScreen(
                                     stringResource(R.string.settings_hub_developer_desc),
                                     Icons.Rounded.BugReport,
                                 ) to onDeveloperOptions,
-                                Triple(
-                                    stringResource(R.string.whats_new_title),
-                                    stringResource(R.string.whats_new_retrigger_desc),
-                                    Icons.Rounded.Info,
-                                ) to { WhatsNewCenter.request() },
                                 Triple(
                                     stringResource(R.string.settings_logout),
                                     null,
@@ -1055,7 +1059,8 @@ private fun SettingsCategoryScreen(
                                     description = description,
                                     icon = icon,
                                     onClick = row.second,
-                                    shape = groupCardShape(index, rows.size),
+                                    compact = true,
+                            shape = groupCardShape(index, rows.size),
                                 )
                             }
                         }
@@ -1115,7 +1120,6 @@ private fun SettingsDetail(
         SettingsSection.EXPERIMENTAL -> stringResource(R.string.settings_section_experimental_features)
         SettingsSection.WEAR_OS -> stringResource(R.string.settings_section_wear)
         SettingsSection.ACCOUNTS -> stringResource(R.string.settings_section_accounts)
-        SettingsSection.DATA_ABOUT -> stringResource(R.string.settings_section_about)
     }
 
     Scaffold(
@@ -1185,15 +1189,6 @@ private fun SettingsDetail(
                 )
                 SettingsSection.WEAR_OS -> wearOsDetail(viewModel)
                 SettingsSection.ACCOUNTS -> accountsDetail(viewModel, onLogout)
-                SettingsSection.DATA_ABOUT -> dataAboutDetail(
-                    onHomework = onHomework,
-                    onAssignments = onAssignments,
-                    onAcademics = onAcademics,
-                    onCloud = onCloud,
-                    onExport = onExport,
-                    onAbout = onAbout,
-                    viewModel = viewModel,
-                )
             }
             item { Spacer(modifier = Modifier.height(16.dp)) }
         }
@@ -2430,70 +2425,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.accountsDetail(
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.dataAboutDetail(
-    onHomework: () -> Unit,
-    onAssignments: () -> Unit,
-    onAcademics: () -> Unit,
-    onCloud: () -> Unit,
-    onExport: () -> Unit,
-    onAbout: () -> Unit,
-    viewModel: SettingsViewModel,
-) {
-    item {
-        @Composable
-        fun UpdateRows() {
-            val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsState()
-            val prereleaseUpdates by viewModel.prereleaseUpdates.collectAsState()
-            val updateState by viewModel.updateState.collectAsState()
-            val checking = updateState is SettingsViewModel.UpdateCheckState.Checking
-
-            IconToggleItem(
-                icon = Icons.Filled.Refresh,
-                title = stringResource(R.string.update_auto_check),
-                description = stringResource(
-                    R.string.update_auto_check_desc,
-                    viewModel.appVersionName(),
-                ),
-                checked = autoCheckUpdates,
-                onCheckedChange = { viewModel.setAutoCheckUpdates(it) },
-            )
-            IconToggleItem(
-                icon = Icons.Rounded.Science,
-                title = stringResource(R.string.update_include_prerelease),
-                description = stringResource(R.string.update_include_prerelease_desc),
-                checked = prereleaseUpdates,
-                onCheckedChange = { viewModel.setPrereleaseUpdates(it) },
-            )
-            SettingsNavigationRow(
-                title = stringResource(R.string.settings_check_updates),
-                description = if (checking) {
-                    stringResource(R.string.settings_checking_updates)
-                } else {
-                    stringResource(R.string.about_version, viewModel.appVersionName())
-                },
-                icon = Icons.Filled.Refresh,
-                onClick = { viewModel.checkForUpdates() },
-            )
-        }
-        RoundedCardContainer { UpdateRows() }
-    }
-    item {
-        RoundedCardContainer {
-            SettingsNavigationRow(
-                title = stringResource(R.string.whats_new_title),
-                description = stringResource(R.string.whats_new_retrigger_desc),
-                icon = Icons.Rounded.Info,
-                onClick = { WhatsNewCenter.request() }
-            )
-            SettingsNavigationRow(
-                title = stringResource(R.string.about_title),
-                icon = Icons.Rounded.Info,
-                onClick = onAbout
-            )
-        }
-    }
-}
-
 @Composable
 private fun SettingsSectionHeader(text: String) {
     SectionLabel(
@@ -2515,6 +2446,7 @@ private fun SettingsInfoRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
@@ -2522,23 +2454,16 @@ private fun SettingsInfoRow(
             {
                 Text(
                     text = it,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                 )
             }
         },
         leadingContent = icon?.let {
-            {
-                Icon(
-                    imageVector = it,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+            { PastelIcon(icon = it, key = title) }
         },
         colors = ListItemDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceBright,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
     )
 }

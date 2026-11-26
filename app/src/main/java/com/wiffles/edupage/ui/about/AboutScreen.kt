@@ -23,23 +23,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,8 +69,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.wiffles.edupage.R
+import com.wiffles.edupage.ui.settings.SettingsViewModel
 import com.wiffles.edupage.ui.util.rememberAppHaptics
+import com.wiffles.edupage.ui.about.WhatsNewCenter
 import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -85,6 +93,7 @@ private const val ISSUES_URL = "https://github.com/holyschool/edupage/issues/new
 @Composable
 fun AboutScreen(
     onBack: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
@@ -136,6 +145,10 @@ fun AboutScreen(
                     context.startActivity(Intent(context, OssLicensesMenuActivity::class.java))
                 },
             )
+
+            Spacer(Modifier.height(12.dp))
+
+            AboutUpdatesSection(viewModel = viewModel)
 
             Spacer(Modifier.height(12.dp))
 
@@ -337,6 +350,107 @@ private data class Contributor(
 
 private const val CONTRIBUTORS_API =
     "https://api.github.com/repos/holyschool/edupage/contributors?per_page=100"
+
+@Composable
+private fun AboutUpdatesSection(viewModel: SettingsViewModel) {
+    val haptics = rememberAppHaptics()
+    val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsState()
+    val prereleaseUpdates by viewModel.prereleaseUpdates.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
+    val checking = updateState is SettingsViewModel.UpdateCheckState.Checking
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.settings_updates_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(4.dp))
+
+            AboutToggleRow(
+                icon = Icons.Filled.Refresh,
+                title = stringResource(R.string.update_auto_check),
+                description = stringResource(R.string.update_auto_check_desc, viewModel.appVersionName()),
+                checked = autoCheckUpdates,
+                onCheckedChange = { viewModel.setAutoCheckUpdates(it) },
+            )
+            AboutToggleRow(
+                icon = Icons.Rounded.Science,
+                title = stringResource(R.string.update_include_prerelease),
+                description = stringResource(R.string.update_include_prerelease_desc),
+                checked = prereleaseUpdates,
+                onCheckedChange = { viewModel.setPrereleaseUpdates(it) },
+            )
+            AboutActionRow(
+                icon = Icons.Filled.Refresh,
+                title = stringResource(R.string.settings_check_updates),
+                description = if (checking) stringResource(R.string.settings_checking_updates)
+                else stringResource(R.string.about_version, viewModel.appVersionName()),
+                onClick = { haptics.virtualKey(); viewModel.checkForUpdates() },
+            )
+            AboutActionRow(
+                icon = Icons.Rounded.Info,
+                title = stringResource(R.string.whats_new_title),
+                description = stringResource(R.string.whats_new_retrigger_desc),
+                onClick = { haptics.virtualKey(); WhatsNewCenter.request() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutToggleRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.size(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun AboutActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.size(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    }
+}
 
 @Composable
 private fun ContributorsSection(onOpenLink: (String) -> Unit) {
