@@ -261,9 +261,9 @@ private fun LargeSettingsCard(
 ) {
     val darkTheme = isSystemInDarkTheme()
     val (cardColor, iconColor) = remember(title, darkTheme) { pastelPair(title, darkTheme) }
-    val rowHeight = if (compact) 72.dp else 88.dp
-    val iconBox = if (compact) 44.dp else 56.dp
-    val iconSize = if (compact) 22.dp else 24.dp
+    val rowHeight = if (compact) 80.dp else 88.dp
+    val iconBox = if (compact) 48.dp else 56.dp
+    val iconSize = if (compact) 24.dp else 24.dp
     val gap = if (compact) 14.dp else 16.dp
     val hPad = if (compact) 14.dp else 16.dp
     Surface(
