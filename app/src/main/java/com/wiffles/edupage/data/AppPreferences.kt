@@ -254,6 +254,8 @@ class AppPreferences @Inject constructor(
         private const val KEY_LIVE_CLASS_FIELD_ORDER = "live_class_field_order"
         private const val KEY_BACK_BLUR = "back_blur"
         private const val KEY_BOTTOM_BAR_BLUR = "bottom_bar_blur"
+        private const val KEY_BOTTOM_SHEET_BLUR = "bottom_sheet_blur"
+        private const val KEY_SETTINGS_PANEL_BLUR = "settings_panel_blur"
 
         private const val KEY_COMPACT_TIMETABLE = "compact_timetable"
         private const val KEY_TIMETABLE_WEEK_VIEW = "timetable_week_view"
@@ -640,6 +642,19 @@ class AppPreferences @Inject constructor(
         key = KEY_BOTTOM_BAR_BLUR,
         current = { bottomBarBlurEnabled },
     )
+
+    /**
+     * Frost the window behind modal bottom sheets. Implemented with the platform's window blur,
+     * so it only has an effect on Android 12 and newer.
+     */
+    var bottomSheetBlurEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BOTTOM_SHEET_BLUR, true)
+        set(value) = prefs.edit().putBoolean(KEY_BOTTOM_SHEET_BLUR, value).apply()
+
+    /** Blur the settings hub behind an open detail page. */
+    var settingsPanelBlurEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SETTINGS_PANEL_BLUR, true)
+        set(value) = prefs.edit().putBoolean(KEY_SETTINGS_PANEL_BLUR, value).apply()
 
     val mealsEnabledFlow: Flow<Boolean> = prefFlow(
         key = KEY_MEALS_ENABLED,

@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
@@ -78,6 +79,7 @@ import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
@@ -170,11 +172,18 @@ private enum class SettingsSection {
     TIMETABLE,
     GENERAL,
     APPEARANCE,
+    BLUR_OPTIONS,
     SECURITY,
     NOTIFICATIONS,
     EXPERIMENTAL,
     ACCOUNTS,
     DATA_ABOUT,
+}
+
+/** Sections opened from another detail page instead of straight from the hub. */
+private fun parentSection(section: SettingsSection?): SettingsSection? = when (section) {
+    SettingsSection.BLUR_OPTIONS -> SettingsSection.APPEARANCE
+    else -> null
 }
 
 // Predictive back, Essentials' "fade hold" style: the cards behind the submenu pick up a
@@ -254,6 +263,7 @@ fun SettingsScreen(
     // 0 for a left-edge back swipe, 1 for a right-edge one; carries the panel toward that edge.
     var swipeEdge by remember { mutableStateOf<Int?>(null) }
     val updateCheckState by viewModel.updateState.collectAsState()
+    val settingsPanelBlur by viewModel.settingsPanelBlurEnabled.collectAsState()
 
     LaunchedEffect(updateCheckState) {
         when (val state = updateCheckState) {
@@ -296,8 +306,20 @@ fun SettingsScreen(
                 targetValue = 1f,
                 animationSpec = tween(320, easing = FastOutSlowInEasing),
             )
-            openSection = null
-            committing = false
+            val parent = parentSection(openSection)
+            if (parent != null) {
+                // A nested page (Blur options) steps back to the page that opened it.
+                openSection = parent
+                committing = false
+                detailOffset.snapTo(1f)
+                detailOffset.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+                )
+            } else {
+                openSection = null
+                committing = false
+            }
         }
     }
 
@@ -319,12 +341,26 @@ fun SettingsScreen(
                     targetValue = 1f,
                     animationSpec = tween(260, easing = FastOutSlowInEasing),
                 )
-                openSection = null
-                committing = false
-                gestureActive = false
-                swipeEdge = null
-                detailOffset.snapTo(1f)
-                commit.snapTo(0f)
+                val parent = parentSection(openSection)
+                if (parent != null) {
+                    openSection = parent
+                    committing = false
+                    gestureActive = false
+                    swipeEdge = null
+                    detailOffset.snapTo(1f)
+                    commit.snapTo(0f)
+                    detailOffset.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+                    )
+                } else {
+                    openSection = null
+                    committing = false
+                    gestureActive = false
+                    swipeEdge = null
+                    detailOffset.snapTo(1f)
+                    commit.snapTo(0f)
+                }
             }
         } catch (e: java.util.concurrent.CancellationException) {
             // Released before the threshold: fade the panel back in under the finger.
@@ -409,7 +445,7 @@ fun SettingsScreen(
                     )
                     // Essentials' card blur: the hub softly blurs behind the panel and holds,
                     // then clears as the panel leaves.
-                    if (strength > 0.001f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    if (settingsPanelBlur && strength > 0.001f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         val radius = (UNDERLAY_BLUR_DP * strength).dp.toPx()
                         renderEffect = if (radius > 0.5f) {
                             BlurEffect(radius, radius, TileMode.Decal)
@@ -537,6 +573,10 @@ fun SettingsScreen(
                 onEditLiveClass = {
                     haptics.virtualKey()
                     showLiveClassSheet = true
+                },
+                onOpenSubSection = { section ->
+                    haptics.virtualKey()
+                    openSection = section
                 },
                 viewModel = viewModel,
             )
@@ -951,12 +991,14 @@ private fun SettingsDetail(
     onEditStudySettings: () -> Unit,
     onEditAccent: () -> Unit,
     onEditLiveClass: () -> Unit,
+    onOpenSubSection: (SettingsSection) -> Unit,
     viewModel: SettingsViewModel,
 ) {
     val title = when (section) {
         SettingsSection.TIMETABLE -> stringResource(R.string.settings_section_timetable)
         SettingsSection.GENERAL -> stringResource(R.string.settings_general_section)
         SettingsSection.APPEARANCE -> stringResource(R.string.settings_section_appearance)
+        SettingsSection.BLUR_OPTIONS -> stringResource(R.string.settings_blur_options)
         SettingsSection.SECURITY -> stringResource(R.string.settings_section_security)
         SettingsSection.NOTIFICATIONS -> stringResource(R.string.settings_section_notifications)
         SettingsSection.EXPERIMENTAL -> stringResource(R.string.settings_section_experimental_features)
@@ -1010,7 +1052,8 @@ private fun SettingsDetail(
             when (section) {
                 SettingsSection.TIMETABLE -> timetableDetail(viewModel)
                 SettingsSection.GENERAL -> generalDetail(viewModel)
-                SettingsSection.APPEARANCE -> appearanceDetail(viewModel)
+                SettingsSection.APPEARANCE -> appearanceDetail(viewModel, onOpenSubSection)
+                SettingsSection.BLUR_OPTIONS -> blurOptionsDetail(viewModel)
                 SettingsSection.SECURITY -> securityDetail(
                     viewModel = viewModel,
                     onSetPin = onSetPin,
@@ -1048,16 +1091,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.timetableDetail(
     viewModel: SettingsViewModel,
 ) {
     item {
+        SettingsSectionHeader(text = stringResource(R.string.settings_timetable_lessons))
         @Composable
-        fun Rows() {
+        fun LessonRows() {
             val breakVisibility by viewModel.breakVisibility.collectAsState()
-            val showWeekends by viewModel.showWeekends.collectAsState()
             val showSeconds by viewModel.showSeconds.collectAsState()
             val compactTimetable by viewModel.compactTimetable.collectAsState()
-            val firstDayOfWeek by viewModel.firstDayOfWeek.collectAsState()
             val cancelledLessonStyle by viewModel.cancelledLessonStyle.collectAsState()
             val lessonGrouping by viewModel.lessonGrouping.collectAsState()
-            val context = LocalContext.current
 
             SettingsSelectRow(
                 title = stringResource(R.string.settings_break_visibility_label),
@@ -1079,13 +1120,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.timetableDetail(
             )
             IconToggleItem(
                 icon = Icons.Rounded.Schedule,
-                title = stringResource(R.string.settings_show_weekends),
-                description = stringResource(R.string.settings_show_weekends_desc),
-                checked = showWeekends,
-                onCheckedChange = { viewModel.setShowWeekends(it) }
-            )
-            IconToggleItem(
-                icon = Icons.Rounded.Schedule,
                 title = stringResource(R.string.settings_show_seconds),
                 description = stringResource(R.string.settings_show_seconds_desc),
                 checked = showSeconds,
@@ -1097,20 +1131,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.timetableDetail(
                 description = stringResource(R.string.settings_compact_timetable_desc),
                 checked = compactTimetable,
                 onCheckedChange = { viewModel.setCompactTimetable(it) }
-            )
-            SettingsSelectRow(
-                title = stringResource(R.string.settings_first_day_of_week),
-                icon = Icons.Filled.DateRange,
-                currentDesc = when (firstDayOfWeek) {
-                    0 -> stringResource(R.string.settings_first_day_monday)
-                    else -> stringResource(R.string.settings_first_day_sunday)
-                },
-                options = listOf(
-                    0 to stringResource(R.string.settings_first_day_monday),
-                    1 to stringResource(R.string.settings_first_day_sunday)
-                ),
-                selectedOption = firstDayOfWeek,
-                onOptionSelected = { viewModel.setFirstDayOfWeek(it) }
             )
             SettingsSelectRow(
                 title = stringResource(R.string.settings_cancelled_lesson_style),
@@ -1143,7 +1163,40 @@ private fun androidx.compose.foundation.lazy.LazyListScope.timetableDetail(
                 onOptionSelected = { viewModel.setLessonGrouping(it) }
             )
         }
-        RoundedCardContainer { Rows() }
+        RoundedCardContainer { LessonRows() }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_timetable_week))
+        @Composable
+        fun WeekRows() {
+            val showWeekends by viewModel.showWeekends.collectAsState()
+            val firstDayOfWeek by viewModel.firstDayOfWeek.collectAsState()
+
+            IconToggleItem(
+                icon = Icons.Rounded.Schedule,
+                title = stringResource(R.string.settings_show_weekends),
+                description = stringResource(R.string.settings_show_weekends_desc),
+                checked = showWeekends,
+                onCheckedChange = { viewModel.setShowWeekends(it) }
+            )
+            SettingsSelectRow(
+                title = stringResource(R.string.settings_first_day_of_week),
+                icon = Icons.Filled.DateRange,
+                currentDesc = when (firstDayOfWeek) {
+                    0 -> stringResource(R.string.settings_first_day_monday)
+                    else -> stringResource(R.string.settings_first_day_sunday)
+                },
+                options = listOf(
+                    0 to stringResource(R.string.settings_first_day_monday),
+                    1 to stringResource(R.string.settings_first_day_sunday)
+                ),
+                selectedOption = firstDayOfWeek,
+                onOptionSelected = { viewModel.setFirstDayOfWeek(it) }
+            )
+        }
+        RoundedCardContainer { WeekRows() }
     }
 }
 
@@ -1151,12 +1204,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.generalDetail(
     viewModel: SettingsViewModel,
 ) {
     item {
+        SettingsSectionHeader(text = stringResource(R.string.settings_general_behavior))
         @Composable
-        fun Rows() {
-            val context = LocalContext.current
+        fun BehaviorRows() {
             val autoRefreshIntervalMinutes by viewModel.autoRefreshIntervalMinutes.collectAsState()
             val keepScreenAwake by viewModel.keepScreenAwake.collectAsState()
             val defaultTab by viewModel.defaultTab.collectAsState()
+            val prepareEnabled by viewModel.prepareEnabled.collectAsState()
 
             SettingsSelectRow(
                 title = stringResource(R.string.settings_auto_refresh),
@@ -1191,7 +1245,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.generalDetail(
                 selectedOption = defaultTab,
                 onOptionSelected = { viewModel.setDefaultTab(it) }
             )
-            val prepareEnabled by viewModel.prepareEnabled.collectAsState()
             IconToggleItem(
                 icon = Icons.Rounded.EditNote,
                 title = stringResource(R.string.settings_prepare_enabled),
@@ -1199,8 +1252,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.generalDetail(
                 checked = prepareEnabled,
                 onCheckedChange = { viewModel.setPrepareEnabled(it) }
             )
+        }
+        RoundedCardContainer { BehaviorRows() }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_general_messages_storage))
+        @Composable
+        fun StorageRows() {
+            val context = LocalContext.current
             var signatureText by remember { mutableStateOf(viewModel.messageSignature) }
             var showSignatureDialog by remember { mutableStateOf(false) }
+
             SettingsNavigationRow(
                 title = stringResource(R.string.messages_signature),
                 description = signatureText.trim().ifBlank {
@@ -1234,7 +1298,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.generalDetail(
                 }
             )
         }
-        RoundedCardContainer { Rows() }
+        RoundedCardContainer { StorageRows() }
     }
 }
 
@@ -1273,15 +1337,86 @@ private fun MessageSignatureDialog(
 
 private fun androidx.compose.foundation.lazy.LazyListScope.appearanceDetail(
     viewModel: SettingsViewModel,
+    onOpenSubSection: (SettingsSection) -> Unit,
 ) {
     item {
+        SettingsSectionHeader(text = stringResource(R.string.settings_appearance_theme))
         @Composable
-        fun Rows() {
+        fun ThemeRows() {
             val darkMode by viewModel.darkMode.collectAsState()
             val useAmoled by viewModel.useAmoled.collectAsState()
+
+            SettingsSelectRow(
+                title = stringResource(R.string.settings_dark_mode),
+                icon = Icons.Rounded.DarkMode,
+                options = listOf(
+                    DarkModePreference.SYSTEM to stringResource(R.string.settings_dark_mode_system),
+                    DarkModePreference.LIGHT to stringResource(R.string.settings_dark_mode_light),
+                    DarkModePreference.DARK to stringResource(R.string.settings_dark_mode_dark)
+                ),
+                selectedOption = darkMode,
+                onOptionSelected = { viewModel.setDarkMode(it) }
+            )
+            AnimatedVisibility(visible = darkMode != DarkModePreference.LIGHT) {
+                IconToggleItem(
+                    icon = Icons.Rounded.ColorLens,
+                    title = stringResource(R.string.settings_amoled),
+                    description = stringResource(R.string.settings_amoled_desc),
+                    checked = useAmoled,
+                    onCheckedChange = { viewModel.setUseAmoled(it) }
+                )
+            }
+        }
+        RoundedCardContainer { ThemeRows() }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_appearance_colors))
+        @Composable
+        fun ColorRows() {
             val accentColor by viewModel.accentColor.collectAsState()
             val dynamicColor by viewModel.dynamicColor.collectAsState()
-            val forceHighRefreshRate by viewModel.forceHighRefreshRate.collectAsState()
+            val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+            if (dynamicSupported) {
+                IconToggleItem(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = stringResource(R.string.settings_dynamic_color),
+                    description = stringResource(R.string.settings_dynamic_color_desc),
+                    checked = dynamicColor,
+                    onCheckedChange = { viewModel.setDynamicColor(it) }
+                )
+            }
+            SettingsSelectRow(
+                title = stringResource(R.string.settings_accent_color),
+                icon = Icons.Rounded.Palette,
+                options = AccentColor.entries.map { accent ->
+                    val label = when (accent) {
+                        AccentColor.BLUE -> stringResource(R.string.settings_accent_blue)
+                        AccentColor.PURPLE -> stringResource(R.string.settings_accent_purple)
+                        AccentColor.GREEN -> stringResource(R.string.settings_accent_green)
+                        AccentColor.ORANGE -> stringResource(R.string.settings_accent_orange)
+                        AccentColor.RED -> stringResource(R.string.settings_accent_red)
+                        AccentColor.TEAL -> stringResource(R.string.settings_accent_teal)
+                        AccentColor.PINK -> stringResource(R.string.settings_accent_pink)
+                        AccentColor.SLATE -> stringResource(R.string.settings_accent_slate)
+                    }
+                    accent to label
+                },
+                selectedOption = accentColor,
+                onOptionSelected = { viewModel.setAccentColor(it) },
+                enabled = !dynamicSupported || !dynamicColor,
+            )
+        }
+        RoundedCardContainer { ColorRows() }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_appearance_motion))
+        @Composable
+        fun MotionRows() {
             val hapticIntensity by viewModel.hapticIntensity.collectAsState()
             val motionBlurEnabled by viewModel.motionBlurEnabled.collectAsState()
             val motionBlurScope by viewModel.motionBlurScope.collectAsState()
@@ -1330,57 +1465,30 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceDetail(
                     )
                 }
             }
+        }
+        RoundedCardContainer { MotionRows() }
+    }
 
-            SettingsSelectRow(
-                title = stringResource(R.string.settings_dark_mode),
-                icon = Icons.Rounded.DarkMode,
-                options = listOf(
-                    DarkModePreference.SYSTEM to stringResource(R.string.settings_dark_mode_system),
-                    DarkModePreference.LIGHT to stringResource(R.string.settings_dark_mode_light),
-                    DarkModePreference.DARK to stringResource(R.string.settings_dark_mode_dark)
-                ),
-                selectedOption = darkMode,
-                onOptionSelected = { viewModel.setDarkMode(it) }
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_appearance_blur))
+        RoundedCardContainer {
+            SettingsNavigationRow(
+                title = stringResource(R.string.settings_blur_options),
+                description = stringResource(R.string.settings_blur_options_desc),
+                icon = Icons.Filled.BlurOn,
+                onClick = { onOpenSubSection(SettingsSection.BLUR_OPTIONS) },
             )
-            AnimatedVisibility(visible = darkMode != DarkModePreference.LIGHT) {
-                IconToggleItem(
-                    icon = Icons.Rounded.ColorLens,
-                    title = stringResource(R.string.settings_amoled),
-                    description = stringResource(R.string.settings_amoled_desc),
-                    checked = useAmoled,
-                    onCheckedChange = { viewModel.setUseAmoled(it) }
-                )
-            }
-            val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            if (dynamicSupported) {
-                IconToggleItem(
-                    icon = Icons.Rounded.AutoAwesome,
-                    title = stringResource(R.string.settings_dynamic_color),
-                    description = stringResource(R.string.settings_dynamic_color_desc),
-                    checked = dynamicColor,
-                    onCheckedChange = { viewModel.setDynamicColor(it) }
-                )
-            }
-            SettingsSelectRow(
-                title = stringResource(R.string.settings_accent_color),
-                icon = Icons.Rounded.Palette,
-                options = AccentColor.entries.map { accent ->
-                    val label = when (accent) {
-                        AccentColor.BLUE -> stringResource(R.string.settings_accent_blue)
-                        AccentColor.PURPLE -> stringResource(R.string.settings_accent_purple)
-                        AccentColor.GREEN -> stringResource(R.string.settings_accent_green)
-                        AccentColor.ORANGE -> stringResource(R.string.settings_accent_orange)
-                        AccentColor.RED -> stringResource(R.string.settings_accent_red)
-                        AccentColor.TEAL -> stringResource(R.string.settings_accent_teal)
-                        AccentColor.PINK -> stringResource(R.string.settings_accent_pink)
-                        AccentColor.SLATE -> stringResource(R.string.settings_accent_slate)
-                    }
-                    accent to label
-                },
-                selectedOption = accentColor,
-                onOptionSelected = { viewModel.setAccentColor(it) },
-                enabled = !dynamicSupported || !dynamicColor,
-            )
+        }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_appearance_display))
+        @Composable
+        fun DisplayRows() {
+            val forceHighRefreshRate by viewModel.forceHighRefreshRate.collectAsState()
+
             IconToggleItem(
                 icon = Icons.Rounded.Speed,
                 title = stringResource(R.string.settings_force_high_refresh_rate),
@@ -1389,7 +1497,107 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceDetail(
                 onCheckedChange = { viewModel.setForceHighRefreshRate(it) }
             )
         }
-        RoundedCardContainer { Rows() }
+        RoundedCardContainer { DisplayRows() }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.blurOptionsDetail(
+    viewModel: SettingsViewModel,
+) {
+    item {
+        SettingsSectionHeader(text = stringResource(R.string.settings_blur_sheets))
+        @Composable
+        fun SheetRows() {
+            val bottomSheetBlur by viewModel.bottomSheetBlurEnabled.collectAsState()
+            val bottomBarBlur by viewModel.bottomBarBlurEnabled.collectAsState()
+            val settingsPanelBlur by viewModel.settingsPanelBlurEnabled.collectAsState()
+
+            IconToggleItem(
+                icon = Icons.Rounded.Layers,
+                title = stringResource(R.string.settings_blur_bottom_sheet),
+                description = stringResource(R.string.settings_blur_bottom_sheet_desc),
+                checked = bottomSheetBlur,
+                onCheckedChange = { viewModel.setBottomSheetBlurEnabled(it) },
+            )
+            IconToggleItem(
+                icon = Icons.Rounded.Smartphone,
+                title = stringResource(R.string.settings_blur_bottom_bar),
+                description = stringResource(R.string.settings_blur_bottom_bar_desc),
+                checked = bottomBarBlur,
+                onCheckedChange = { viewModel.setBottomBarBlurEnabled(it) },
+            )
+            IconToggleItem(
+                icon = Icons.Rounded.Tune,
+                title = stringResource(R.string.settings_blur_settings_panel),
+                description = stringResource(R.string.settings_blur_settings_panel_desc),
+                checked = settingsPanelBlur,
+                onCheckedChange = { viewModel.setSettingsPanelBlurEnabled(it) },
+            )
+        }
+        RoundedCardContainer { SheetRows() }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_blur_motion))
+        @Composable
+        fun MotionRows() {
+            val motionBlurEnabled by viewModel.motionBlurEnabled.collectAsState()
+            val motionBlurScope by viewModel.motionBlurScope.collectAsState()
+            val motionBlurStrength by viewModel.motionBlurStrength.collectAsState()
+
+            IconToggleItem(
+                icon = Icons.Filled.BlurOn,
+                title = stringResource(R.string.settings_motion_blur),
+                description = stringResource(R.string.settings_motion_blur_desc),
+                checked = motionBlurEnabled,
+                onCheckedChange = { viewModel.setMotionBlurEnabled(it) },
+            )
+            AnimatedVisibility(visible = motionBlurEnabled) {
+                Column {
+                    SettingsSelectRow(
+                        title = stringResource(R.string.settings_motion_blur_scope),
+                        icon = Icons.Filled.BlurOn,
+                        options = listOf(
+                            MotionBlurScope.FULL to stringResource(R.string.settings_motion_blur_scope_full),
+                            MotionBlurScope.TABS to stringResource(R.string.settings_motion_blur_scope_tabs)
+                        ),
+                        selectedOption = motionBlurScope,
+                        onOptionSelected = { viewModel.setMotionBlurScope(it) }
+                    )
+                    SettingsSelectRow(
+                        title = stringResource(R.string.settings_motion_blur_strength),
+                        icon = Icons.Filled.BlurOn,
+                        options = listOf(
+                            MotionBlurStrength.SUBTLE to stringResource(R.string.settings_motion_blur_strength_subtle),
+                            MotionBlurStrength.NORMAL to stringResource(R.string.settings_motion_blur_strength_normal),
+                            MotionBlurStrength.STRONG to stringResource(R.string.settings_motion_blur_strength_strong)
+                        ),
+                        selectedOption = motionBlurStrength,
+                        onOptionSelected = { viewModel.setMotionBlurStrength(it) }
+                    )
+                }
+            }
+        }
+        RoundedCardContainer { MotionRows() }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_blur_transitions))
+        @Composable
+        fun TransitionRows() {
+            val backBlur by viewModel.backBlurEnabled.collectAsState()
+
+            IconToggleItem(
+                icon = Icons.Rounded.SwapHoriz,
+                title = stringResource(R.string.settings_blur_back),
+                description = stringResource(R.string.settings_blur_back_desc),
+                checked = backBlur,
+                onCheckedChange = { viewModel.setBackBlurEnabled(it) },
+            )
+        }
+        RoundedCardContainer { TransitionRows() }
     }
 }
 

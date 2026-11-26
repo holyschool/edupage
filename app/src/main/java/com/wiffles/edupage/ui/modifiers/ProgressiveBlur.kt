@@ -95,3 +95,17 @@ fun Modifier.progressiveBottomBlur(
 
     this.then(blurModifier).then(overlayModifier)
 }
+
+/**
+ * Separate switch for the frost behind modal bottom sheets. The actual blur is applied to the
+ * sheet's dialog window (see `AppBottomSheet`); the gate lets the Blur options page change it
+ * without threading a preference through every sheet call site.
+ */
+object SheetBlurGate {
+    @Volatile
+    var enabled: Boolean = true
+
+    /** Blur radius in dp applied behind the sheet window. */
+    @Volatile
+    var radiusDp: Float = 28f
+}

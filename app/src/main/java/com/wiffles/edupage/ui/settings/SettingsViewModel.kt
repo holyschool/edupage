@@ -277,6 +277,18 @@ class SettingsViewModel @Inject constructor(
     private val _motionBlurStrength = MutableStateFlow(appPreferences.motionBlurStrength)
     val motionBlurStrength: StateFlow<MotionBlurStrength> = _motionBlurStrength.asStateFlow()
 
+    private val _backBlurEnabled = MutableStateFlow(appPreferences.backBlurEnabled)
+    val backBlurEnabled: StateFlow<Boolean> = _backBlurEnabled.asStateFlow()
+
+    private val _bottomBarBlurEnabled = MutableStateFlow(appPreferences.bottomBarBlurEnabled)
+    val bottomBarBlurEnabled: StateFlow<Boolean> = _bottomBarBlurEnabled.asStateFlow()
+
+    private val _bottomSheetBlurEnabled = MutableStateFlow(appPreferences.bottomSheetBlurEnabled)
+    val bottomSheetBlurEnabled: StateFlow<Boolean> = _bottomSheetBlurEnabled.asStateFlow()
+
+    private val _settingsPanelBlurEnabled = MutableStateFlow(appPreferences.settingsPanelBlurEnabled)
+    val settingsPanelBlurEnabled: StateFlow<Boolean> = _settingsPanelBlurEnabled.asStateFlow()
+
     private val _liveClassShowSubject = MutableStateFlow(appPreferences.liveClassShowSubject)
     val liveClassShowSubject: StateFlow<Boolean> = _liveClassShowSubject.asStateFlow()
 
@@ -711,6 +723,28 @@ class SettingsViewModel @Inject constructor(
         appPreferences.motionBlurStrength = value
         _motionBlurStrength.value = value
         com.wiffles.edupage.ui.modifiers.MotionBlurGate.scale = value.scale
+    }
+
+    fun setBackBlurEnabled(value: Boolean) {
+        appPreferences.backBlurEnabled = value
+        _backBlurEnabled.value = value
+        com.wiffles.edupage.ui.modifiers.MotionBlurGate.backBlurEnabled = value
+    }
+
+    fun setBottomBarBlurEnabled(value: Boolean) {
+        appPreferences.bottomBarBlurEnabled = value
+        _bottomBarBlurEnabled.value = value
+    }
+
+    fun setBottomSheetBlurEnabled(value: Boolean) {
+        appPreferences.bottomSheetBlurEnabled = value
+        _bottomSheetBlurEnabled.value = value
+        com.wiffles.edupage.ui.modifiers.SheetBlurGate.enabled = value
+    }
+
+    fun setSettingsPanelBlurEnabled(value: Boolean) {
+        appPreferences.settingsPanelBlurEnabled = value
+        _settingsPanelBlurEnabled.value = value
     }
 
     fun setLiveClassShowSubject(value: Boolean) {

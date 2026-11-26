@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance groups -->
+    <string name="settings_appearance_theme">Theme</string>
+    <string name="settings_appearance_colors">Colors</string>
+    <string name="settings_appearance_motion">Motion and feedback</string>
+    <string name="settings_appearance_display">Display</string>
+    <string name="settings_appearance_blur">Blur</string>
+
+    <!-- Detail page groups -->
+    <string name="settings_timetable_lessons">Lessons</string>
+    <string name="settings_timetable_week">Week</string>
+    <string name="settings_general_behavior">Behavior</string>
+    <string name="settings_general_messages_storage">Messages and storage</string>
+
+    <!-- Blur options -->
+    <string name="settings_blur_options">Blur options</string>
+    <string name="settings_blur_options_desc">Configure each blur separately.</string>
+    <string name="settings_blur_sheets">Sheets and bars</string>
+    <string name="settings_blur_bottom_sheet">Bottom sheets</string>
+    <string name="settings_blur_bottom_sheet_desc">Frost the screen behind modal sheets. Needs Android 12 or newer.</string>
+    <string name="settings_blur_bottom_bar">Bottom navigation bar</string>
+    <string name="settings_blur_bottom_bar_desc">Blur the content that scrolls under the floating bar.</string>
+    <string name="settings_blur_settings_panel">Settings panel</string>
+    <string name="settings_blur_settings_panel_desc">Blur the settings hub behind an open submenu.</string>
+    <string name="settings_blur_motion">Motion blur</string>
+    <string name="settings_blur_transitions">Transitions</string>
+    <string name="settings_blur_back">Predictive back</string>
+    <string name="settings_blur_back_desc">Blur the content behind the back gesture.</string>
+</resources>
