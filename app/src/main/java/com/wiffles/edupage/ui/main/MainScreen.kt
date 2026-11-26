@@ -92,6 +92,7 @@ import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
 import com.wiffles.edupage.ui.messages.MessagesScreen
 import com.wiffles.edupage.ui.modifiers.OverlayTransition
+import com.wiffles.edupage.ui.modifiers.backdropBlurDuringBack
 import com.wiffles.edupage.ui.modifiers.predictiveBackEssentials
 import com.wiffles.edupage.ui.modifiers.rememberPredictiveBackVisualState
 import com.wiffles.edupage.ui.overview.OverviewScreen
@@ -457,7 +458,15 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                         scaleY = scale
                         translationX = -0.12f * size.width * underlay
                         alpha = 1f - 0.45f * underlay
-                    },
+                    }
+                    // Frost the page that the open panel reveals, so the receding card sits on a
+                    // soft backdrop instead of sharp content. Honours the Predictive back blur
+                    // toggle and only runs while the panel is still (partly) covering it.
+                    .backdropBlurDuringBack(
+                        progress = {
+                            overlayContentProgress * predictiveBack.progressProvider()
+                        },
+                    ),
                 userScrollEnabled = !showAbout &&
                     !(tabs.getOrNull(pagerState.currentPage)?.labelRes == R.string.tab_timetable && timetableWeekMode),
                 beyondViewportPageCount = if (preloadNeighborTabs) 1 else 0,

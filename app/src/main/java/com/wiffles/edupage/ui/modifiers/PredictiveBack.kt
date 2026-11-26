@@ -15,8 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -123,15 +125,19 @@ fun rememberPredictiveBackVisualState(
 }
 
 /**
- * Predictive-back preview from the platform design spec.
+ * Predictive-back preview: the back-preview showcase's floating card, with the tilt turned almost
+ * all the way down.
  *
- * The exiting surface is the pre-commit state: it scales from 100% down to 90% and is carried
- * toward the edge the gesture started from, never closer than 8 dp to that screen edge
- * (`((width / 20) - 8dp)` at full progress). [progress] must be the interpolated preview
- * progress; see [predictiveBackPreviewProgress].
+ * The exiting surface is the pre-commit state. It is pushed toward the edge the gesture started
+ * from, never closer than 8 dp to that screen edge (`((width / 20) - 8dp)` at full progress),
+ * shrinks a little and gains a small rounded card shape plus a soft shadow. The 3D rotation is
+ * kept at [maxRotationY] (a couple of degrees) so the depth cue comes from the pivot, corners and
+ * shadow rather than a strong tilt. [progress] must be the interpolated preview progress; see
+ * [predictiveBackPreviewProgress].
  *
  * [blurEnabled] is disabled for overlay panels, which are not meant to keep a frosted bottom edge
- * while they sit open; the pager underneath already provides that look.
+ * while they sit open; the pager underneath already provides that look. The content *behind* the
+ * gesture is handled separately by [backdropBlurDuringBack].
  */
 fun Modifier.predictiveBackEssentials(
     progress: () -> Float,
@@ -141,6 +147,10 @@ fun Modifier.predictiveBackEssentials(
     blurRadius: Dp = 40.dp,
     maxScaleReduction: Float = 0.10f,
     maxAlphaReduction: Float = 0.3f,
+    maxRotationY: Float = 2.5f,
+    cameraDistanceFactor: Float = 16f,
+    cornerRadius: Dp = 28.dp,
+    shadowElevation: Dp = 18.dp,
 ): Modifier = composed {
     val blurAvailable = rememberProgressiveBlurAvailable()
     val scaled = graphicsLayer {
@@ -149,14 +159,33 @@ fun Modifier.predictiveBackEssentials(
         scaleX = scale
         scaleY = scale
         alpha = 1f - maxAlphaReduction * p
+
+        // Near-flat 3D card. The pivot sits on the edge the gesture came from, so the far side
+        // of the surface tips very slightly in depth instead of the whole screen rotating.
+        cameraDistance = cameraDistanceFactor * density
+        val edge = swipeEdge()
+        val direction = when (edge) {
+            0    -> 1f
+            1    -> -1f
+            else -> 0f
+        }
+        if (direction != 0f) {
+            transformOrigin = TransformOrigin(
+                pivotFractionX = if (edge == 0) 1f else 0f,
+                pivotFractionY = 0.5f,
+            )
+            rotationY = direction * maxRotationY * p
+        }
+
         // The furthest the surface can travel toward the gesture edge while keeping the spec's
         // 8 dp gap. Left-edge swipes carry it right, right-edge swipes carry it left.
         val maxShift = (size.width / 20f - 8.dp.toPx()).coerceAtLeast(0f)
-        when (swipeEdge()) {
-            0    -> translationX = maxShift * p
-            1    -> translationX = -maxShift * p
-            else -> translationX = 0f
-        }
+        translationX = direction * maxShift * p
+
+        // The card treatment only exists while the gesture is in flight.
+        shape = RoundedCornerShape(cornerRadius * p)
+        clip = true
+        this.shadowElevation = shadowElevation.toPx() * p
     }
 
     if (blurEnabled && blurAvailable) {
