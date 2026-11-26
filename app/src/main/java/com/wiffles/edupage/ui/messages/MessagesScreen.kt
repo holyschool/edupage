@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PriorityHigh
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -247,6 +248,7 @@ fun MessagesScreen(
     val priorityMessages by viewModel.priorityFlow.collectAsState(initial = false)
     val newMessagesOnTop by viewModel.newOnTopFlow.collectAsState(initial = false)
     val expressiveShapes by viewModel.expressiveShapesFlow.collectAsState(initial = false)
+    val pinnedMessageIds by viewModel.pinnedMessageIdsFlow.collectAsState(initial = emptySet())
     val pendingOpenMessage by viewModel.pendingOpenMessage.collectAsState()
     val haptics         = rememberAppHaptics()
     val scope           = rememberCoroutineScope()
@@ -275,6 +277,7 @@ fun MessagesScreen(
 
     var showCompose    by remember { mutableStateOf(false) }
     var detailGroup    by remember { mutableStateOf<MessageGroup?>(null) }
+    var actionGroup    by remember { mutableStateOf<MessageGroup?>(null) }
     var pendingImportant by remember { mutableStateOf<MessageGroup?>(null) }
     var viewerAttachment by remember { mutableStateOf<com.edupage.api.model.MessageAttachment?>(null) }
     var selectedFilter by remember { mutableStateOf<Int?>(null) }
@@ -626,13 +629,13 @@ fun MessagesScreen(
                                     viewMode = viewMode,
                                     priority = priorityMessages,
                                     newOnTop = newMessagesOnTop,
-                                    pinStarred = !starredOnly,
+                                    pinnedIds = pinnedMessageIds,
                                     expressiveShapes = expressiveShapes,
                                     listState = messageListState,
                                     onLoadMore = { viewModel.loadMore() },
-                                    onStarToggle = { group ->
-                                        val nowStarred = !group.main.isStarred
-                                        viewModel.toggleMessageStarred(group.main.timelineId, nowStarred)
+                                    onLongPress = { group ->
+                                        haptics.virtualKey()
+                                        actionGroup = group
                                     },
                                     onItemClick = { group ->
                                         haptics.virtualKey()
@@ -677,6 +680,45 @@ fun MessagesScreen(
             onVote = { timelineId, answerIds -> viewModel.voteOnPoll(timelineId, answerIds) },
             onOpenAttachment = { attachment -> viewerAttachment = attachment },
             currentUserId = viewModel.getCurrentUserId(),
+        )
+    }
+
+    actionGroup?.let { group ->
+        val state = uiState as? MessagesUiState.Success
+        val isUnread = state == null ||
+            !state.isSeen(group.main.timelineId) ||
+            group.replies.any { !state.isSeen(it.timelineId) }
+        MessageActionsSheet(
+            group = group,
+            isPinned = group.main.timelineId in pinnedMessageIds,
+            isUnread = isUnread,
+            isOwnMessage = viewModel.getCurrentUserId()?.let { currentUserId ->
+                group.main.authorId?.removePrefix("-") == currentUserId.removePrefix("-")
+            } ?: false,
+            onDismiss = { actionGroup = null },
+            onOpen = {
+                actionGroup = null
+                viewModel.markMessageSeen(group.main.timelineId)
+                group.replies.forEach { viewModel.markMessageSeen(it.timelineId) }
+                detailGroup = group
+            },
+            onTogglePin = {
+                viewModel.toggleMessagePinned(group.main.timelineId)
+                actionGroup = null
+            },
+            onToggleStar = {
+                viewModel.toggleMessageStarred(group.main.timelineId, !group.main.isStarred)
+                actionGroup = null
+            },
+            onMarkRead = {
+                viewModel.markMessageSeen(group.main.timelineId)
+                group.replies.forEach { viewModel.markMessageSeen(it.timelineId) }
+                actionGroup = null
+            },
+            onDelete = {
+                viewModel.deleteMessage(group.main.timelineId)
+                actionGroup = null
+            },
         )
     }
 
@@ -1068,11 +1110,11 @@ private fun MessagesList(
     viewMode: MessagesViewMode,
     priority: Boolean,
     newOnTop: Boolean,
-    pinStarred: Boolean,
+    pinnedIds: Set<Int>,
     expressiveShapes: Boolean,
     listState: LazyListState,
     onLoadMore: () -> Unit,
-    onStarToggle: (MessageGroup) -> Unit,
+    onLongPress: (MessageGroup) -> Unit,
     onItemClick: (MessageGroup) -> Unit,
 ) {
     val haptics = rememberAppHaptics()
@@ -1096,18 +1138,16 @@ private fun MessagesList(
     }
 
     val mixed = priority || newOnTop
-    val listItems = remember(state.groups, state.seenIds, state.readAllThrough, selectedFilter, viewMode, priority, newOnTop, pinStarred) {
+    val listItems = remember(state.groups, state.seenIds, state.readAllThrough, selectedFilter, viewMode, priority, newOnTop, pinnedIds) {
         fun isUnread(group: MessageGroup) =
             !state.isSeen(group.main.timelineId) || group.replies.any { !state.isSeen(it.timelineId) }
 
         val items = mutableListOf<MessageListItem>()
 
-        // Starred messages are pinned above everything else and then separated from the normal
-        // timeline by a wavy divider. They are removed from the rest of the list so a starred
-        // message never appears twice.
-        val pinned = if (pinStarred) state.groups.filter { it.main.isStarred } else emptyList()
-        val unpinned =
-            if (pinStarred) state.groups.filterNot { it.main.isStarred } else state.groups
+        // Manually pinned conversations sit above everything else, separated from the normal
+        // timeline by a wavy divider. Pinning is independent of starring and never automatic.
+        val pinned = state.groups.filter { it.main.timelineId in pinnedIds }
+        val unpinned = state.groups.filterNot { it.main.timelineId in pinnedIds }
         if (pinned.isNotEmpty()) {
             pinned.forEach { items.add(MessageListItem.Group(it, isUnread(it))) }
             if (unpinned.isNotEmpty()) items.add(MessageListItem.PinnedDivider)
@@ -1195,7 +1235,7 @@ private fun MessagesList(
                             keyPrefix = "card_sec_${current.labelRes}",
                             rows = rows,
                             onItemClick = onItemClick,
-                            onStarToggle = onStarToggle,
+                            onLongPress = onLongPress,
                             expressiveShapes = expressiveShapes,
                         )
                     }
@@ -1214,7 +1254,7 @@ private fun MessagesList(
                         keyPrefix = "card_grp_$firstId",
                         rows = rows,
                         onItemClick = onItemClick,
-                        onStarToggle = onStarToggle,
+                        onLongPress = onLongPress,
                         expressiveShapes = expressiveShapes,
                     )
                     idx = j
@@ -1255,7 +1295,7 @@ private fun LazyListScope.messageGroupCards(
     keyPrefix: String,
     rows: List<MessageListItem.Group>,
     onItemClick: (MessageGroup) -> Unit,
-    onStarToggle: (MessageGroup) -> Unit,
+    onLongPress: (MessageGroup) -> Unit,
     expressiveShapes: Boolean,
 ) {
     rows.chunked(8).forEachIndexed { chunkIdx, chunk ->
@@ -1267,7 +1307,7 @@ private fun LazyListScope.messageGroupCards(
                         isUnread = row.isUnread,
                         expressiveShapes = expressiveShapes,
                         onClick = { onItemClick(row.group) },
-                        onLongClick = { onStarToggle(row.group) },
+                        onLongClick = { onLongPress(row.group) },
                     )
                 }
             }
@@ -1554,8 +1594,8 @@ private fun NewMessagesDivider(modifier: Modifier = Modifier) {
 }
 
 /**
- * Wavy separator between the pinned (starred) messages and the regular timeline, with a small
- * star badge so the distinction is obvious without another section header.
+ * Wavy separator between the manually pinned messages and the regular timeline, with a small
+ * pin badge so the distinction is obvious without another section header.
  */
 @Composable
 private fun PinnedWavyDivider(modifier: Modifier = Modifier) {
@@ -1584,7 +1624,7 @@ private fun PinnedWavyDivider(modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Star,
+                    imageVector = Icons.Default.PushPin,
                     contentDescription = null,
                     modifier = Modifier.size(13.dp),
                 )
@@ -1651,6 +1691,105 @@ private val detailDateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MM
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun MessageActionsSheet(
+    group: MessageGroup,
+    isPinned: Boolean,
+    isUnread: Boolean,
+    isOwnMessage: Boolean,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onTogglePin: () -> Unit,
+    onToggleStar: () -> Unit,
+    onMarkRead: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val haptics = rememberAppHaptics()
+
+    @Composable
+    fun ActionRow(
+        title: String,
+        description: String?,
+        icon: ImageVector,
+        tint: Color = MaterialTheme.colorScheme.primary,
+        onClick: () -> Unit,
+    ) {
+        ListItem(
+            headlineContent = { Text(title) },
+            supportingContent = description?.let { { Text(it) } },
+            leadingContent = {
+                Icon(imageVector = icon, contentDescription = null, tint = tint)
+            },
+            modifier = Modifier.clickable {
+                haptics.virtualKey()
+                onClick()
+            },
+            colors = ListItemDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceBright,
+            ),
+        )
+    }
+
+    AppBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.messages_actions_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            RoundedCardContainer {
+                ActionRow(
+                    title = stringResource(R.string.messages_action_open),
+                    description = group.main.authorName?.takeIf { it.isNotBlank() },
+                    icon = Icons.Default.Email,
+                    onClick = onOpen,
+                )
+                ActionRow(
+                    title = stringResource(
+                        if (isPinned) R.string.messages_action_unpin else R.string.messages_action_pin
+                    ),
+                    description = stringResource(R.string.messages_action_pin_desc),
+                    icon = Icons.Default.PushPin,
+                    onClick = onTogglePin,
+                )
+                ActionRow(
+                    title = stringResource(
+                        if (group.main.isStarred) R.string.messages_action_unstar else R.string.messages_action_star
+                    ),
+                    description = stringResource(R.string.messages_action_star_desc),
+                    icon = if (group.main.isStarred) Icons.Filled.Star else Icons.Outlined.Star,
+                    tint = if (group.main.isStarred) Color(0xFFF9A825) else MaterialTheme.colorScheme.primary,
+                    onClick = onToggleStar,
+                )
+                if (isUnread) {
+                    ActionRow(
+                        title = stringResource(R.string.messages_action_mark_read),
+                        description = null,
+                        icon = Icons.Default.CheckCircle,
+                        onClick = onMarkRead,
+                    )
+                }
+                if (isOwnMessage) {
+                    ActionRow(
+                        title = stringResource(R.string.messages_delete_action),
+                        description = null,
+                        icon = Icons.Default.Delete,
+                        tint = MaterialTheme.colorScheme.error,
+                        onClick = onDelete,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun DetailSheet(
     group: MessageGroup,
     onDismiss: () -> Unit,
@@ -1685,6 +1824,22 @@ fun DetailSheet(
             replyText = replyText,
             onReplyTextChange = { replyText = it },
             onSendReply = { pendingReply = replyText },
+            pendingReply = pendingReply,
+            onCancelRecipientPick = { pendingReply = null },
+            onAllRecipients = {
+                pendingReply?.let { body ->
+                    pendingReply = null
+                    replyText = ""
+                    onReply(body, true)
+                }
+            },
+            onAuthorOnly = {
+                pendingReply?.let { body ->
+                    pendingReply = null
+                    replyText = ""
+                    onReply(body, false)
+                }
+            },
             onClose = {
                 scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
             },
@@ -1697,23 +1852,6 @@ fun DetailSheet(
             },
             onVote = onVote,
             onOpenAttachment = onOpenAttachment,
-        )
-    }
-
-    pendingReply?.let { body ->
-        ReplyRecipientsSheet(
-            authorName = group.main.authorName,
-            onDismiss = { pendingReply = null },
-            onAllRecipients = {
-                pendingReply = null
-                replyText = ""
-                onReply(body, true)
-            },
-            onAuthorOnly = {
-                pendingReply = null
-                replyText = ""
-                onReply(body, false)
-            },
         )
     }
 
@@ -1748,80 +1886,78 @@ fun DetailSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReplyRecipientsSheet(
+private fun ReplyRecipientPicker(
     authorName: String?,
-    onDismiss: () -> Unit,
+    onCancel: () -> Unit,
     onAllRecipients: () -> Unit,
     onAuthorOnly: () -> Unit,
 ) {
     val haptics = rememberAppHaptics()
     val author = authorName?.takeIf { it.isNotBlank() }
 
-    AppBottomSheet(onDismissRequest = onDismiss) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(R.string.messages_reply_send_to_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = stringResource(R.string.messages_reply_send_to_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(2.dp))
-            RoundedCardContainer {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.messages_reply_to_all)) },
-                    supportingContent = {
-                        Text(stringResource(R.string.messages_reply_to_all_desc))
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Default.Campaign,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    modifier = Modifier.clickable {
-                        haptics.virtualKey()
-                        onAllRecipients()
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceBright,
-                    ),
-                )
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.messages_reply_to_author)) },
-                    supportingContent = {
-                        Text(
-                            author?.let { stringResource(R.string.messages_reply_to_author_desc, it) }
-                                ?: stringResource(R.string.messages_reply_to_author_desc_generic)
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Default.Email,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    modifier = Modifier.clickable {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.messages_reply_send_to_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.messages_reply_send_to_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onCancel) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.messages_detail_close),
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = {
                         haptics.virtualKey()
                         onAuthorOnly()
                     },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceBright,
-                    ),
-                )
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Email,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(author ?: stringResource(R.string.messages_reply_to_author), maxLines = 1)
+                }
+                FilledTonalButton(
+                    onClick = {
+                        haptics.virtualKey()
+                        onAllRecipients()
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Campaign,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.messages_reply_to_all), maxLines = 1)
+                }
             }
         }
     }
@@ -1835,6 +1971,10 @@ private fun DetailSheetContent(
     replyText: String,
     onReplyTextChange: (String) -> Unit,
     onSendReply: () -> Unit,
+    pendingReply: String?,
+    onCancelRecipientPick: () -> Unit,
+    onAllRecipients: () -> Unit,
+    onAuthorOnly: () -> Unit,
     onClose: () -> Unit,
     onDelete: () -> Unit,
     onStarToggle: (Int, Boolean) -> Unit,
@@ -2024,6 +2164,16 @@ private fun DetailSheetContent(
             modifier = Modifier.padding(horizontal = 20.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         )
+        if (pendingReply != null) {
+            Spacer(Modifier.height(8.dp))
+            ReplyRecipientPicker(
+                authorName = event.authorName,
+                onCancel = onCancelRecipientPick,
+                onAllRecipients = onAllRecipients,
+                onAuthorOnly = onAuthorOnly,
+            )
+            Spacer(Modifier.height(4.dp))
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

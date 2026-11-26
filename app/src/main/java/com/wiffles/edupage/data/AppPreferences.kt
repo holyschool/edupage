@@ -282,6 +282,8 @@ class AppPreferences @Inject constructor(
         private const val KEY_MESSAGES_PRIORITY = "messages_priority"
         private const val KEY_MESSAGES_NEW_ON_TOP = "messages_new_on_top"
         private const val KEY_MESSAGE_SIGNATURE = "message_signature"
+        private const val KEY_PINNED_MESSAGE_IDS = "pinned_message_ids"
+        private const val KEY_OVERVIEW_WIDGET_LAYOUT = "overview_widget_layout"
 
         private const val KEY_SUBJECT_ICONS_ENABLED = "subject_icons_enabled"
         private const val KEY_AI_QUIZ_ENABLED = "ai_quiz_enabled"
@@ -731,6 +733,18 @@ class AppPreferences @Inject constructor(
         current = { overviewTimetableRedesign },
     )
 
+    /** Order, presence and scale of the cards on the Overview page. */
+    var overviewWidgetLayout: List<OverviewWidgetConfig>
+        get() = OverviewWidgetLayout.decode(prefs.getString(KEY_OVERVIEW_WIDGET_LAYOUT, null))
+        set(value) = prefs.edit()
+            .putString(KEY_OVERVIEW_WIDGET_LAYOUT, OverviewWidgetLayout.encode(value))
+            .apply()
+
+    val overviewWidgetLayoutFlow: Flow<List<OverviewWidgetConfig>> = prefFlow(
+        key = KEY_OVERVIEW_WIDGET_LAYOUT,
+        current = { overviewWidgetLayout },
+    )
+
     /** When the background cache warmer last completed a full pass. */
     var lastDataWarmMs: Long
         get() = prefs.getLong(KEY_LAST_DATA_WARM_MS, 0L)
@@ -803,6 +817,33 @@ class AppPreferences @Inject constructor(
     var messageSignature: String
         get() = prefs.getString(KEY_MESSAGE_SIGNATURE, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_MESSAGE_SIGNATURE, value).apply()
+
+    /**
+     * Manually pinned message timeline ids. Pinning is independent of starring: starring only
+     * powers the "Starred" filter, while pinning decides what sits above the timeline.
+     */
+    var pinnedMessageIds: Set<Int>
+        get() {
+            val raw = prefs.getString(KEY_PINNED_MESSAGE_IDS, "") ?: ""
+            if (raw.isBlank()) return emptySet()
+            return raw.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+        }
+        set(value) = prefs.edit()
+            .putString(KEY_PINNED_MESSAGE_IDS, value.joinToString(","))
+            .apply()
+
+    fun toggleMessagePinned(timelineId: Int): Boolean {
+        if (timelineId <= 0) return false
+        val current = pinnedMessageIds
+        val nowPinned = timelineId !in current
+        pinnedMessageIds = if (nowPinned) current + timelineId else current - timelineId
+        return nowPinned
+    }
+
+    val pinnedMessageIdsFlow: Flow<Set<Int>> = prefFlow(
+        key = KEY_PINNED_MESSAGE_IDS,
+        current = { pinnedMessageIds },
+    )
 
     var subjectIconsEnabled: Boolean
         get() = prefs.getBoolean(KEY_SUBJECT_ICONS_ENABLED, false)

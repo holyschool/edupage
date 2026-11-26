@@ -72,6 +72,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,12 +90,14 @@ import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,6 +112,7 @@ import com.edupage.api.model.TimelineEvent
 import com.edupage.api.model.grades.EduGrade
 import com.edupage.api.model.timetable.Lesson
 import com.wiffles.edupage.R
+import com.wiffles.edupage.data.OverviewWidget
 import com.wiffles.edupage.ui.core.cards.FeatureCard
 import com.wiffles.edupage.ui.core.cards.PastelIcon
 import com.wiffles.edupage.ui.core.buttons.buttonGroupShape
@@ -148,6 +152,8 @@ fun OverviewScreen(
     onAiQuiz: (() -> Unit)? = null,
     onAiFlashcards: (() -> Unit)? = null,
     onAiChat: (() -> Unit)? = null,
+    onOpenEvents: (() -> Unit)? = null,
+    onOpenEvent: ((EduEvent) -> Unit)? = null,
     mealsEnabled: Boolean = true,
     prepareEnabled: Boolean = true,
     viewModel: OverviewViewModel = hiltViewModel(),
@@ -164,6 +170,7 @@ fun OverviewScreen(
     // re-ran the LazyColumn content lambda) once a second. They are collected inside
     // the timetable item only, so a tick recomposes one card at most.
     val timetableRedesign by viewModel.overviewTimetableRedesign.collectAsState()
+    val widgetLayout by viewModel.widgetLayout.collectAsState()
     val haptics        = rememberAppHaptics()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
     val overviewListState = rememberLazyListState()
@@ -252,101 +259,101 @@ fun OverviewScreen(
                         )
                     }
 
-                    if (prepareEnabled) {
-                        item(key = "prepare") {
-                            val prepareViewModel: PrepareViewModel = hiltViewModel()
-                            val prepareState by prepareViewModel.uiState.collectAsState()
-                            val preparedMap by prepareViewModel.preparedMap.collectAsState()
-                            val prepareSuccess = prepareState as? PrepareUiState.Success
-                            val prepareTotal = prepareSuccess?.lessons?.size
-                            val prepareDone = prepareSuccess?.let { s ->
-                                (preparedMap[s.date.toString()]?.size ?: 0).coerceAtMost(s.lessons.size)
-                            } ?: 0
-                            PrepareWidgetCard(
-                                totalCount = prepareTotal,
-                                preparedCount = prepareDone,
-                                onClick = { showPrepare = true },
-                            )
+                    widgetLayout.forEach { config ->
+                        val available = when (config.widget) {
+                            OverviewWidget.PREPARE -> prepareEnabled
+                            OverviewWidget.MEALS -> mealsEnabled
+                            OverviewWidget.AI_STUDY ->
+                                aiStudyEnabled && (onAiQuiz != null || onAiFlashcards != null || onAiChat != null)
+                            else -> true
                         }
-                    }
+                        if (!available) return@forEach
 
-                    item(key = "timetable") {
-                        val currentTime by viewModel.currentTime.collectAsState()
-                        val showSeconds by viewModel.showSeconds.collectAsState()
-                        TimetableCard(
-                            state = timetableState,
-                            eventsState = eventsState,
-                            currentTime = currentTime,
-                            onGoToTimetable = onGoToTimetable,
-                            haptics = haptics,
-                            showSeconds = showSeconds,
-                            onRetry = viewModel::refresh,
-                            redesign = timetableRedesign,
-                        )
-                    }
+                        item(key = config.widget.key) {
+                            ScaledOverviewWidget(config.safeScale) {
+                                when (config.widget) {
+                                    OverviewWidget.PREPARE -> {
+                                        val prepareViewModel: PrepareViewModel = hiltViewModel()
+                                        val prepareState by prepareViewModel.uiState.collectAsState()
+                                        val preparedMap by prepareViewModel.preparedMap.collectAsState()
+                                        val prepareSuccess = prepareState as? PrepareUiState.Success
+                                        val prepareTotal = prepareSuccess?.lessons?.size
+                                        val prepareDone = prepareSuccess?.let { s ->
+                                            (preparedMap[s.date.toString()]?.size ?: 0).coerceAtMost(s.lessons.size)
+                                        } ?: 0
+                                        PrepareWidgetCard(
+                                            totalCount = prepareTotal,
+                                            preparedCount = prepareDone,
+                                            onClick = { showPrepare = true },
+                                        )
+                                    }
 
-                    item(key = "grades") {
-                        GradesCard(
-                            state = gradesState,
-                            onGoToGrades = onGoToGrades,
-                            haptics = haptics,
-                            onRetry = viewModel::refresh,
-                        )
-                    }
+                                    OverviewWidget.TIMETABLE -> {
+                                        val currentTime by viewModel.currentTime.collectAsState()
+                                        val showSeconds by viewModel.showSeconds.collectAsState()
+                                        TimetableCard(
+                                            state = timetableState,
+                                            eventsState = eventsState,
+                                            currentTime = currentTime,
+                                            onGoToTimetable = onGoToTimetable,
+                                            haptics = haptics,
+                                            showSeconds = showSeconds,
+                                            onRetry = viewModel::refresh,
+                                            redesign = timetableRedesign,
+                                        )
+                                    }
 
-                    item(key = "homework") {
-                        HomeworkCard(
-                            items = homeworkItems,
-                            onHomework = onHomework,
-                            haptics = haptics,
-                        )
-                    }
+                                    OverviewWidget.GRADES -> GradesCard(
+                                        state = gradesState,
+                                        onGoToGrades = onGoToGrades,
+                                        haptics = haptics,
+                                        onRetry = viewModel::refresh,
+                                    )
 
-                    item(key = "messages") {
-                        MessagesCard(
-                            state = messagesState,
-                            onGoToMessages = onGoToMessages,
-                            haptics = haptics,
-                            onRetry = viewModel::refresh,
-                        )
-                    }
+                                    OverviewWidget.HOMEWORK -> HomeworkCard(
+                                        items = homeworkItems,
+                                        onHomework = onHomework,
+                                        haptics = haptics,
+                                    )
 
-                    item(key = "events") {
-                        EventsCard(
-                            state = eventsState,
-                            onRetry = viewModel::refresh,
-                        )
-                    }
+                                    OverviewWidget.MESSAGES -> MessagesCard(
+                                        state = messagesState,
+                                        onGoToMessages = onGoToMessages,
+                                        haptics = haptics,
+                                        onRetry = viewModel::refresh,
+                                    )
 
-                    if (mealsEnabled) {
-                        item(key = "meals") {
-                            MealsCard(
-                                state = mealsState,
-                                onGoToMeals = onGoToMeals,
-                                haptics = haptics,
-                                onRetry = viewModel::refresh,
-                            )
-                        }
-                    }
+                                    OverviewWidget.EVENTS -> EventsCard(
+                                        state = eventsState,
+                                        onRetry = viewModel::refresh,
+                                        onOpenEvents = onOpenEvents,
+                                        onEventClick = onOpenEvent,
+                                    )
 
-                    item(key = "quick-actions") {
-                        QuickActionsCard(
-                            onCompose   = onGoToMessages,
-                            onTimetable = onGoToTimetable,
-                            onGrades    = onGoToGrades,
-                            onMeals     = if (mealsEnabled) onGoToMeals else null,
-                            onHomework  = onHomework,
-                            haptics     = haptics,
-                        )
-                    }
+                                    OverviewWidget.MEALS -> MealsCard(
+                                        state = mealsState,
+                                        onGoToMeals = onGoToMeals,
+                                        haptics = haptics,
+                                        onRetry = viewModel::refresh,
+                                    )
 
-                    if (aiStudyEnabled && (onAiQuiz != null || onAiFlashcards != null || onAiChat != null)) {
-                        item(key = "ai-study") {
-                            AiStudyCard(
-                                onQuiz       = onAiQuiz,
-                                onFlashcards = onAiFlashcards,
-                                onChat       = onAiChat,
-                            )
+                                    OverviewWidget.QUICK_ACTIONS -> QuickActionsCard(
+                                        onCompose   = onGoToMessages,
+                                        onTimetable = onGoToTimetable,
+                                        onGrades    = onGoToGrades,
+                                        onMeals     = if (mealsEnabled) onGoToMeals else null,
+                                        onHomework  = onHomework,
+                                        onEvents    = onOpenEvents,
+                                        haptics     = haptics,
+                                    )
+
+                                    OverviewWidget.AI_STUDY -> AiStudyCard(
+                                        onQuiz       = onAiQuiz,
+                                        onFlashcards = onAiFlashcards,
+                                        onChat       = onAiChat,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1820,12 +1827,30 @@ private fun AiStudyCard(
 }
 
 @Composable
+private fun ScaledOverviewWidget(scale: Float, content: @Composable () -> Unit) {
+    if (scale == 1f) {
+        content()
+        return
+    }
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(
+            density = density.density * scale,
+            fontScale = density.fontScale,
+        )
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun QuickActionsCard(
     onCompose:   (() -> Unit)?,
     onTimetable: (() -> Unit)?,
     onGrades:    (() -> Unit)?,
     onMeals:     (() -> Unit)?,
     onHomework:  (() -> Unit)?,
+    onEvents:    (() -> Unit)? = null,
     haptics:     com.wiffles.edupage.ui.util.AppHaptics,
 ) {
     val actions = buildList {
@@ -1840,6 +1865,9 @@ private fun QuickActionsCard(
         }
         onGrades?.let {
             add(QuickAction(stringResource(R.string.overview_action_grades), Icons.Default.Star, it))
+        }
+        onEvents?.let {
+            add(QuickAction(stringResource(R.string.overview_action_events), Icons.Default.Event, it))
         }
         onMeals?.let {
             add(QuickAction(stringResource(R.string.meals_action_meals), Icons.Default.Restaurant, it))
@@ -1888,13 +1916,24 @@ private const val EVENTS_VISIBLE_COUNT      = 4
 private fun EventsCard(
     state: EventsOverviewState,
     onRetry: () -> Unit,
+    onOpenEvents: (() -> Unit)? = null,
+    onEventClick: ((EduEvent) -> Unit)? = null,
 ) {
     OverviewCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CardSectionHeader(
-                title = stringResource(R.string.overview_events),
-                icon  = Icons.Default.Event,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    CardSectionHeader(
+                        title = stringResource(R.string.overview_events),
+                        icon  = Icons.Default.Event,
+                    )
+                }
+                if (onOpenEvents != null) {
+                    TextButton(onClick = onOpenEvents) {
+                        Text(stringResource(R.string.overview_see_all))
+                    }
+                }
+            }
             when (state) {
                 is EventsOverviewState.Loading -> {
                     repeat(2) { CompactLessonRowSkeleton() }
@@ -1916,7 +1955,9 @@ private fun EventsCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        shown.forEach { EventRow(it) }
+                        shown.forEach { event ->
+                            EventRow(event) { onEventClick?.invoke(event) }
+                        }
                         val hidden = state.upcoming.size - shown.size
                         if (hidden > 0) {
                             Text(

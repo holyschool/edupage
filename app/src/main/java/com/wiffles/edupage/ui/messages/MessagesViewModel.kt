@@ -43,6 +43,14 @@ private val HIDDEN_TYPES = setOf(
     "h_clearcache", "h_cleardbi", "h_clearisicdata",
 )
 
+/**
+ * Notification types that render as the "Grade" category. The default Messages view hides
+ * them, so the unread badge must hide them too or it counts messages the inbox never shows.
+ */
+internal val GRADE_TYPES = setOf("znamka", "znamkydoc", "h_znamky", "settings")
+
+internal fun isGradeType(type: String?): Boolean = type?.lowercase() in GRADE_TYPES
+
 data class MessageGroup(
     val main: TimelineEvent,
     val replies: List<TimelineEvent> = emptyList()
@@ -136,8 +144,17 @@ class MessagesViewModel @Inject constructor(
     val newOnTopFlow: Flow<Boolean> = prefs.messagesNewOnTopFlow
     val expressiveShapesFlow: Flow<Boolean> = prefs.expressiveShapesFlow
 
+    /** Manually pinned conversations. Independent of starring. */
+    val pinnedMessageIdsFlow: Flow<Set<Int>> = prefs.pinnedMessageIdsFlow
+
+    fun toggleMessagePinned(timelineId: Int) {
+        if (timelineId <= 0) return
+        prefs.toggleMessagePinned(timelineId)
+    }
+
     fun setViewMode(mode: MessagesViewMode) {
         prefs.messagesViewMode = mode
+        updateUnreadCount()
     }
 
     fun setPriorityMessages(value: Boolean) {
@@ -394,6 +411,8 @@ class MessagesViewModel @Inject constructor(
                 edupage.deleteMessage(timelineId)
                 allEvents = allEvents.filter { it.timelineId != timelineId }
                 cache.save(allEvents)
+                val pinned = prefs.pinnedMessageIds
+                if (timelineId in pinned) prefs.pinnedMessageIds = pinned - timelineId
                 _uiState.value = current.copy(
                     groups = allEvents.toGroups(),
                     seenIds = prefs.getSeenTimelineIds(),
@@ -513,7 +532,23 @@ class MessagesViewModel @Inject constructor(
     }
 
     private fun updateUnreadCount() {
-        _unreadCount.value = allEvents.count { !prefs.isTimelineSeen(it.timelineId) }
+        _unreadCount.value = countUnread(allEvents.toGroups())
+    }
+
+    /**
+     * Unread conversations, matching what the inbox actually lists: hidden timeline types are
+     * dropped by [toGroups], and the default Messages view also hides grade entries. Counting
+     * raw events used to badge messages that had no row anywhere in the tab.
+     */
+    private fun countUnread(groups: List<MessageGroup>): Int {
+        val hideGrades = prefs.messagesViewMode == MessagesViewMode.MESSAGES
+        return groups.count { group ->
+            val hidden = hideGrades && isGradeType(group.main.type)
+            !hidden && (
+                !prefs.isTimelineSeen(group.main.timelineId) ||
+                    group.replies.any { !prefs.isTimelineSeen(it.timelineId) }
+                )
+        }
     }
 
     private fun List<TimelineEvent>.toGroups(): List<MessageGroup> {
@@ -543,10 +578,11 @@ class MessagesViewModel @Inject constructor(
                 // background dispatcher so they cannot stall the first frames.
                 val prepared = withContext(Dispatchers.Default) {
                     val sorted = events.sortedByDescending { it.timestamp }
+                    val groups = sorted.toGroups()
                     PreparedTimeline(
                         events = sorted,
-                        unread = sorted.count { !prefs.isTimelineSeen(it.timelineId) },
-                        groups = sorted.toGroups(),
+                        unread = countUnread(groups),
+                        groups = groups,
                     )
                 }
                 allEvents = prepared.events
@@ -626,6 +662,7 @@ class MessagesViewModel @Inject constructor(
                     readAllThrough = prefs.readAllTimelineId,
                 )
             }
+            updateUnreadCount()
         }
     }
 }

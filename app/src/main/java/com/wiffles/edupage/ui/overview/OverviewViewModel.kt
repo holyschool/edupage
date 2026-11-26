@@ -14,6 +14,10 @@ import com.edupage.api.model.grades.EduGrade
 import com.edupage.api.model.grades.Term
 import com.edupage.api.model.timetable.Lesson
 import com.wiffles.edupage.data.AppPreferences
+import com.wiffles.edupage.data.MessagesViewMode
+import com.wiffles.edupage.data.OverviewWidget
+import com.wiffles.edupage.data.OverviewWidgetConfig
+import com.wiffles.edupage.data.OverviewWidgetLayout
 import com.wiffles.edupage.data.SessionRepository
 import com.wiffles.edupage.ui.widgets.WidgetUpdater
 import com.wiffles.edupage.data.GradesCache
@@ -21,6 +25,7 @@ import com.wiffles.edupage.data.HomeworkItem
 import com.wiffles.edupage.data.LocalHomeworkStore
 import com.wiffles.edupage.data.TimetableCache
 import com.wiffles.edupage.data.TimelineCache
+import com.wiffles.edupage.ui.messages.isGradeType
 import com.wiffles.edupage.ui.util.ConnectivityObserver
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -146,6 +151,43 @@ class OverviewViewModel @Inject constructor(
     /** Live experimental setting: compact horizontal period grid for the overview timetable. */
     val overviewTimetableRedesign: StateFlow<Boolean> = prefs.overviewTimetableRedesignFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, prefs.overviewTimetableRedesign)
+
+    /** Live Overview widget order/presence/scale, edited by the full widget editor. */
+    val widgetLayout: StateFlow<List<OverviewWidgetConfig>> = prefs.overviewWidgetLayoutFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, prefs.overviewWidgetLayout)
+
+    fun moveWidget(widget: OverviewWidget, delta: Int) {
+        val layout = widgetLayout.value.toMutableList()
+        val from = layout.indexOfFirst { it.widget == widget }
+        if (from < 0) return
+        val to = (from + delta).coerceIn(0, layout.lastIndex)
+        if (to == from) return
+        val item = layout.removeAt(from)
+        layout.add(to, item)
+        prefs.overviewWidgetLayout = layout
+    }
+
+    fun setWidgetScale(widget: OverviewWidget, scale: Float) {
+        val layout = widgetLayout.value.map {
+            if (it.widget == widget) it.copy(scale = scale) else it
+        }
+        prefs.overviewWidgetLayout = layout
+    }
+
+    fun setWidgetEnabled(widget: OverviewWidget, enabled: Boolean) {
+        val layout = widgetLayout.value
+        val present = layout.any { it.widget == widget }
+        val next = when {
+            enabled && !present -> layout + OverviewWidgetConfig(widget)
+            !enabled && present -> layout.filterNot { it.widget == widget }
+            else -> return
+        }
+        prefs.overviewWidgetLayout = next
+    }
+
+    fun resetWidgetLayout() {
+        prefs.overviewWidgetLayout = OverviewWidgetLayout.DEFAULT
+    }
 
     private val _homeworkItems = MutableStateFlow<List<HomeworkItem>>(emptyList())
     val homeworkItems: StateFlow<List<HomeworkItem>> = _homeworkItems.asStateFlow()
@@ -513,7 +555,13 @@ class OverviewViewModel @Inject constructor(
             main to replies.filter { it.reactionTo == main.timelineId }
         }.sortedByDescending { it.first.timestamp ?: it.second.maxOfOrNull { r -> r.timestamp ?: java.time.LocalDateTime.MIN } ?: java.time.LocalDateTime.MIN }
 
-        val unread = filtered.count { !prefs.isTimelineSeen(it.timelineId) }
+        val hideGrades = prefs.messagesViewMode == MessagesViewMode.MESSAGES
+        val unread = groups.count { (main, replies) ->
+            !(hideGrades && isGradeType(main.type)) && (
+                !prefs.isTimelineSeen(main.timelineId) ||
+                    replies.any { !prefs.isTimelineSeen(it.timelineId) }
+                )
+        }
         _messagesState.value = MessagesOverviewState.Success(
             recentMessages = groups.map { it.first }.take(3),
             unreadCount    = unread,

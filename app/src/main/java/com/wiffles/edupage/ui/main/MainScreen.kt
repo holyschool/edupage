@@ -84,6 +84,9 @@ import com.wiffles.edupage.ui.core.navigation.FloatingNavigationBar
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
 import com.wiffles.edupage.ui.messages.MessagesScreen
+import com.wiffles.edupage.ui.events.EventsScreen
+import com.wiffles.edupage.ui.overview.OverviewWidgetEditorScreen
+import com.edupage.api.model.EduEvent
 import com.wiffles.edupage.ui.modifiers.OverlayTransition
 import com.wiffles.edupage.ui.modifiers.progressiveBottomBlur
 import com.wiffles.edupage.ui.transitions.ScreenSurface
@@ -163,6 +166,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     val messagesVm: com.wiffles.edupage.ui.messages.MessagesViewModel = hiltViewModel()
     StartupTrace.mark("messages vm")
     val unreadMessages by messagesVm.unreadCount.collectAsState()
+    val eventsState by overviewVm.eventsState.collectAsState()
     val isOnline by ConnectivityObserver.isOnline.collectAsState()
 
     LaunchedEffect(pagerState) {
@@ -210,6 +214,9 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     var showAiQuiz by remember { mutableStateOf(false) }
     var showAiFlashcards by remember { mutableStateOf(false) }
     var showAiChat by remember { mutableStateOf(false) }
+    var showEvents by remember { mutableStateOf(false) }
+    var showWidgetEditor by remember { mutableStateOf(false) }
+    var pendingEvent by remember { mutableStateOf<EduEvent?>(null) }
     var pendingQuizId by remember { mutableStateOf<String?>(null) }
     var timetableWeekMode by remember { mutableStateOf(false) }
 
@@ -291,6 +298,9 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         showAssignments = false
         showAcademics = false
         showCloud = false
+        showEvents = false
+        showWidgetEditor = false
+        pendingEvent = null
     }
 
     fun goToTab(index: Int) {
@@ -307,7 +317,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     }
 
     val anyOverlayOpen = showAbout || showSettings || showDeveloperOptions || showHomework ||
-        showAssignments || showAcademics || showCloud || showAiQuiz || showAiFlashcards || showAiChat
+        showAssignments || showAcademics || showCloud || showAiQuiz || showAiFlashcards || showAiChat ||
+        showEvents || showWidgetEditor
     val backEnabled = anyOverlayOpen || pagerState.currentPage != 0
     deepLinkDetail?.let { detail ->
         DeepLinkSheet(
@@ -341,6 +352,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 showAssignments -> showAssignments = false
                 showAcademics -> showAcademics = false
                 showCloud -> showCloud = false
+                showEvents -> { showEvents = false; pendingEvent = null }
+                showWidgetEditor -> showWidgetEditor = false
                 showSettings -> showSettings = false
                 else         -> goToTab(0)
             }
@@ -447,6 +460,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                                 onAiQuiz        = { showAiQuiz = true },
                                 onAiFlashcards  = { showAiFlashcards = true },
                                 onAiChat        = { showAiChat = true },
+                                onOpenEvents    = { showEvents = true },
+                                onOpenEvent     = { event -> pendingEvent = event; showEvents = true },
                                 mealsEnabled    = mealsEnabled,
                                 prepareEnabled  = prepareEnabled,
                             )
@@ -514,7 +529,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                     onAcademics = onOpenAcademics,
                     onCloud = onOpenCloud,
                     onOpenAiQuiz = { showAiQuiz = true },
-                    onSwitchAccount = onSwitchAccount
+                    onSwitchAccount = onSwitchAccount,
+                    onEditWidgets = { showWidgetEditor = true },
                 )
             }
 
@@ -569,6 +585,29 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             ) {
                 com.wiffles.edupage.ui.cloud.CloudFilesScreen(
                     onBack = { showCloud = false }
+                )
+            }
+
+            OverlayTransition(
+                back = back,
+                visible = showEvents,
+            ) {
+                EventsScreen(
+                    state = eventsState,
+                    onBack = { showEvents = false },
+                    onRetry = { overviewVm.refresh() },
+                    initialEvent = pendingEvent,
+                    onInitialEventConsumed = { pendingEvent = null },
+                )
+            }
+
+            OverlayTransition(
+                back = back,
+                visible = showWidgetEditor,
+            ) {
+                OverviewWidgetEditorScreen(
+                    onBack = { showWidgetEditor = false },
+                    viewModel = overviewVm,
                 )
             }
 

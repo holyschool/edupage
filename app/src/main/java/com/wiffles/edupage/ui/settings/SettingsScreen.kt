@@ -89,6 +89,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material.icons.rounded.Watch
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -345,6 +346,7 @@ fun SettingsScreen(
     onCloud: () -> Unit = {},
     onOpenAiQuiz: () -> Unit = {},
     onSwitchAccount: () -> Unit = {},
+    onEditWidgets: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     var openCategory by remember { mutableStateOf<SettingsCategory?>(null) }
@@ -657,6 +659,10 @@ fun SettingsScreen(
                         haptics.virtualKey()
                         showLiveClassSheet = true
                     },
+                    onEditWidgets = {
+                        haptics.virtualKey()
+                        onEditWidgets()
+                    },
                     onOpenSubSection = { next ->
                         haptics.virtualKey()
                         openSubSection = next
@@ -716,6 +722,10 @@ fun SettingsScreen(
                     onEditLiveClass = {
                         haptics.virtualKey()
                         showLiveClassSheet = true
+                    },
+                    onEditWidgets = {
+                        haptics.virtualKey()
+                        onEditWidgets()
                     },
                     onOpenSubSection = { next ->
                         haptics.virtualKey()
@@ -1282,6 +1292,7 @@ private fun SettingsDetail(
     onEditStudySettings: () -> Unit,
     onEditAccent: () -> Unit,
     onEditLiveClass: () -> Unit,
+    onEditWidgets: () -> Unit = {},
     onOpenSubSection: (SettingsSection) -> Unit,
     viewModel: SettingsViewModel,
 ) {
@@ -1344,7 +1355,7 @@ private fun SettingsDetail(
             when (section) {
                 SettingsSection.TIMETABLE -> timetableDetail(viewModel)
                 SettingsSection.GENERAL -> generalDetail(viewModel)
-                SettingsSection.APPEARANCE -> appearanceDetail(viewModel, onOpenSubSection)
+                SettingsSection.APPEARANCE -> appearanceDetail(viewModel, onOpenSubSection, onEditWidgets)
                 SettingsSection.BLUR_OPTIONS -> blurOptionsDetail(viewModel)
                 SettingsSection.SECURITY -> securityDetail(
                     viewModel = viewModel,
@@ -1627,6 +1638,7 @@ private fun MessageSignatureDialog(
 private fun androidx.compose.foundation.lazy.LazyListScope.appearanceDetail(
     viewModel: SettingsViewModel,
     onOpenSubSection: (SettingsSection) -> Unit,
+    onEditWidgets: () -> Unit,
 ) {
     item {
         SettingsSectionHeader(text = stringResource(R.string.settings_appearance_theme))
@@ -1752,6 +1764,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceDetail(
             )
         }
         RoundedCardContainer { DisplayRows() }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_widgets_section))
+        RoundedCardContainer {
+            SettingsNavigationRow(
+                title = stringResource(R.string.settings_widget_editor),
+                description = stringResource(R.string.settings_widget_editor_desc),
+                icon = Icons.Rounded.Widgets,
+                onClick = onEditWidgets,
+            )
+        }
     }
 }
 
