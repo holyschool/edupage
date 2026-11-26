@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.wiffles.edupage.ui.modifiers.transitionMotionBlur
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -126,6 +127,10 @@ fun BackToHomeTransition(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .transitionMotionBlur {
+                    val v = dismiss.value
+                    if (v <= 1f) v.coerceIn(0f, 1f) else (2f - v).coerceIn(0f, 1f)
+                }
                 .graphicsLayer {
                     val raw = if (visible && progress >= 1.99f) 0f else progress.coerceIn(0f, 2f)
                     if (raw <= 0f) {

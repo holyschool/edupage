@@ -98,6 +98,31 @@ fun Modifier.transitionMotionBlur(progress01: Float): Modifier = composed {
     TransitionBlurEffect(modifier = this, progress01 = progress01)
 }
 
+fun Modifier.transitionMotionBlur(progress01: () -> Float): Modifier = composed {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        return@composed this
+    }
+    val shader = remember { RuntimeShader(SWIPE_BLUR_AGSL) }
+    graphicsLayer {
+        if (!MotionBlurGate.forTransitions()) {
+            renderEffect = null
+            return@graphicsLayer
+        }
+        val p = progress01().coerceIn(0f, 1f)
+        val peak = p * (1f - p) * 4f
+        if (peak > 0.02f) {
+            shader.setFloatUniform("resolution", size.width, size.height)
+            shader.setFloatUniform("swipeVelocity", peak * 1.6f)
+            shader.setFloatUniform("horizontal", 1.0f)
+            renderEffect = RenderEffect
+                .createRuntimeShaderEffect(shader, "composable")
+                .asComposeRenderEffect()
+        } else {
+            renderEffect = null
+        }
+    }
+}
+
 @Composable
 private fun TransitionBlurEffect(
     modifier: Modifier,
