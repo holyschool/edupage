@@ -156,6 +156,7 @@ import com.wiffles.edupage.ui.update.UpdateCheckSheet
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
 import com.wiffles.edupage.ui.modifiers.predictiveBackEssentials
+import com.wiffles.edupage.ui.modifiers.predictiveBackPreviewProgress
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
 import com.wiffles.edupage.ui.subjects.SubjectIconEditorSheet
 import com.wiffles.edupage.ui.subjects.SubjectIconsOverviewSheet
@@ -250,6 +251,8 @@ fun SettingsScreen(
     // finger instead of jumping between only two positions.
     var gestureActive by remember { mutableStateOf(false) }
     var committing by remember { mutableStateOf(false) }
+    // 0 for a left-edge back swipe, 1 for a right-edge one; carries the panel toward that edge.
+    var swipeEdge by remember { mutableStateOf<Int?>(null) }
     val updateCheckState by viewModel.updateState.collectAsState()
 
     LaunchedEffect(updateCheckState) {
@@ -271,6 +274,7 @@ fun SettingsScreen(
         haptics.virtualKey()
         gestureActive = false
         committing = false
+        swipeEdge = null
         openSection = section
         scope.launch {
             commit.snapTo(0f)
@@ -285,6 +289,7 @@ fun SettingsScreen(
         if (committing) return
         gestureActive = false
         committing = true
+        swipeEdge = null
         scope.launch {
             commit.snapTo(0f)
             detailOffset.animateTo(
@@ -303,6 +308,7 @@ fun SettingsScreen(
         scope.launch { commit.snapTo(0f) }
         try {
             progress.collect { backEvent ->
+                swipeEdge = backEvent.swipeEdge
                 detailOffset.snapTo(backEvent.progress)
             }
             // Released past the threshold: keep the panel where the finger left it and let
@@ -316,6 +322,7 @@ fun SettingsScreen(
                 openSection = null
                 committing = false
                 gestureActive = false
+                swipeEdge = null
                 detailOffset.snapTo(1f)
                 commit.snapTo(0f)
             }
@@ -328,6 +335,7 @@ fun SettingsScreen(
                     animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
                 )
                 gestureActive = false
+                swipeEdge = null
             }
         }
     }
@@ -458,15 +466,18 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .predictiveBackEssentials(
                         // Essentials' scale/fade. The panel supplies its own full alpha fade
-                        // below, so the modifier only animates the scale here.
+                        // below, so the modifier only animates the scale here. The gesture
+                        // progress is interpolated for the preview inside the modifier.
                         progress = {
                             val dragged = dismissFade(detailOffset.value)
-                            if (gestureActive) {
+                            val raw = if (gestureActive) {
                                 dragged + (1f - dragged) * commit.value
                             } else {
                                 dragged
                             }
+                            predictiveBackPreviewProgress(raw)
                         },
+                        swipeEdge = { swipeEdge },
                         blurEnabled = false,
                         maxAlphaReduction = 0f,
                     )

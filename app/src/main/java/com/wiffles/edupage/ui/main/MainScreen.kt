@@ -444,6 +444,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                             (1f - overlayContentProgress) *
                                 predictiveBack.progressProvider()
                         },
+                        swipeEdge = { predictiveBack.swipeEdgeProvider() },
                         blurEnabled = experimentalUi && bottomBarBlurEnabled,
                     )
                     .graphicsLayer {
@@ -532,6 +533,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                     .fillMaxSize()
                     .predictiveBackEssentials(
                         progress = { predictiveBack.progressProvider() },
+                        swipeEdge = { predictiveBack.swipeEdgeProvider() },
                         blurEnabled = false,
                     ),
             ) {

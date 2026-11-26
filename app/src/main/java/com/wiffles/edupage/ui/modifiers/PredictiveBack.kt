@@ -1,6 +1,7 @@
 package com.wiffles.edupage.ui.modifiers
 
 import android.os.Build
+import android.view.animation.PathInterpolator
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
@@ -27,16 +28,31 @@ import kotlin.coroutines.cancellation.CancellationException
  * Live geometry of a system predictive-back gesture.
  *
  * Read [progressProvider] inside `graphicsLayer { }` so the gesture animates in the draw phase
- * without recomposing the screen behind it. [edgeProvider] is 0 for a left-edge swipe and 1 for a
- * right-edge swipe, which lets the receding card follow the finger toward that edge.
+ * without recomposing the screen behind it. The value is already run through the design spec's
+ * preview interpolation, so visuals must not apply their own easing on top. [edgeProvider] is 0
+ * for a left-edge swipe and 1 for a right-edge swipe, which lets the receding card follow the
+ * finger toward that edge.
  */
 class PredictiveBackVisualState internal constructor(
     internal val progress: Animatable<Float, AnimationVector1D>,
     private val edgeProvider: () -> Int?,
 ) {
-    val progressProvider: () -> Float = { progress.value }
+    val progressProvider: () -> Float = { predictiveBackPreviewProgress(progress.value) }
     val swipeEdgeProvider: () -> Int? = edgeProvider
 }
+
+/**
+ * Design spec's preview interpolation: `PathInterpolator(0, 0, 0, 1)` (standard decelerate).
+ *
+ * Raw gesture progress should not drive the pre-commit preview directly. The movement has to be
+ * most apparent right at the start of the gesture, then decelerate toward the commit threshold
+ * so the user can clearly see where the gesture is taking them.
+ */
+private val PreviewInterpolator = PathInterpolator(0f, 0f, 0f, 1f)
+
+/** Maps linear back-gesture progress to the interpolated back-preview progress. */
+fun predictiveBackPreviewProgress(linearProgress: Float): Float =
+    PreviewInterpolator.getInterpolation(linearProgress.coerceIn(0f, 1f))
 
 /**
  * Registers a predictive-back gesture and exposes its 0..1 progress for visuals.
@@ -107,20 +123,23 @@ fun rememberPredictiveBackVisualState(
 }
 
 /**
- * 1:1 clone of Essentials' predictive-back effect. The surface scales to 0.95 and fades to 0.7
- * as the gesture reaches the commit threshold, and it carries the same bottom progressive blur
- * Essentials uses around its content. Everything is read in the draw phase, so the gesture never
- * recomposes the screen.
+ * Predictive-back preview from the platform design spec.
+ *
+ * The exiting surface is the pre-commit state: it scales from 100% down to 90% and is carried
+ * toward the edge the gesture started from, never closer than 8 dp to that screen edge
+ * (`((width / 20) - 8dp)` at full progress). [progress] must be the interpolated preview
+ * progress; see [predictiveBackPreviewProgress].
  *
  * [blurEnabled] is disabled for overlay panels, which are not meant to keep a frosted bottom edge
  * while they sit open; the pager underneath already provides that look.
  */
 fun Modifier.predictiveBackEssentials(
     progress: () -> Float,
+    swipeEdge: () -> Int? = { null },
     blurEnabled: Boolean = true,
     blurHeight: Dp = 130.dp,
     blurRadius: Dp = 40.dp,
-    maxScaleReduction: Float = 0.05f,
+    maxScaleReduction: Float = 0.10f,
     maxAlphaReduction: Float = 0.3f,
 ): Modifier = composed {
     val blurAvailable = rememberProgressiveBlurAvailable()
@@ -130,6 +149,14 @@ fun Modifier.predictiveBackEssentials(
         scaleX = scale
         scaleY = scale
         alpha = 1f - maxAlphaReduction * p
+        // The furthest the surface can travel toward the gesture edge while keeping the spec's
+        // 8 dp gap. Left-edge swipes carry it right, right-edge swipes carry it left.
+        val maxShift = (size.width / 20f - 8.dp.toPx()).coerceAtLeast(0f)
+        when (swipeEdge()) {
+            0    -> translationX = maxShift * p
+            1    -> translationX = -maxShift * p
+            else -> translationX = 0f
+        }
     }
 
     if (blurEnabled && blurAvailable) {
