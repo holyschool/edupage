@@ -123,27 +123,6 @@ fun Modifier.transitionMotionBlur(progress01: () -> Float): Modifier = composed 
     }
 }
 
-/** Uniform blur for content revealed behind a predictive-back card. */
-fun Modifier.behindBackBlur(progress01: () -> Float): Modifier = composed {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-        return@composed this
-    }
-    graphicsLayer {
-        if (!MotionBlurGate.forTransitions()) {
-            renderEffect = null
-            return@graphicsLayer
-        }
-        val p = progress01().coerceIn(0f, 1f)
-        if (p > 0.01f) {
-            val radius = (p * 20f * density).coerceAtLeast(0.1f)
-            renderEffect = RenderEffect
-                .createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)
-                .asComposeRenderEffect()
-        } else {
-            renderEffect = null
-        }
-    }
-}
 
 @Composable
 private fun TransitionBlurEffect(

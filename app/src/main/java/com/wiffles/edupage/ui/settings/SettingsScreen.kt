@@ -157,7 +157,6 @@ import com.wiffles.edupage.ui.update.UpdateCheckSheet
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
-import com.wiffles.edupage.ui.modifiers.behindBackBlur
 import com.wiffles.edupage.ui.transitions.BackToHomeTransition
 import com.wiffles.edupage.ui.transitions.ScreenSurface
 import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
@@ -375,7 +374,19 @@ fun SettingsScreen(
     fun openCategory(category: SettingsCategory) {
         haptics.virtualKey()
         openSection = null
-        openCategory = category
+        val directSection = when (category) {
+            SettingsCategory.TIMETABLE -> SettingsSection.TIMETABLE
+            SettingsCategory.APPEARANCE -> SettingsSection.APPEARANCE
+            SettingsCategory.SECURITY -> SettingsSection.SECURITY
+            SettingsCategory.NOTIFICATIONS -> SettingsSection.NOTIFICATIONS
+            else -> null
+        }
+        if (directSection != null) {
+            openCategory = null
+            openSection = directSection
+        } else {
+            openCategory = category
+        }
     }
 
     fun openDetail(section: SettingsSection) {
@@ -399,23 +410,6 @@ fun SettingsScreen(
         enabled = openSection != null,
         onBack = { closeDetail() },
     )
-    val settingsBehindBlur: () -> Float = {
-        val top = when {
-            openSection != null -> detailBack
-            openCategory != null -> categoryBack
-            else -> null
-        }
-        if (top == null) 0f else {
-            val v = top.visualProgress.value
-            if (v <= 1f) v.coerceIn(0f, 1f) else (2f - v).coerceIn(0f, 1f)
-        }
-    }
-    val categoryBehindBlur: () -> Float = {
-        if (openSection == null) 0f else {
-            val v = detailBack.visualProgress.value
-            if (v <= 1f) v.coerceIn(0f, 1f) else (2f - v).coerceIn(0f, 1f)
-        }
-    }
 
     LaunchedEffect(Unit) {
         viewModel.switchAccountEvent.collect { onSwitchAccount() }
@@ -472,7 +466,7 @@ fun SettingsScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        ScreenSurface(modifier = Modifier.behindBackBlur(settingsBehindBlur)) {
+        ScreenSurface {
             SettingsHub(
                 bottomPadding = bottomPadding,
                 onOpenCategory = ::openCategory,
@@ -487,7 +481,7 @@ fun SettingsScreen(
             Unit
         }
 
-        Box(Modifier.fillMaxSize().behindBackBlur(categoryBehindBlur)) {
+        Box(Modifier.fillMaxSize()) {
             BackToHomeTransition(
                 visible = openCategory != null,
                 back = categoryBack,

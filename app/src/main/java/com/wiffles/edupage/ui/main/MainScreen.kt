@@ -84,7 +84,6 @@ import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
 import com.wiffles.edupage.ui.messages.MessagesScreen
 import com.wiffles.edupage.ui.modifiers.OverlayTransition
-import com.wiffles.edupage.ui.modifiers.behindBackBlur
 import com.wiffles.edupage.ui.modifiers.progressiveBottomBlur
 import com.wiffles.edupage.ui.transitions.ScreenSurface
 import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
@@ -368,25 +367,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         },
     )
 
-    val topmostOverlay = when {
-        showDeveloperOptions -> 10
-        showAiChat -> 9
-        showSettings -> 8
-        showAiFlashcards -> 7
-        showAiQuiz -> 6
-        showCloud -> 5
-        showAcademics -> 4
-        showAssignments -> 3
-        showHomework -> 2
-        showAbout -> 1
-        else -> 0
-    }
-    val backBlur: () -> Float = {
-        if (topmostOverlay > 0) {
-            val v = back.visualProgress.value
-            if (v <= 1f) v.coerceIn(0f, 1f) else (2f - v).coerceIn(0f, 1f)
-        } else 0f
-    }
 
     Scaffold(
         bottomBar = {
@@ -430,7 +410,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             innerPadding
         }
 
-        Box(Modifier.fillMaxSize().behindBackBlur(backBlur)) {
+        Box(Modifier.fillMaxSize()) {
             if (!isOnline) {
                 OfflineBanner(
                     modifier = Modifier
@@ -524,7 +504,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showSettings,
-                modifier = Modifier.behindBackBlur { if (topmostOverlay > 8) backBlur() else 0f },
             ) {
                     SettingsScreen(
                         bottomPadding = innerPadding,
@@ -543,7 +522,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showDeveloperOptions,
-                modifier = Modifier.behindBackBlur { if (topmostOverlay > 10) backBlur() else 0f },
             ) {
                     DeveloperOptionsScreen(
                         onBack = { showDeveloperOptions = false }
@@ -553,7 +531,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showAbout,
-                modifier = Modifier.behindBackBlur { if (topmostOverlay > 1) backBlur() else 0f },
             ) {
                     AboutScreen(
                         onBack = { showAbout = false }
@@ -563,7 +540,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showHomework,
-                modifier = Modifier.behindBackBlur { if (topmostOverlay > 2) backBlur() else 0f },
             ) {
                     LocalHomeworkScreen(
                         onBack = { showHomework = false }
@@ -573,7 +549,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showAssignments,
-                modifier = Modifier.behindBackBlur { if (topmostOverlay > 3) backBlur() else 0f },
             ) {
                     com.wiffles.edupage.ui.assignments.AssignmentsScreen(
                         onBack = { showAssignments = false }
@@ -583,7 +558,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showAcademics,
-                modifier = Modifier.behindBackBlur { if (topmostOverlay > 4) backBlur() else 0f },
             ) {
                     com.wiffles.edupage.ui.academics.AcademicsScreen(
                         onBack = { showAcademics = false }
@@ -593,7 +567,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showCloud,
-                modifier = Modifier.behindBackBlur { if (topmostOverlay > 5) backBlur() else 0f },
             ) {
                     com.wiffles.edupage.ui.cloud.CloudFilesScreen(
                         onBack = { showCloud = false }
@@ -603,7 +576,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showAiQuiz,
-                modifier = Modifier.behindBackBlur { if (topmostOverlay > 6) backBlur() else 0f },
             ) {
                     com.wiffles.edupage.ui.quiz.AiQuizScreen(
                         onBack = { showAiQuiz = false; pendingQuizId = null },
@@ -614,7 +586,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showAiFlashcards,
-                modifier = Modifier.behindBackBlur { if (topmostOverlay > 7) backBlur() else 0f },
             ) {
                     com.wiffles.edupage.ui.flashcards.AiFlashcardsScreen(
                         onBack = { showAiFlashcards = false }
@@ -624,7 +595,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showAiChat,
-                modifier = Modifier.behindBackBlur { if (topmostOverlay > 9) backBlur() else 0f },
             ) {
                     com.wiffles.edupage.ui.chat.AiChatScreen(
                         onBack = { showAiChat = false },
