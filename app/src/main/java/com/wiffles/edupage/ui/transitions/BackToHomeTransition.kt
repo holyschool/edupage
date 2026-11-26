@@ -19,11 +19,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.wiffles.edupage.ui.modifiers.transitionMotionBlur
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -35,7 +35,11 @@ class BackToHomeState internal constructor(
     val active: State<Boolean>,
     val touchY: State<Float>,
     val swipeEdge: State<Int>,
-)
+    internal val _visualProgress: androidx.compose.runtime.MutableFloatState,
+) {
+    /** 0 when idle, 0..1 during gesture preview, 1..2 while committing off screen. */
+    val visualProgress: State<Float> = _visualProgress
+}
 
 /**
  * Registers the system predictive back gesture. [onBack] is invoked only when the gesture commits.
@@ -50,6 +54,7 @@ fun rememberBackToHomeState(
     val active = remember { mutableStateOf(false) }
     val touchY = remember { mutableFloatStateOf(0f) }
     val swipeEdge = remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+    val visualProgress = remember { mutableFloatStateOf(0f) }
     val latestOnBack = rememberUpdatedState(onBack)
 
     PredictiveBackHandler(enabled = enabled) { events ->
@@ -69,7 +74,7 @@ fun rememberBackToHomeState(
         }
     }
 
-    return remember { BackToHomeState(progress, active, touchY, swipeEdge) }
+    return remember { BackToHomeState(progress, active, touchY, swipeEdge, visualProgress) }
 }
 
 // Matches Android design guidance for predictive back (standard decelerate).
@@ -123,14 +128,18 @@ fun BackToHomeTransition(
 
     val progress by remember { derivedStateOf { dismiss.value } }
 
+    LaunchedEffect(rendered) {
+        if (rendered) {
+            snapshotFlow { dismiss.value }.collect { back._visualProgress.floatValue = it }
+        } else {
+            back._visualProgress.floatValue = 0f
+        }
+    }
+
     if (rendered) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .transitionMotionBlur {
-                    val v = dismiss.value
-                    if (v <= 1f) v.coerceIn(0f, 1f) else (2f - v).coerceIn(0f, 1f)
-                }
                 .graphicsLayer {
                     val raw = if (visible && progress >= 1.99f) 0f else progress.coerceIn(0f, 2f)
                     if (raw <= 0f) {

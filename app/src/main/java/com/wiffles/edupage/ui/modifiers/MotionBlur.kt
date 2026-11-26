@@ -206,9 +206,12 @@ fun <T> BlurStepTransition(
 fun OverlayTransition(
     visible: Boolean,
     back: BackToHomeState,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    BackToHomeTransition(visible = visible, back = back, content = content)
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
+        BackToHomeTransition(visible = visible, back = back, content = content)
+    }
 }
 
 @Composable

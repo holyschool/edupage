@@ -157,6 +157,7 @@ import com.wiffles.edupage.ui.update.UpdateCheckSheet
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
+import com.wiffles.edupage.ui.modifiers.transitionMotionBlur
 import com.wiffles.edupage.ui.transitions.BackToHomeTransition
 import com.wiffles.edupage.ui.transitions.ScreenSurface
 import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
@@ -393,6 +394,23 @@ fun SettingsScreen(
         enabled = openSection != null,
         onBack = { closeDetail() },
     )
+    val settingsBehindBlur: () -> Float = {
+        val top = when {
+            openSection != null -> detailBack
+            openCategory != null -> categoryBack
+            else -> null
+        }
+        if (top == null) 0f else {
+            val v = top.visualProgress.value
+            if (v <= 1f) v.coerceIn(0f, 1f) else (2f - v).coerceIn(0f, 1f)
+        }
+    }
+    val categoryBehindBlur: () -> Float = {
+        if (openSection == null) 0f else {
+            val v = detailBack.visualProgress.value
+            if (v <= 1f) v.coerceIn(0f, 1f) else (2f - v).coerceIn(0f, 1f)
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.switchAccountEvent.collect { onSwitchAccount() }
@@ -449,7 +467,7 @@ fun SettingsScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        ScreenSurface {
+        ScreenSurface(modifier = Modifier.transitionMotionBlur(settingsBehindBlur)) {
             SettingsHub(
                 bottomPadding = bottomPadding,
                 onOpenCategory = ::openCategory,
@@ -464,12 +482,13 @@ fun SettingsScreen(
             Unit
         }
 
-        BackToHomeTransition(
-            visible = openCategory != null,
-            back = categoryBack,
-        ) {
-            openCategory?.let { category ->
-                SettingsCategoryScreen(
+        Box(Modifier.fillMaxSize().transitionMotionBlur(categoryBehindBlur)) {
+            BackToHomeTransition(
+                visible = openCategory != null,
+                back = categoryBack,
+            ) {
+                openCategory?.let { category ->
+                    SettingsCategoryScreen(
                     category = category,
                     bottomPadding = bottomPadding,
                     onBack = {
@@ -520,6 +539,7 @@ fun SettingsScreen(
                     viewModel = viewModel,
                 )
             }
+        }
         }
 
         BackToHomeTransition(
