@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
@@ -368,36 +369,40 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     )
 
 
-    Scaffold(
-        bottomBar = {
-            AnimatedVisibility(
-                visible = !anyOverlayOpen && !experimentalUi,
-                enter = expandVertically(
-                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                    expandFrom = Alignment.Bottom,
-                ) + fadeIn(tween(durationMillis = 200)),
-                exit = shrinkVertically(
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                    shrinkTowards = Alignment.Bottom,
-                ) + fadeOut(tween(durationMillis = 160)),
-            ) {
-                val navItems = remember(tabs, unreadMessages) {
-                    tabs.mapIndexed { index, item ->
-                        ExpressiveNavItem(
-                            labelRes = item.labelRes,
-                            icon = item.icon,
-                            badgeCount = if (index == 1) unreadMessages else 0,
-                        )
+    val overlayPadding = remember { mutableStateOf(PaddingValues(0.dp)) }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            bottomBar = {
+                AnimatedVisibility(
+                    visible = !anyOverlayOpen && !experimentalUi,
+                    enter = expandVertically(
+                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                        expandFrom = Alignment.Bottom,
+                    ) + fadeIn(tween(durationMillis = 200)),
+                    exit = shrinkVertically(
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                        shrinkTowards = Alignment.Bottom,
+                    ) + fadeOut(tween(durationMillis = 160)),
+                ) {
+                    val navItems = remember(tabs, unreadMessages) {
+                        tabs.mapIndexed { index, item ->
+                            ExpressiveNavItem(
+                                labelRes = item.labelRes,
+                                icon = item.icon,
+                                badgeCount = if (index == 1) unreadMessages else 0,
+                            )
+                        }
                     }
+                    ExpressiveNavigationBar(
+                        items = navItems,
+                        selectedIndex = selectedTab,
+                        onSelect = { goToTab(it) },
+                    )
                 }
-                ExpressiveNavigationBar(
-                    items = navItems,
-                    selectedIndex = selectedTab,
-                    onSelect = { goToTab(it) },
-                )
             }
-        }
-    ) { innerPadding ->
+        ) { innerPadding ->
+            SideEffect { overlayPadding.value = innerPadding }
 
         // With the floating bar the content runs edge-to-edge behind it, so screens need extra
         // bottom padding to keep their last row reachable instead of hidden under the bar.
@@ -499,112 +504,114 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 )
             }
 
-            // Every full-screen page is wrapped in the same back-to-home transition.
-            Box(modifier = Modifier.fillMaxSize()) {
+        }
+    }
+
+        // Every full-screen page is wrapped in the same back-to-home transition.
+        Box(modifier = Modifier.fillMaxSize()) {
             OverlayTransition(
                 back = back,
                 visible = showSettings,
             ) {
-                    SettingsScreen(
-                        bottomPadding = innerPadding,
-                        onLogout = onLogout,
-                        onAbout = { showAbout = true },
-                        onDeveloperOptions = { showDeveloperOptions = true },
-                        onHomework = { showSettings = false; showHomework = true },
-                        onAssignments = onOpenAssignments,
-                        onAcademics = onOpenAcademics,
-                        onCloud = onOpenCloud,
-                        onOpenAiQuiz = { showAiQuiz = true },
-                        onSwitchAccount = onSwitchAccount
-                    )
+                SettingsScreen(
+                    bottomPadding = overlayPadding.value,
+                    onLogout = onLogout,
+                    onAbout = { showAbout = true },
+                    onDeveloperOptions = { showDeveloperOptions = true },
+                    onHomework = { showSettings = false; showHomework = true },
+                    onAssignments = onOpenAssignments,
+                    onAcademics = onOpenAcademics,
+                    onCloud = onOpenCloud,
+                    onOpenAiQuiz = { showAiQuiz = true },
+                    onSwitchAccount = onSwitchAccount
+                )
             }
 
             OverlayTransition(
                 back = back,
                 visible = showDeveloperOptions,
             ) {
-                    DeveloperOptionsScreen(
-                        onBack = { showDeveloperOptions = false }
-                    )
+                DeveloperOptionsScreen(
+                    onBack = { showDeveloperOptions = false }
+                )
             }
 
             OverlayTransition(
                 back = back,
                 visible = showAbout,
             ) {
-                    AboutScreen(
-                        onBack = { showAbout = false }
-                    )
+                AboutScreen(
+                    onBack = { showAbout = false }
+                )
             }
 
             OverlayTransition(
                 back = back,
                 visible = showHomework,
             ) {
-                    LocalHomeworkScreen(
-                        onBack = { showHomework = false }
-                    )
+                LocalHomeworkScreen(
+                    onBack = { showHomework = false }
+                )
             }
 
             OverlayTransition(
                 back = back,
                 visible = showAssignments,
             ) {
-                    com.wiffles.edupage.ui.assignments.AssignmentsScreen(
-                        onBack = { showAssignments = false }
-                    )
+                com.wiffles.edupage.ui.assignments.AssignmentsScreen(
+                    onBack = { showAssignments = false }
+                )
             }
 
             OverlayTransition(
                 back = back,
                 visible = showAcademics,
             ) {
-                    com.wiffles.edupage.ui.academics.AcademicsScreen(
-                        onBack = { showAcademics = false }
-                    )
+                com.wiffles.edupage.ui.academics.AcademicsScreen(
+                    onBack = { showAcademics = false }
+                )
             }
 
             OverlayTransition(
                 back = back,
                 visible = showCloud,
             ) {
-                    com.wiffles.edupage.ui.cloud.CloudFilesScreen(
-                        onBack = { showCloud = false }
-                    )
+                com.wiffles.edupage.ui.cloud.CloudFilesScreen(
+                    onBack = { showCloud = false }
+                )
             }
 
             OverlayTransition(
                 back = back,
                 visible = showAiQuiz,
             ) {
-                    com.wiffles.edupage.ui.quiz.AiQuizScreen(
-                        onBack = { showAiQuiz = false; pendingQuizId = null },
-                        initialQuizId = pendingQuizId,
-                    )
+                com.wiffles.edupage.ui.quiz.AiQuizScreen(
+                    onBack = { showAiQuiz = false; pendingQuizId = null },
+                    initialQuizId = pendingQuizId,
+                )
             }
 
             OverlayTransition(
                 back = back,
                 visible = showAiFlashcards,
             ) {
-                    com.wiffles.edupage.ui.flashcards.AiFlashcardsScreen(
-                        onBack = { showAiFlashcards = false }
-                    )
+                com.wiffles.edupage.ui.flashcards.AiFlashcardsScreen(
+                    onBack = { showAiFlashcards = false }
+                )
             }
 
             OverlayTransition(
                 back = back,
                 visible = showAiChat,
             ) {
-                    com.wiffles.edupage.ui.chat.AiChatScreen(
-                        onBack = { showAiChat = false },
-                        onOpenQuiz = { quizId ->
-                            pendingQuizId = quizId
-                            showAiChat = false
-                            showAiQuiz = true
-                        },
-                    )
-            }
+                com.wiffles.edupage.ui.chat.AiChatScreen(
+                    onBack = { showAiChat = false },
+                    onOpenQuiz = { quizId ->
+                        pendingQuizId = quizId
+                        showAiChat = false
+                        showAiQuiz = true
+                    },
+                )
             }
         }
     }
