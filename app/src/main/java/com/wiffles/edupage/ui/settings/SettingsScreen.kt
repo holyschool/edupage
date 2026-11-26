@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
@@ -79,12 +80,15 @@ import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerticalAlignTop
+import androidx.compose.material.icons.rounded.Watch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -176,6 +180,7 @@ private enum class SettingsSection {
     SECURITY,
     NOTIFICATIONS,
     EXPERIMENTAL,
+    WEAR_OS,
     ACCOUNTS,
     DATA_ABOUT,
 }
@@ -919,6 +924,19 @@ private fun SettingsHub(
 
             item {
                 Spacer(modifier = Modifier.height(4.dp))
+                SettingsSectionHeader(text = stringResource(R.string.settings_section_wear))
+                RoundedCardContainer {
+                    FeatureCard(
+                        title = stringResource(R.string.settings_section_wear),
+                        description = stringResource(R.string.settings_hub_wear_desc),
+                        icon = Icons.Rounded.Watch,
+                        onClick = { onOpenSection(SettingsSection.WEAR_OS) },
+                    )
+                }
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(4.dp))
                 SettingsSectionHeader(text = stringResource(R.string.settings_section_about))
                 RoundedCardContainer {
                     FeatureCard(
@@ -1002,6 +1020,7 @@ private fun SettingsDetail(
         SettingsSection.SECURITY -> stringResource(R.string.settings_section_security)
         SettingsSection.NOTIFICATIONS -> stringResource(R.string.settings_section_notifications)
         SettingsSection.EXPERIMENTAL -> stringResource(R.string.settings_section_experimental_features)
+        SettingsSection.WEAR_OS -> stringResource(R.string.settings_section_wear)
         SettingsSection.ACCOUNTS -> stringResource(R.string.settings_section_accounts)
         SettingsSection.DATA_ABOUT -> stringResource(R.string.settings_section_about)
     }
@@ -1071,6 +1090,7 @@ private fun SettingsDetail(
                     onEditAccent = onEditAccent,
                     onCloud = onCloud,
                 )
+                SettingsSection.WEAR_OS -> wearOsDetail(viewModel)
                 SettingsSection.ACCOUNTS -> accountsDetail(viewModel, onLogout)
                 SettingsSection.DATA_ABOUT -> dataAboutDetail(
                     onHomework = onHomework,
@@ -1598,6 +1618,89 @@ private fun androidx.compose.foundation.lazy.LazyListScope.blurOptionsDetail(
             )
         }
         RoundedCardContainer { TransitionRows() }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.wearOsDetail(
+    viewModel: SettingsViewModel,
+) {
+    item {
+        SettingsSectionHeader(text = stringResource(R.string.settings_wear_sync_title))
+        @Composable
+        fun SyncRows() {
+            val context = LocalContext.current
+            val activeProfile by viewModel.activeProfile.collectAsState()
+            val account = activeProfile?.let { "${it.username}@${it.subdomain}" }
+
+            SettingsInfoRow(
+                title = stringResource(R.string.settings_wear_watch_app),
+                description = stringResource(R.string.settings_wear_watch_app_desc),
+                icon = Icons.Rounded.Watch,
+            )
+            SettingsInfoRow(
+                title = stringResource(R.string.settings_wear_sync),
+                description = stringResource(R.string.settings_wear_sync_desc),
+                icon = Icons.Rounded.Sync,
+            )
+            SettingsInfoRow(
+                title = stringResource(R.string.settings_wear_account),
+                description = account ?: stringResource(R.string.settings_wear_no_account),
+                icon = Icons.Rounded.Person,
+            )
+            SettingsNavigationRow(
+                title = stringResource(R.string.settings_wear_copy_account),
+                description = stringResource(R.string.settings_wear_copy_account_desc),
+                icon = Icons.Rounded.ContentCopy,
+                enabled = account != null,
+                onClick = {
+                    val value = account ?: return@SettingsNavigationRow
+                    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(
+                        android.content.ClipData.newPlainText("EduPage", value)
+                    )
+                    android.widget.Toast.makeText(
+                        context,
+                        context.getString(R.string.settings_wear_copy_done),
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                },
+            )
+            SettingsNavigationRow(
+                title = stringResource(R.string.settings_wear_share),
+                description = stringResource(R.string.settings_wear_share_desc),
+                icon = Icons.Rounded.Share,
+                onClick = {
+                    val value = account ?: context.getString(R.string.settings_wear_no_account)
+                    val text = context.getString(R.string.settings_wear_share_text, value)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.settings_wear_share_title))
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    runCatching {
+                        context.startActivity(Intent.createChooser(send, null))
+                    }
+                },
+            )
+        }
+        RoundedCardContainer { SyncRows() }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_section_wear_compat))
+        RoundedCardContainer {
+            SettingsInfoRow(
+                title = stringResource(R.string.settings_wear_features),
+                description = stringResource(R.string.settings_wear_features_desc),
+                icon = Icons.Rounded.List,
+            )
+            SettingsInfoRow(
+                title = stringResource(R.string.settings_wear_requirements),
+                description = stringResource(R.string.settings_wear_requirements_desc),
+                icon = Icons.Rounded.Info,
+            )
+        }
     }
 }
 
