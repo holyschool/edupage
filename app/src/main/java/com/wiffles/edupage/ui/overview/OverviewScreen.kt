@@ -664,6 +664,7 @@ private fun TimetableCardContent(
             Spacer(Modifier.height(10.dp))
             OverviewTimetableGrid(
                 lessons = lessons,
+                eventSegments = plan.eventSegments,
                 currentLesson = currentLesson,
                 nextLesson = nextLesson,
             )
@@ -922,21 +923,50 @@ private fun CompactLessonRow(
     }
 }
 
+/** One cell of the overview period grid; events can own a run of period columns. */
+private data class OverviewGridSlot(val lesson: Lesson, val periods: List<Int>)
+
 @Composable
 private fun OverviewTimetableGrid(
     lessons: List<Lesson>,
+    eventSegments: Map<Lesson, List<Lesson>>,
     currentLesson: Lesson?,
     nextLesson: Lesson?,
 ) {
-    // Only periods that actually have a lesson are shown, so free periods (long breaks) do
-    // not take up a column and the day packs tightly enough to fit a full 9-period day.
-    val columns = lessons
-        .filter { (it.period ?: 0) > 0 }
-        .sortedBy { it.period }
-    if (columns.isEmpty()) return
+    // A multi-period event replaces one placeholder per period, so give it the same number of
+    // columns as the lessons it stands in for instead of a single cramped cell.
+    val eventColumns = remember(lessons, eventSegments) {
+        eventSegments.mapNotNull { (row, segments) ->
+            val periods = segments
+                .mapNotNull { it.period }
+                .filter { it > 0 }
+                .distinct()
+                .sorted()
+            if (periods.isEmpty()) null else row to periods
+        }.toMap()
+    }
+    val claimedPeriods = remember(eventColumns) { eventColumns.values.flatten().toSet() }
+
+    val slots = remember(lessons, eventColumns, claimedPeriods) {
+        val ordered = lessons.filter { (it.period ?: 0) > 0 }.sortedBy { it.period }
+        val emittedEvents = mutableSetOf<Lesson>()
+        buildList {
+            ordered.forEach { lesson ->
+                val periods = eventColumns[lesson]
+                if (periods != null) {
+                    if (emittedEvents.add(lesson)) add(OverviewGridSlot(lesson, periods))
+                } else if (lesson.period !in claimedPeriods) {
+                    add(OverviewGridSlot(lesson, listOf(lesson.period!!)))
+                }
+            }
+        }
+    }
+    if (slots.isEmpty()) return
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val count = columns.size
+        // Only periods that actually have a lesson are shown, so free periods (long breaks) do
+        // not take up a column and the day packs tightly enough to fit a full 9-period day.
+        val count = slots.sumOf { it.periods.size }
         val columnWidth = (maxWidth / count).coerceAtLeast(30.dp)
         val scrollable = columnWidth * count > maxWidth
         val scrollState = rememberScrollState()
@@ -948,14 +978,26 @@ private fun OverviewTimetableGrid(
             .then(if (scrollable) Modifier.horizontalScroll(scrollState) else Modifier)
 
         Row(modifier = rowModifier) {
-            columns.forEachIndexed { index, lesson ->
+            slots.forEachIndexed { index, slot ->
+                val span = slot.periods.size
                 PeriodCell(
-                    lesson = lesson,
-                    width = columnWidth,
-                    isCurrent = lesson == currentLesson,
-                    isNext = lesson == nextLesson && currentLesson == null,
+                    lesson = slot.lesson,
+                    width = columnWidth * span,
+                    periodLabel = if (span > 1) {
+                        "${slot.periods.first()}.–${slot.periods.last()}."
+                    } else {
+                        "${slot.periods.first()}."
+                    },
+                    name = if (span > 1) {
+                        slot.lesson.curriculum?.takeIf { it.isNotBlank() }
+                            ?: lessonShortName(slot.lesson)
+                    } else {
+                        lessonShortName(slot.lesson)
+                    },
+                    isCurrent = slot.lesson == currentLesson,
+                    isNext = slot.lesson == nextLesson && currentLesson == null,
                 )
-                if (index < columns.lastIndex) {
+                if (index < slots.lastIndex) {
                     VerticalDivider(
                         modifier = Modifier.height(72.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -970,6 +1012,8 @@ private fun OverviewTimetableGrid(
 private fun PeriodCell(
     lesson: Lesson,
     width: Dp,
+    periodLabel: String = "${lesson.period}.",
+    name: String = lessonShortName(lesson),
     isCurrent: Boolean,
     isNext: Boolean,
 ) {
@@ -1004,14 +1048,14 @@ private fun PeriodCell(
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text       = "${lesson.period}.",
+            text       = periodLabel,
             style      = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color      = primaryColor.copy(alpha = 0.75f),
         )
         Spacer(Modifier.height(3.dp))
         Text(
-            text       = lessonShortName(lesson),
+            text       = name,
             style      = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color      = primaryColor,
