@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -142,9 +143,9 @@ import com.wiffles.edupage.data.LessonGrouping
 import com.wiffles.edupage.data.MotionBlurScope
 import com.wiffles.edupage.data.MotionBlurStrength
 import com.wiffles.edupage.data.DarkModePreference
-import com.wiffles.edupage.ui.core.cards.FeatureCard
 import com.wiffles.edupage.ui.core.cards.IconToggleItem
 import com.wiffles.edupage.ui.core.cards.PastelIcon
+import com.wiffles.edupage.ui.core.cards.pastelPair
 import com.wiffles.edupage.ui.core.cards.SettingsNavigationRow
 import com.wiffles.edupage.ui.core.cards.SettingsSelectRow
 import com.wiffles.edupage.ui.about.WhatsNewCenter
@@ -156,9 +157,9 @@ import com.wiffles.edupage.ui.update.UpdateCheckSheet
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
-import com.wiffles.edupage.ui.transitions.PixelBackTransition
+import com.wiffles.edupage.ui.transitions.BackToHomeTransition
 import com.wiffles.edupage.ui.transitions.ScreenSurface
-import com.wiffles.edupage.ui.transitions.rememberPixelBackState
+import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
 import com.wiffles.edupage.ui.subjects.SubjectIconEditorSheet
 import com.wiffles.edupage.ui.subjects.SubjectIconsOverviewSheet
 import com.wiffles.edupage.network.AiAnswerStyle
@@ -257,9 +258,9 @@ private fun LargeSettingsCard(
     shape: Shape = RoundedCornerShape(24.dp),
     checked: Boolean? = null,
     onCheckedChange: (Boolean) -> Unit = {},
-    contentColor: androidx.compose.ui.graphics.Color =
-        MaterialTheme.colorScheme.primaryContainer,
 ) {
+    val darkTheme = isSystemInDarkTheme()
+    val (cardColor, iconColor) = remember(title, darkTheme) { pastelPair(title, darkTheme) }
     Surface(
         onClick = onClick,
         modifier = modifier
@@ -278,14 +279,14 @@ private fun LargeSettingsCard(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
-                    .background(contentColor),
+                    .background(cardColor),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = iconColor,
                 )
             }
             Spacer(modifier = Modifier.width(16.dp))
@@ -384,11 +385,11 @@ fun SettingsScreen(
     // Both handlers are composed after MainScreen's, so they own the system gesture while a
     // submenu or detail page is open; otherwise MainScreen closes the whole Settings panel.
     // detailBack is composed last and therefore wins while a detail page is on top.
-    val categoryBack = rememberPixelBackState(
+    val categoryBack = rememberBackToHomeState(
         enabled = openCategory != null,
         onBack = { openCategory = null },
     )
-    val detailBack = rememberPixelBackState(
+    val detailBack = rememberBackToHomeState(
         enabled = openSection != null,
         onBack = { closeDetail() },
     )
@@ -463,10 +464,9 @@ fun SettingsScreen(
             Unit
         }
 
-        PixelBackTransition(
+        BackToHomeTransition(
             visible = openCategory != null,
             back = categoryBack,
-            motionBlur = false,
         ) {
             openCategory?.let { category ->
                 SettingsCategoryScreen(
@@ -522,10 +522,9 @@ fun SettingsScreen(
             }
         }
 
-        PixelBackTransition(
+        BackToHomeTransition(
             visible = openSection != null,
             back = detailBack,
-            motionBlur = false,
         ) {
             openSection?.let { section ->
                 SettingsDetail(

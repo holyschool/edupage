@@ -19,33 +19,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.wiffles.edupage.ui.modifiers.transitionMotionBlur
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 
-/** Raw system predictive-back progress, mirroring NavHost's own back-event state. */
-class PixelBackState internal constructor(
+/** Raw system predictive-back progress for a single page. */
+class BackToHomeState internal constructor(
     val progress: State<Float>,
     val active: State<Boolean>,
-    val swipeEdge: State<Int?>,
 )
 
 /**
- * Registers one system predictive-back gesture for the current page. [onBack] runs only when the
- * gesture is committed; a cancelled gesture leaves the page where it is.
+ * Registers one system back gesture. [onBack] runs only when the gesture is committed; a cancelled
+ * gesture leaves the page untouched.
  */
 @Composable
-fun rememberPixelBackState(
+fun rememberBackToHomeState(
     enabled: Boolean,
     onBack: () -> Unit,
-): PixelBackState {
+): BackToHomeState {
     val progress = remember { mutableFloatStateOf(0f) }
     val active = remember { mutableStateOf(false) }
-    val swipeEdge = remember { mutableStateOf<Int?>(null) }
     val latestOnBack = rememberUpdatedState(onBack)
 
     PredictiveBackHandler(enabled = enabled) { events ->
@@ -53,37 +49,32 @@ fun rememberPixelBackState(
             events.collect { event ->
                 active.value = true
                 progress.value = event.progress
-                swipeEdge.value = event.swipeEdge
             }
             active.value = false
             latestOnBack.value()
         } catch (_: CancellationException) {
             active.value = false
         }
-        swipeEdge.value = null
     }
 
-    return remember {
-        PixelBackState(progress, active, swipeEdge)
-    }
+    return remember { BackToHomeState(progress, active) }
 }
 
 /**
- * System back-to-home style page transition. The [SeekableTransitionState] is seeked directly from
- * the gesture progress, so the [enterTransition]/[popExitTransition] specs follow the finger
- * instead of running as a separate animation on top of a preview.
+ * The stock full-screen predictive-back motion: the outgoing page shrinks into a rounded card and
+ * fades through by the commit threshold while the incoming page scales down into place. The
+ * transition is seeked straight from the gesture, so it follows the finger instead of replaying a
+ * separate animation on release.
  */
 @OptIn(ExperimentalTransitionApi::class)
 @Composable
-fun PixelBackTransition(
+fun BackToHomeTransition(
     visible: Boolean,
-    back: PixelBackState,
-    motionBlur: Boolean = true,
+    back: BackToHomeState,
     content: @Composable () -> Unit,
 ) {
     val transitionState = remember { SeekableTransitionState(visible) }
-    val transition = rememberTransition(transitionState, label = "pixelBackPage")
-    val marginPx = with(LocalDensity.current) { 8.dp.toPx() }
+    val transition = rememberTransition(transitionState, label = "backToHomePage")
 
     LaunchedEffect(visible) {
         if (!back.active.value && transitionState.currentState != visible) {
@@ -93,13 +84,13 @@ fun PixelBackTransition(
 
     LaunchedEffect(back.progress.value) {
         if (back.active.value) {
-            // Match SystemUI: the preview moves most at the start of the gesture, then decelerates.
-            transitionState.seekTo(PredictiveBackPreviewEasing.transform(back.progress.value), false)
+            // Standard decelerate: most of the movement happens at the start of the gesture.
+            transitionState.seekTo(BackPreviewEasing.transform(back.progress.value), false)
         }
     }
 
-    // A cancelled gesture leaves the transition seeked part way to the popped state. Animate the
-    // fraction back to zero, then snap to the still-current page, exactly as NavHost does.
+    // A cancelled gesture leaves the transition seeked part way. Return the fraction to zero,
+    // then snap back to the page that was never dismissed.
     LaunchedEffect(back.active.value, visible) {
         if (!back.active.value && transitionState.currentState == visible &&
             transitionState.fraction != 0f
@@ -124,11 +115,10 @@ fun PixelBackTransition(
 
     transition.AnimatedContent(
         transitionSpec = {
-            val edge = back.swipeEdge.value
             if (targetState) {
-                enterTransition() togetherWith exitTransition(edge, marginPx)
+                enterTransition() togetherWith exitTransition()
             } else {
-                popEnterTransition() togetherWith popExitTransition(edge, marginPx)
+                popEnterTransition() togetherWith popExitTransition()
             }
         },
     ) { showing ->
@@ -136,7 +126,6 @@ fun PixelBackTransition(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    // The receding page becomes a rounded card, like the system's back-to-home.
                     .graphicsLayer {
                         val receding = transitionState.currentState && !transitionState.targetState
                         val appearing = !transitionState.currentState && transitionState.targetState
@@ -152,14 +141,7 @@ fun PixelBackTransition(
                         } else {
                             clip = false
                         }
-                    }
-                    .then(
-                        if (motionBlur) {
-                            Modifier.transitionMotionBlur(progress01 = transitionState.fraction)
-                        } else {
-                            Modifier
-                        }
-                    ),
+                    },
             ) {
                 content()
             }

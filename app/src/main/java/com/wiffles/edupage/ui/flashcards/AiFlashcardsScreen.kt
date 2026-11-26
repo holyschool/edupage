@@ -1,6 +1,7 @@
 package com.wiffles.edupage.ui.flashcards
 
-import androidx.activity.compose.BackHandler
+import com.wiffles.edupage.ui.transitions.BackToHomeTransition
+import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -92,7 +93,10 @@ fun AiFlashcardsScreen(
     val haptics = rememberAppHaptics()
     val isOnline by ConnectivityObserver.isOnline.collectAsState()
 
-    BackHandler(enabled = activeDeck != null) { activeDeck = null }
+    val deckBack = rememberBackToHomeState(
+        enabled = activeDeck != null,
+        onBack = { activeDeck = null },
+    )
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -146,13 +150,15 @@ fun AiFlashcardsScreen(
             }
         }
 
-        activeDeck?.let { deck ->
-            StudyRunner(
-                deck = deck,
-                modifier = Modifier.fillMaxSize(),
-                onRecord = { known -> viewModel.recordProgress(deck.id, known) },
-                onExit = { activeDeck = null },
-            )
+        BackToHomeTransition(visible = activeDeck != null, back = deckBack) {
+            activeDeck?.let { deck ->
+                StudyRunner(
+                    deck = deck,
+                    modifier = Modifier.fillMaxSize(),
+                    onRecord = { known -> viewModel.recordProgress(deck.id, known) },
+                    onExit = { activeDeck = null },
+                )
+            }
         }
     }
 

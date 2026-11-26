@@ -1,6 +1,5 @@
 package com.wiffles.edupage.ui.main
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -8,14 +7,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -92,7 +86,7 @@ import com.wiffles.edupage.ui.messages.MessagesScreen
 import com.wiffles.edupage.ui.modifiers.OverlayTransition
 import com.wiffles.edupage.ui.modifiers.progressiveBottomBlur
 import com.wiffles.edupage.ui.transitions.ScreenSurface
-import com.wiffles.edupage.ui.transitions.rememberPixelBackState
+import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
 import com.wiffles.edupage.ui.overview.OverviewScreen
 import com.wiffles.edupage.ui.meals.MealsScreen
 import com.wiffles.edupage.ui.overview.OverviewViewModel
@@ -120,8 +114,6 @@ private fun tabList(mealsEnabled: Boolean): List<TabItem> = buildList {
         add(TabItem(R.string.tab_meals,     Icons.Rounded.Restaurant))
     }
 }
-
-private const val PUSH_DURATION = 320
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -354,9 +346,9 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         )
     }
 
-    // One system back gesture drives the topmost page's PixelPlayerOSS transition. The shared
-    // state is seeked by every visible page; only the one on top receives the commit.
-    val back = rememberPixelBackState(
+    // One system back gesture drives the topmost page's back-to-home transition. The shared state
+    // is seeked by every visible page; only the one on top receives the commit.
+    val back = rememberBackToHomeState(
         enabled = backEnabled,
         onBack = {
             when {
@@ -506,14 +498,11 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 )
             }
 
-            // Each page runs PixelPlayerOSS' transition; the shared back state is seeked by them all.
+            // Every full-screen page is wrapped in the same back-to-home transition.
             Box(modifier = Modifier.fillMaxSize()) {
             OverlayTransition(
                 back = back,
                 visible = showSettings,
-                // Settings is the heaviest panel in the app; skip the full-screen motion-blur
-                // shader for it so the slide/scale/fade stays at frame rate on mid-range devices.
-                motionBlur = false,
             ) {
                     SettingsScreen(
                         bottomPadding = innerPadding,
@@ -605,7 +594,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showAiChat,
-                motionBlur = false,
             ) {
                     com.wiffles.edupage.ui.chat.AiChatScreen(
                         onBack = { showAiChat = false },

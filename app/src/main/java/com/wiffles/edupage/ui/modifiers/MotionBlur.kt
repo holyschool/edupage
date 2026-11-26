@@ -22,8 +22,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
-import com.wiffles.edupage.ui.transitions.PixelBackState
-import com.wiffles.edupage.ui.transitions.PixelBackTransition
+import com.wiffles.edupage.ui.transitions.BackToHomeState
+import com.wiffles.edupage.ui.transitions.BackToHomeTransition
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import org.intellij.lang.annotations.Language
@@ -96,36 +96,6 @@ fun Modifier.transitionMotionBlur(progress01: Float): Modifier = composed {
         return@composed this
     }
     TransitionBlurEffect(modifier = this, progress01 = progress01)
-}
-
-/**
- * Motion blur for a live predictive-back gesture. [progress] is read in the draw phase, so the
- * shader follows the finger without recomposing the screen. Peaks mid-gesture like
- * [transitionMotionBlur] and disappears at both ends, and honours the predictive-back blur toggle.
- */
-fun Modifier.predictiveBackMotionBlur(progress: () -> Float): Modifier = composed {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-        return@composed this
-    }
-    val shader = remember { RuntimeShader(SWIPE_BLUR_AGSL) }
-    graphicsLayer {
-        if (!MotionBlurGate.forTransitions()) {
-            renderEffect = null
-            return@graphicsLayer
-        }
-        val p = progress().coerceIn(0f, 1f)
-        val peak = p * (1f - p) * 4f
-        if (peak > 0.02f) {
-            shader.setFloatUniform("resolution", size.width, size.height)
-            shader.setFloatUniform("swipeVelocity", peak * 1.6f)
-            shader.setFloatUniform("horizontal", 1.0f)
-            renderEffect = RenderEffect
-                .createRuntimeShaderEffect(shader, "composable")
-                .asComposeRenderEffect()
-        } else {
-            renderEffect = null
-        }
-    }
 }
 
 @Composable
@@ -210,12 +180,10 @@ fun <T> BlurStepTransition(
 @Composable
 fun OverlayTransition(
     visible: Boolean,
-    back: PixelBackState,
-    motionBlur: Boolean = true,
+    back: BackToHomeState,
     content: @Composable () -> Unit,
 ) {
-    // PixelPlayerOSS' transitions, seeked directly from the system back gesture.
-    PixelBackTransition(visible = visible, back = back, motionBlur = motionBlur, content = content)
+    BackToHomeTransition(visible = visible, back = back, content = content)
 }
 
 @Composable

@@ -65,6 +65,8 @@ import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.containers.SectionLabel
 import com.wiffles.edupage.network.AppUpdateInfo
 import com.wiffles.edupage.ui.playground.UiPlaygroundScreen
+import com.wiffles.edupage.ui.transitions.BackToHomeTransition
+import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
 import com.wiffles.edupage.ui.update.UpdateAvailableSheet
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import kotlinx.coroutines.launch
@@ -122,10 +124,13 @@ fun DeveloperOptionsScreen(
     var showPlayground by remember { mutableStateOf(false) }
     var showUpdatePreview by remember { mutableStateOf(false) }
 
-    androidx.activity.compose.BackHandler(enabled = showPlayground) {
-        haptics.virtualKey()
-        showPlayground = false
-    }
+    val playgroundBack = rememberBackToHomeState(
+        enabled = showPlayground,
+        onBack = {
+            haptics.virtualKey()
+            showPlayground = false
+        },
+    )
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -176,9 +181,10 @@ fun DeveloperOptionsScreen(
                 onDismiss = { showUpdatePreview = false },
             )
         }
-        if (showPlayground) {
-            UiPlaygroundScreen(onBack = { showPlayground = false })
-        } else {
+        BackToHomeTransition(visible = showPlayground, back = playgroundBack) {
+            if (showPlayground) UiPlaygroundScreen(onBack = { showPlayground = false })
+        }
+        if (!showPlayground) {
         Column(
             modifier = Modifier
                 .fillMaxSize()

@@ -8,8 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 /**
- * Opaque surface behind a pushed page. The system-style back animation reveals this screen as-is;
- * the receding page gets the rounded card treatment in [PixelBackTransition].
+ * Opaque surface behind a pushed page. Back-to-home reveals this screen as-is; the receding page
+ * gets the rounded card treatment in [BackToHomeTransition].
  */
 @Composable
 fun ScreenSurface(

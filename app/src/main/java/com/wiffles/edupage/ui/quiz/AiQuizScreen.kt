@@ -2,7 +2,8 @@
 
 package com.wiffles.edupage.ui.quiz
 
-import androidx.activity.compose.BackHandler
+import com.wiffles.edupage.ui.transitions.BackToHomeTransition
+import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -175,10 +176,13 @@ fun AiQuizScreen(
         }
     }
 
-    BackHandler(enabled = activeQuiz != null) {
-        viewModel.resetExplain()
-        activeQuiz = null
-    }
+    val quizBack = rememberBackToHomeState(
+        enabled = activeQuiz != null,
+        onBack = {
+            viewModel.resetExplain()
+            activeQuiz = null
+        },
+    )
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -280,30 +284,32 @@ fun AiQuizScreen(
             }
         }
 
-        activeQuiz?.let { quiz ->
-            QuizRunner(
-                quiz = quiz,
-                attempts = attemptsByQuiz[quiz.id].orEmpty(),
-                explainState = explainState,
-                modifier = Modifier.fillMaxSize(),
-                onRecord = { score, total, wrong, answers, durationMs ->
-                    viewModel.recordResult(quiz.id, score, total, wrong, answers, durationMs)
-                },
-                onGradeOpen = { items -> viewModel.gradeOpen(quiz, items) },
-                gradeError = { error -> viewModel.errorMessage(error) },
-                onExplain = { answers -> viewModel.explain(quiz, answers) },
-                onResetExplain = { viewModel.resetExplain() },
-                onPracticeMistakes = {
-                    viewModel.regenerate(quiz, focusWeak = true) { created -> activeQuiz = created }
-                },
-                onRefreshQuestions = {
-                    viewModel.regenerate(quiz, focusWeak = false) { created -> activeQuiz = created }
-                },
-                onExit = {
-                    viewModel.resetExplain()
-                    activeQuiz = null
-                },
-            )
+        BackToHomeTransition(visible = activeQuiz != null, back = quizBack) {
+            activeQuiz?.let { quiz ->
+                QuizRunner(
+                    quiz = quiz,
+                    attempts = attemptsByQuiz[quiz.id].orEmpty(),
+                    explainState = explainState,
+                    modifier = Modifier.fillMaxSize(),
+                    onRecord = { score, total, wrong, answers, durationMs ->
+                        viewModel.recordResult(quiz.id, score, total, wrong, answers, durationMs)
+                    },
+                    onGradeOpen = { items -> viewModel.gradeOpen(quiz, items) },
+                    gradeError = { error -> viewModel.errorMessage(error) },
+                    onExplain = { answers -> viewModel.explain(quiz, answers) },
+                    onResetExplain = { viewModel.resetExplain() },
+                    onPracticeMistakes = {
+                        viewModel.regenerate(quiz, focusWeak = true) { created -> activeQuiz = created }
+                    },
+                    onRefreshQuestions = {
+                        viewModel.regenerate(quiz, focusWeak = false) { created -> activeQuiz = created }
+                    },
+                    onExit = {
+                        viewModel.resetExplain()
+                        activeQuiz = null
+                    },
+                )
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package com.wiffles.edupage.ui.homework
 
-import androidx.activity.compose.BackHandler
+import com.wiffles.edupage.ui.transitions.BackToHomeTransition
+import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -148,45 +149,47 @@ fun LocalHomeworkScreen(
     }
     val edupageSubjects by viewModel.subjects.collectAsState()
 
-    BackHandler(enabled = editing != null) {
-        editing = null
-    }
+    val editorBack = rememberBackToHomeState(
+        enabled = editing != null,
+        onBack = { editing = null },
+    )
 
-    when {
-        editing != null -> HomeworkEditorScreen(
-            initial = editing,
-            existingSubjects = existingSubjects,
-            eduSubjects = edupageSubjects,
-            onDismiss = { editing = null },
-            onSave = { item ->
-                viewModel.addOrUpdate(item)
-                editing = null
+    Box(Modifier.fillMaxSize()) {
+        HomeworkListScreen(
+            items = items,
+            onBack = onBack,
+            onCreate = {
+                haptics.virtualKey()
+                creating = true
             },
-            onDelete = { id ->
-                viewModel.remove(id)
-                editing = null
-            },
+            onEdit = { editing = it },
+            onToggle = { viewModel.toggleDone(it) },
+            onDelete = { viewModel.remove(it) },
         )
-
-        else -> {
-            HomeworkListScreen(
-                items = items,
-                onBack = onBack,
-                onCreate = {
-                    haptics.virtualKey()
-                    creating = true
+        if (creating) {
+            HomeworkCreateWizard(
+                existingSubjects = (edupageSubjects + existingSubjects).distinct().sorted(),
+                onDismiss = { creating = false },
+                onSave = { item ->
+                    viewModel.addOrUpdate(item)
+                    creating = false
                 },
-                onEdit = { editing = it },
-                onToggle = { viewModel.toggleDone(it) },
-                onDelete = { viewModel.remove(it) },
             )
-            if (creating) {
-                HomeworkCreateWizard(
-                    existingSubjects = (edupageSubjects + existingSubjects).distinct().sorted(),
-                    onDismiss = { creating = false },
-                    onSave = { item ->
-                        viewModel.addOrUpdate(item)
-                        creating = false
+        }
+        BackToHomeTransition(visible = editing != null, back = editorBack) {
+            editing?.let { item ->
+                HomeworkEditorScreen(
+                    initial = item,
+                    existingSubjects = existingSubjects,
+                    eduSubjects = edupageSubjects,
+                    onDismiss = { editing = null },
+                    onSave = { saved ->
+                        viewModel.addOrUpdate(saved)
+                        editing = null
+                    },
+                    onDelete = { id ->
+                        viewModel.remove(id)
+                        editing = null
                     },
                 )
             }
