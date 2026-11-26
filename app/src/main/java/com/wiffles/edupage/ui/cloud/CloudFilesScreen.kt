@@ -20,26 +20,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -69,7 +71,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.edupage.api.model.EduCloudFile
 import com.wiffles.edupage.R
 import com.wiffles.edupage.data.CloudFileStore
-import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
+import com.wiffles.edupage.ui.core.buttons.buttonGroupShape
+import com.wiffles.edupage.ui.core.cards.PastelIcon
+import com.wiffles.edupage.ui.theme.ExpressiveCardShape
+import com.wiffles.edupage.ui.theme.expressiveMessageShapeFor
 import com.wiffles.edupage.ui.util.ShimmerBox
 import com.wiffles.edupage.ui.util.ThumbnailImage
 import com.wiffles.edupage.ui.util.rememberAppHaptics
@@ -106,12 +111,15 @@ fun CloudFilesScreen(
                     Text(
                         text = stringResource(R.string.cloud_title),
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = { haptics.virtualKey(); onBack() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                        )
                     }
                 },
                 actions = {
@@ -122,7 +130,7 @@ fun CloudFilesScreen(
                             Icon(
                                 imageVector = if (galleryMode) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
                                 contentDescription = stringResource(
-                                    if (galleryMode) R.string.cloud_view_list else R.string.cloud_view_gallery
+                                    if (galleryMode) R.string.cloud_view_list else R.string.cloud_view_gallery,
                                 ),
                             )
                         }
@@ -139,76 +147,95 @@ fun CloudFilesScreen(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surface
-                )
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                ),
             )
-        }
+        },
     ) { paddingValues ->
         when (val state = uiState) {
             is CloudUiState.Loading -> Skeleton(Modifier.fillMaxSize().padding(paddingValues))
-            is CloudUiState.Error -> ErrorState(state.message, { viewModel.refresh() }, Modifier.fillMaxSize().padding(paddingValues))
+            is CloudUiState.Error -> ErrorState(
+                message = state.message,
+                onRetry = { viewModel.refresh() },
+                modifier = Modifier.fillMaxSize().padding(paddingValues),
+            )
             is CloudUiState.Success -> {
                 if (state.files.isEmpty()) {
-                    Box(Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Rounded.Cloud, contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
-                            Spacer(Modifier.height(12.dp))
-                            Text(stringResource(R.string.cloud_empty),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
-                        }
-                    }
+                    EmptyState(
+                        modifier = Modifier.fillMaxSize().padding(paddingValues),
+                        onUpload = { haptics.virtualKey(); picker.launch(arrayOf("*/*")) },
+                    )
                 } else if (galleryMode) {
                     val images = state.files.filter {
                         it.fileName.isImageFileName() && it.uploadPath.isNotBlank()
                     }
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxSize().padding(paddingValues),
-                        contentPadding = PaddingValues(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        items(images, key = { CloudFileStore.keyOf(it) }) { file ->
-                            CloudGalleryCell(
-                                file = file,
-                                opening = state.openingId == file.fileId,
-                                onOpen = { haptics.virtualKey(); viewModel.open(file) },
-                            )
+                    Column(Modifier.fillMaxSize().padding(paddingValues)) {
+                        if (state.isRefreshing) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            itemsIndexed(images, key = { _, file -> CloudFileStore.keyOf(file) }) { index, file ->
+                                CloudGalleryCell(
+                                    file = file,
+                                    index = index,
+                                    opening = state.openingId == file.fileId,
+                                    onOpen = { haptics.virtualKey(); viewModel.open(file) },
+                                )
+                            }
                         }
                     }
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().padding(paddingValues),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        if (state.isRefreshing) {
+                            item(key = "cloud-refreshing") {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                        item(key = "cloud-overview") {
+                            CloudOverview(
+                                files = state.files,
+                                onUpload = { haptics.virtualKey(); picker.launch(arrayOf("*/*")) },
+                            )
+                        }
                         if (state.uploading) {
                             item(key = "cloud-uploading") {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.Center,
                                 ) {
                                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(12.dp))
-                                    Text(stringResource(R.string.cloud_upload), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        text = stringResource(R.string.cloud_upload),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
                         item(key = "cloud-files-${state.files.size}") {
-                            RoundedCardContainer {
-                                state.files.forEach { file ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                state.files.forEachIndexed { index, file ->
                                     key(CloudFileStore.keyOf(file)) {
                                         CloudFileRow(
                                             file = file,
+                                            index = index,
+                                            count = state.files.size,
                                             deleting = state.deletingId == CloudFileStore.keyOf(file),
                                             opening = state.openingId == file.fileId,
                                             onOpen = { viewModel.open(file) },
                                             onCopy = { haptics.virtualKey(); viewModel.copyLink(file) },
-                                            onDelete = { confirmDelete = file }
+                                            onDelete = { confirmDelete = file },
                                         )
                                     }
                                 }
@@ -233,14 +260,65 @@ fun CloudFilesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.cloud_cancel)) }
-            }
+            },
         )
+    }
+}
+
+@Composable
+private fun CloudOverview(
+    files: List<EduCloudFile>,
+    onUpload: () -> Unit,
+) {
+    val images = files.count { it.fileName.isImageFileName() }
+    Surface(
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            PastelIcon(
+                icon = Icons.Rounded.Cloud,
+                key = "cloud-overview",
+                containerSize = 54.dp,
+                iconSize = 27.dp,
+                shape = expressiveMessageShapeFor(1),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.cloud_summary, files.size, images),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.cloud_title),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                )
+            }
+            FilledTonalButton(onClick = onUpload) {
+                Icon(
+                    imageVector = Icons.Rounded.Upload,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.cloud_upload))
+            }
+        }
     }
 }
 
 @Composable
 private fun CloudFileRow(
     file: EduCloudFile,
+    index: Int,
+    count: Int,
     deleting: Boolean,
     opening: Boolean,
     onOpen: () -> Unit,
@@ -249,50 +327,74 @@ private fun CloudFileRow(
 ) {
     val haptics = rememberAppHaptics()
     val busy = deleting || opening
+    val shape = buttonGroupShape(index = index, count = count, outerRadius = 26.dp, innerRadius = 12.dp)
+    val extension = file.fileName.substringAfterLast('.', "").uppercase()
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceBright,
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .clip(shape)
                 .clickable(enabled = !busy) { haptics.virtualKey(); onOpen() }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (file.fileName.isImageFileName() && file.uploadPath.isNotBlank()) {
                 ThumbnailImage(
                     cacheKey = "cloud:" + CloudFileStore.keyOf(file),
                     remotePath = file.uploadPath,
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(8.dp)),
+                        .size(46.dp)
+                        .clip(expressiveMessageShapeFor(index)),
                 )
             } else {
-                Icon(Icons.Rounded.InsertDriveFile, contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                PastelIcon(
+                    icon = Icons.Rounded.InsertDriveFile,
+                    key = file.fileName.ifBlank { file.fileId },
+                    containerSize = 46.dp,
+                    iconSize = 23.dp,
+                    shape = expressiveMessageShapeFor(index),
+                )
             }
-            Text(
-                text = file.fileName.ifBlank { file.fileId },
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = file.fileName.ifBlank { file.fileId },
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (extension.isNotBlank()) {
+                    Text(
+                        text = extension,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             when {
                 deleting || opening -> {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 }
                 else -> {
                     IconButton(onClick = onCopy) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.cloud_copy_link),
-                            tint = MaterialTheme.colorScheme.primary)
+                        Icon(
+                            Icons.Rounded.ContentCopy,
+                            contentDescription = stringResource(R.string.cloud_copy_link),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                     }
                     IconButton(onClick = { haptics.virtualKey(); onDelete() }) {
-                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.cloud_delete_action),
-                            tint = MaterialTheme.colorScheme.error)
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = stringResource(R.string.cloud_delete_action),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
                     }
                 }
             }
@@ -303,13 +405,14 @@ private fun CloudFileRow(
 @Composable
 private fun CloudGalleryCell(
     file: EduCloudFile,
+    index: Int,
     opening: Boolean,
     onOpen: () -> Unit,
 ) {
     Box(
         modifier = Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(expressiveMessageShapeFor(index))
             .clickable { onOpen() },
         contentAlignment = Alignment.Center,
     ) {
@@ -351,22 +454,71 @@ private fun queryFileName(context: android.content.Context, uri: android.net.Uri
 }
 
 @Composable
+private fun EmptyState(modifier: Modifier = Modifier, onUpload: () -> Unit) {
+    val haptics = rememberAppHaptics()
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        PastelIcon(
+            icon = Icons.Rounded.Cloud,
+            key = "cloud-empty",
+            containerSize = 96.dp,
+            iconSize = 44.dp,
+            shape = expressiveMessageShapeFor(0),
+        )
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.cloud_empty),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 32.dp),
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(
+            onClick = { haptics.virtualKey(); onUpload() },
+            shape = RoundedCornerShape(percent = 50),
+            modifier = Modifier.height(52.dp),
+        ) {
+            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.cloud_upload_action),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val haptics = rememberAppHaptics()
     Box(modifier, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-            Icon(Icons.Rounded.Warning, contentDescription = null,
-                tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(48.dp))
-            Spacer(Modifier.height(12.dp))
-            Text(message, color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+            PastelIcon(
+                icon = Icons.Rounded.Warning,
+                key = "cloud-error",
+                containerSize = 88.dp,
+                iconSize = 40.dp,
+                shape = expressiveMessageShapeFor(13),
+            )
             Spacer(Modifier.height(16.dp))
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(20.dp))
             Button(
                 onClick = { haptics.virtualKey(); onRetry() },
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(percent = 50),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
+                    .height(56.dp),
             ) {
                 Text(
                     text = stringResource(R.string.cloud_retry),
@@ -386,18 +538,41 @@ private fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier 
 
 @Composable
 private fun Skeleton(modifier: Modifier = Modifier) {
-    Column(modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        repeat(6) {
-            Surface(
-                Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceBright,
-            ) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ShimmerBox(Modifier.size(28.dp), height = 28.dp, cornerRadius = 8.dp)
-                    ShimmerBox(Modifier.weight(1f), height = 16.dp, cornerRadius = 8.dp)
+    Column(
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = ExpressiveCardShape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                ShimmerBox(Modifier.size(54.dp), height = 54.dp, cornerRadius = 20.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ShimmerBox(Modifier.fillMaxWidth(0.55f), height = 16.dp)
+                    ShimmerBox(Modifier.fillMaxWidth(0.3f), height = 11.dp)
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            repeat(6) {
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceBright,
+                ) {
+                    Row(
+                        Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ShimmerBox(Modifier.size(46.dp), height = 46.dp, cornerRadius = 18.dp)
+                        ShimmerBox(Modifier.weight(1f), height = 16.dp, cornerRadius = 8.dp)
+                    }
                 }
             }
         }
     }
 }
-

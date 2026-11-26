@@ -212,28 +212,61 @@ private val HtmlLinkRegex = Regex(
 )
 private val HtmlBreakRegex = Regex("<\\s*br\\s*/?\\s*>", RegexOption.IGNORE_CASE)
 private val HtmlBlockEndRegex = Regex("</\\s*(p|div|li|tr|h[1-6])\\s*>", RegexOption.IGNORE_CASE)
+private val HtmlBoldRegex = Regex(
+    "<(b|strong)\\b[^>]*>(.*?)</\\1\\s*>",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+)
+private val HtmlItalicRegex = Regex(
+    "<(i|em)\\b[^>]*>(.*?)</\\1\\s*>",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+)
+private val HtmlStrikeRegex = Regex(
+    "<(s|strike|del)\\b[^>]*>(.*?)</\\1\\s*>",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+)
+
+/** Wraps nested emphasis in Markdown, repeating until no tag pairs remain. */
+private fun String.replaceEmphasis(regex: Regex, mark: String): String {
+    var current = this
+    repeat(6) {
+        val next = regex.replace(current) { m -> "$mark${m.groupValues[2]}$mark" }
+        if (next == current) return current
+        current = next
+    }
+    return current
+}
 
 /**
  * Turns the HTML fragment EduPage stores for messages into the Markdown subset understood
- * by [MarkdownMessage]: links are preserved, `<br>`/paragraph breaks become newlines and the
- * remaining tags are stripped.
+ * by [MarkdownMessage]: links and emphasis are preserved, `<br>`/paragraph breaks become
+ * newlines and the remaining tags are stripped.
  */
-private fun String.unescapeHtml(): String = this
-    .replace(HtmlLinkRegex) { m ->
+private fun String.unescapeHtml(markdown: Boolean = true): String {
+    val withLinks = replace(HtmlLinkRegex) { m ->
         val label = m.groupValues[2].replace(HtmlTagRegex, "").trim()
         "[$label](${m.groupValues[1]})"
     }
-    .replace(HtmlBreakRegex, "\n")
-    .replace(HtmlBlockEndRegex, "\n\n")
-    .replace(HtmlTagRegex, "")
-    .replace("&lt;", "<")
-    .replace("&gt;", ">")
-    .replace("&quot;", "\"")
-    .replace("&#39;", "'")
-    .replace("&amp;", "&")
-    .replace("&nbsp;", " ")
-    .replace(Regex("\n{3,}"), "\n\n")
-    .trim()
+    val withEmphasis = if (markdown) {
+        withLinks
+            .replaceEmphasis(HtmlBoldRegex, "**")
+            .replaceEmphasis(HtmlItalicRegex, "*")
+            .replaceEmphasis(HtmlStrikeRegex, "~~")
+    } else {
+        withLinks
+    }
+    return withEmphasis
+        .replace(HtmlBreakRegex, "\n")
+        .replace(HtmlBlockEndRegex, "\n\n")
+        .replace(HtmlTagRegex, "")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+        .replace("&nbsp;", " ")
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -243,6 +276,7 @@ fun MessagesScreen(
 ) {
     val uiState         by viewModel.uiState.collectAsState()
     val recipientsState by viewModel.recipientsState.collectAsState()
+    val batchGroupsState by viewModel.batchGroupsState.collectAsState()
     val importedHomework by viewModel.importedHomework.collectAsState()
     val viewMode        by viewModel.viewModeFlow.collectAsState(initial = MessagesViewMode.DEFAULT)
     val priorityMessages by viewModel.priorityFlow.collectAsState(initial = false)
@@ -286,6 +320,7 @@ fun MessagesScreen(
     var searchQuery    by remember { mutableStateOf("") }
     var showSearch     by remember { mutableStateOf(false) }
     var starredOnly    by remember { mutableStateOf(false) }
+    var sentByMeOnly   by remember { mutableStateOf(false) }
     var debouncedQuery by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
@@ -353,7 +388,7 @@ fun MessagesScreen(
                     }
 
                     if (uiState is MessagesUiState.Success) {
-                        val hasActiveFilters = selectedFilter != null || unreadOnly || starredOnly
+                        val hasActiveFilters = selectedFilter != null || unreadOnly || starredOnly || sentByMeOnly
                         FilledTonalIconButton(
                             onClick = {
                                 haptics.virtualKey()
@@ -454,7 +489,7 @@ fun MessagesScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (uiState is MessagesUiState.Success) {
-                        val hasActiveFilters = selectedFilter != null || unreadOnly || starredOnly
+                        val hasActiveFilters = selectedFilter != null || unreadOnly || starredOnly || sentByMeOnly
                         AnimatedVisibility(
                             visible = hasActiveFilters,
                             enter = fadeIn(tween(150)) + expandVertically(tween(150)),
@@ -464,13 +499,16 @@ fun MessagesScreen(
                                 selectedFilter = selectedFilter,
                                 unreadOnly = unreadOnly,
                                 starredOnly = starredOnly,
+                                sentByMeOnly = sentByMeOnly,
                                 onClearType = { selectedFilter = null },
                                 onToggleUnread = { unreadOnly = !unreadOnly },
                                 onToggleStarred = { starredOnly = !starredOnly },
+                                onToggleSentByMe = { sentByMeOnly = !sentByMeOnly },
                                 onClearAll = {
                                     selectedFilter = null
                                     unreadOnly = false
                                     starredOnly = false
+                                    sentByMeOnly = false
                                 },
                             )
                         }
@@ -568,6 +606,7 @@ fun MessagesScreen(
                                 selectedFilter,
                                 starredOnly,
                                 unreadOnly,
+                                sentByMeOnly,
                                 debouncedQuery,
                             ) {
                                 // "Messages" is the default inbox view; choosing a specific
@@ -590,11 +629,19 @@ fun MessagesScreen(
                                 } else {
                                     byStarred
                                 }
-                                val q = debouncedQuery.trim().lowercase()
+                                val currentUserId = viewModel.getCurrentUserId()
+                            val bySentByMe = if (sentByMeOnly && currentUserId != null) {
+                                byUnread.filter { g ->
+                                    g.main.authorId?.removePrefix("-") == currentUserId.removePrefix("-")
+                                }
+                            } else {
+                                byUnread
+                            }
+                            val q = debouncedQuery.trim().lowercase()
                                 if (q.isBlank()) {
-                                    byUnread
+                                    bySentByMe
                                 } else {
-                                    byUnread.filter { g ->
+                                    bySentByMe.filter { g ->
                                         (g.main.title?.lowercase()?.contains(q) == true) ||
                                             (g.main.text?.lowercase()?.contains(q) == true) ||
                                             (g.main.authorName?.lowercase()?.contains(q) == true) ||
@@ -606,7 +653,7 @@ fun MessagesScreen(
                                     }
                                 }
                             }
-                            val showEmpty = searchGroups.isEmpty() && (debouncedQuery.isNotBlank() || unreadOnly || !state.canLoadMore)
+                            val showEmpty = searchGroups.isEmpty() && (debouncedQuery.isNotBlank() || unreadOnly || sentByMeOnly || !state.canLoadMore)
                             if (showEmpty) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                     Text(
@@ -781,14 +828,17 @@ fun MessagesScreen(
             selectedFilter = selectedFilter,
             unreadOnly = unreadOnly,
             starredOnly = starredOnly,
+            sentByMeOnly = sentByMeOnly,
             expressiveShapes = expressiveShapes,
             onSelectType = { selectedFilter = it },
             onToggleUnread = { unreadOnly = !unreadOnly },
             onToggleStarred = { starredOnly = !starredOnly },
+            onToggleSentByMe = { sentByMeOnly = !sentByMeOnly },
             onClearAll = {
                 selectedFilter = null
                 unreadOnly = false
                 starredOnly = false
+                sentByMeOnly = false
             },
             onDismiss = { showFilterSheet = false },
         )
@@ -797,6 +847,7 @@ fun MessagesScreen(
     if (showCompose) {
         ComposeScreen(
             recipientsState = recipientsState,
+            batchGroupsState = batchGroupsState,
             isSending = (uiState as? MessagesUiState.Success)?.isSending == true,
             sendError = (uiState as? MessagesUiState.Success)?.sendError,
             onDismiss = { showCompose = false; viewModel.clearSendError() },
@@ -810,6 +861,10 @@ fun MessagesScreen(
                         recipients, question, answers, anonymous, singleChoice, includeParents,
                     )
                 }
+                showCompose = false
+            },
+            onBatchSend = { recipientIds, body, important, files ->
+                viewModel.sendBatchMessage(recipientIds, body, important, files)
                 showCompose = false
             },
         )
@@ -862,9 +917,11 @@ private fun ActiveFilterChips(
     selectedFilter: Int?,
     unreadOnly: Boolean,
     starredOnly: Boolean,
+    sentByMeOnly: Boolean,
     onClearType: () -> Unit,
     onToggleUnread: () -> Unit,
     onToggleStarred: () -> Unit,
+    onToggleSentByMe: () -> Unit,
     onClearAll: () -> Unit,
 ) {
     val haptics = rememberAppHaptics()
@@ -947,6 +1004,33 @@ private fun ActiveFilterChips(
                 )
             }
         }
+        if (sentByMeOnly) {
+            item(key = "active_sent_by_me") {
+                FilterChip(
+                    selected = true,
+                    onClick = { haptics.virtualKey(); onToggleSentByMe() },
+                    label = { Text(stringResource(R.string.messages_filter_sent_by_me)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    trailingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceBright,
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
+                )
+            }
+        }
         item(key = "active_clear") {
             FilterChip(
                 selected = false,
@@ -967,10 +1051,12 @@ private fun FilterSheet(
     selectedFilter: Int?,
     unreadOnly: Boolean,
     starredOnly: Boolean,
+    sentByMeOnly: Boolean,
     expressiveShapes: Boolean,
     onSelectType: (Int?) -> Unit,
     onToggleUnread: () -> Unit,
     onToggleStarred: () -> Unit,
+    onToggleSentByMe: () -> Unit,
     onClearAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1046,6 +1132,12 @@ private fun FilterSheet(
                     title = stringResource(R.string.messages_filter_starred),
                     checked = starredOnly,
                     onCheckedChange = { onToggleStarred() },
+                )
+                IconToggleItem(
+                    icon = Icons.AutoMirrored.Filled.Send,
+                    title = stringResource(R.string.messages_filter_sent_by_me),
+                    checked = sentByMeOnly,
+                    onCheckedChange = { onToggleSentByMe() },
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -1300,18 +1392,17 @@ private fun LazyListScope.messageGroupCards(
     onLongPress: (MessageGroup) -> Unit,
     expressiveShapes: Boolean,
 ) {
-    rows.chunked(8).forEachIndexed { chunkIdx, chunk ->
-        item(key = "${keyPrefix}_$chunkIdx", contentType = "card") {
-            RoundedCardContainer(Modifier.animateItem()) {
-                chunk.forEach { row ->
-                    MessageItem(
-                        group = row.group,
-                        isUnread = row.isUnread,
-                        expressiveShapes = expressiveShapes,
-                        onClick = { onItemClick(row.group) },
-                        onLongClick = { onLongPress(row.group) },
-                    )
-                }
+    if (rows.isEmpty()) return
+    item(key = "${keyPrefix}_all", contentType = "card") {
+        RoundedCardContainer(Modifier.animateItem()) {
+            rows.forEach { row ->
+                MessageItem(
+                    group = row.group,
+                    isUnread = row.isUnread,
+                    expressiveShapes = expressiveShapes,
+                    onClick = { onItemClick(row.group) },
+                    onLongClick = { onLongPress(row.group) },
+                )
             }
         }
     }
@@ -1427,9 +1518,9 @@ private fun MessageItem(
     }
 
     val title = remember(event, typeLabel) {
-        val displayText = event.text?.unescapeHtml()
+        val displayText = event.text?.unescapeHtml(markdown = false)
         displayText?.takeIf { it.isNotBlank() }
-            ?: event.title?.unescapeHtml()?.takeIf { it.isNotBlank() }
+            ?: event.title?.unescapeHtml(markdown = false)?.takeIf { it.isNotBlank() }
             ?: typeLabel
     }
 

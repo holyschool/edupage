@@ -104,6 +104,10 @@ class Edupage(timeoutSeconds: Long = 15L) {
     suspend fun sendMessage(recipient: EduAccount, body: String, important: Boolean = false, files: List<EduCloudFile> = emptyList(), includeParents: Boolean = false): Int =
         sendMessage(listOf(recipient), body, important, files, includeParents)
 
+    /** Send a message to raw EduPage recipient tokens (groups/batches, e.g. `*`, `Trieda-22`). */
+    suspend fun sendMessageToRecipientIds(recipientIds: List<String>, body: String, important: Boolean = false, files: List<EduCloudFile> = emptyList()): Int =
+        Messages(session).sendMessageToRecipientIds(recipientIds, body, important, files)
+
     suspend fun createPoll(
         recipients: List<EduAccount>,
         question: String,

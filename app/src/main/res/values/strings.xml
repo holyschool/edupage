@@ -120,6 +120,34 @@
     <string name="messages_new_poll">New poll</string>
     <string name="messages_recipients_selected">%1$d recipient(s) selected</string>
     <string name="messages_send_to_parents">Send to parents</string>
+    <string name="messages_type_batch">Batch</string>
+    <string name="messages_new_batch">New batch message</string>
+    <string name="batch_pick_groups">Choose groups</string>
+    <string name="batch_groups_title">Recipient groups</string>
+    <string name="batch_groups_subtitle">Pick the groups that should receive this message.</string>
+    <string name="batch_no_groups_selected">No groups selected</string>
+    <string name="batch_no_groups_available">No groups available</string>
+    <string name="batch_selected_count">%1$d group(s) selected</string>
+    <string name="batch_section_school">School</string>
+    <string name="batch_section_grades">Grades</string>
+    <string name="batch_section_classes">Classes</string>
+    <string name="batch_entire_school">Entire school</string>
+    <string name="batch_all_students">All students</string>
+    <string name="batch_all_teachers">All teachers</string>
+    <string name="batch_grade_label">Grade %1$d</string>
+    <string name="batch_member_count">%1$d listed</string>
+    <string name="batch_includes_parents">Students and their parents</string>
+    <string name="batch_students_only">Students only</string>
+    <string name="batch_audience_teachers">Teachers only</string>
+    <string name="batch_audience_everyone">Everyone \u2014 students, parents and teachers</string>
+    <string name="batch_audience_all_students">All students and their parents</string>
+    <string name="batch_confirm_title">Confirm recipients</string>
+    <string name="batch_confirm_body">Review everyone who will receive this message. Nothing is sent until you confirm.</string>
+    <string name="batch_confirm_send">Send message</string>
+    <string name="batch_confirm_cancel">Cancel</string>
+    <string name="batch_school_warning">You selected the entire school. Every student, parent and teacher will receive this message.</string>
+    <string name="batch_done">Done</string>
+    <string name="batch_retry">Try again</string>
     <string name="messages_uploading">Uploading attachment\u2026</string>
     <string name="messages_type_message">Message</string>
     <string name="messages_type_homework">Homework</string>
@@ -137,6 +165,7 @@
     <string name="messages_filter_all">All</string>
     <string name="messages_filter">Filter</string>
     <string name="messages_filter_starred">Starred</string>
+    <string name="messages_filter_sent_by_me">Sent by me</string>
     <string name="messages_detail_from">From</string>
     <string name="messages_detail_due">Due</string>
     <string name="messages_detail_date">Date</string>
@@ -249,6 +278,7 @@
     <string name="widget_editor_no_unused">Every widget is already on the overview.</string>
     <string name="widget_editor_empty">No widgets on the overview. Add one below.</string>
     <string name="widget_editor_scale">Scale</string>
+    <string name="widget_editor_preview">Preview</string>
     <string name="widget_editor_scale_down">Smaller</string>
     <string name="widget_editor_scale_up">Larger</string>
     <string name="widget_editor_move_up">Move up</string>
@@ -1168,6 +1198,7 @@
     <string name="assignments_no_attachments">No attachments for this item.</string>
     <string name="assignments_retry">Retry</string>
     <string name="assignments_finished">Finished</string>
+    <string name="assignments_overdue">Overdue</string>
     <string name="assignments_filter_all">All</string>
     <string name="assignments_filter_pending">To do</string>
     <string name="assignments_filter_done">Done</string>
@@ -1219,6 +1250,7 @@
     <string name="curriculum_progress">Taught %1$d of %2$d topics</string>
 
     <string name="cloud_title">Cloud files</string>
+    <string name="cloud_summary">Files: %1$d · Images: %2$d</string>
     <string name="cloud_refresh">Refresh</string>
     <string name="cloud_retry">Retry</string>
     <string name="cloud_error_loading">Could not load cloud files.</string>
@@ -1231,7 +1263,7 @@
     <string name="cloud_link_copied">Link copied</string>
 
     <string name="onboarding_welcome_title">Welcome to Edupage2</string>
-    <string name="onboarding_welcome_subtitle">Your school day, grades and messages — in one clean app.</string>
+    <string name="onboarding_welcome_subtitle">Your school day, grades and messages - in one clean app.</string>
     <string name="onboarding_welcome_begin">Let\'s begin</string>
     <string name="onboarding_pill_text">Unofficial EduPage client</string>
     <string name="onboarding_ack_title">Before you begin</string>
@@ -1262,11 +1294,9 @@
     <string name="onboarding_amoled_desc">Use true black surfaces to save power on OLED screens.</string>
     <string name="onboarding_high_refresh">High refresh rate</string>
     <string name="onboarding_high_refresh_desc">Request the display\'s fastest refresh rate while the app is open.</string>
-    <string name="onboarding_features_title">Take a quick tour</string>
-    <string name="onboarding_features_desc">Here is what you will find inside — overview, timetable, alerts and meals.</string>
     <string name="action_back">Back</string>
     <string name="onboarding_title_1">All your school in one place</string>
-    <string name="onboarding_desc_1">See your day at a glance — lessons, meal credit, grades and the latest news on the overview screen.</string>
+    <string name="onboarding_desc_1">See your day at a glance - lessons, meal credit, grades and the latest news on the overview screen.</string>
     <string name="onboarding_title_2">Timetable, day or week</string>
     <string name="onboarding_desc_2">Browse your schedule by day or week, mark cancelled lessons, and never miss a period.</string>
     <string name="onboarding_title_3">Stay notified</string>

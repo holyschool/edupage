@@ -50,9 +50,13 @@ import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.FormatStrikethrough
 import androidx.compose.material.icons.filled.FormatUnderlined
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PriorityHigh
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -65,6 +69,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -73,6 +78,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -133,11 +139,13 @@ import java.io.InputStream
 @Composable
 fun ComposeScreen(
     recipientsState: RecipientsState,
+    batchGroupsState: BatchGroupsState,
     isSending: Boolean,
     sendError: String?,
     onDismiss: () -> Unit,
     onSend: (List<EduAccount>, String, Boolean, List<EduCloudFile>, Boolean) -> Unit,
     onPollSend: (List<EduAccount>, String, List<String>, Boolean, Boolean, Boolean) -> Unit,
+    onBatchSend: (List<String>, String, Boolean, List<EduCloudFile>) -> Unit,
     viewModel: MessagesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -148,7 +156,9 @@ fun ComposeScreen(
     // Signature is configured in Settings and injected into the body the way a mail client does.
     val signature = viewModel.messageSignature.trim()
 
-    var isPollMode by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(ComposeMode.MESSAGE) }
+    val isPollMode = mode == ComposeMode.POLL
+    val isBatchMode = mode == ComposeMode.BATCH
     var isImportant by remember { mutableStateOf(draftStore.isImportant) }
     // Opt-in: EduPage's `Student` recipient includes the student's parents; the default is
     // student-only. Reset per message so parents are never included by accident.
@@ -159,6 +169,9 @@ fun ComposeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var isUploading by remember { mutableStateOf(false) }
     val selectedRecipients = remember { mutableStateListOf<EduAccount>() }
+    val selectedBatches = remember { mutableStateListOf<BatchGroup>() }
+    var showBatchPicker by remember { mutableStateOf(false) }
+    var showBatchConfirm by remember { mutableStateOf(false) }
     val attachments = remember { mutableStateListOf<PendingAttachment>() }
     val pollAnswers = remember { mutableStateListOf("", "") }
     var pollQuestion by remember { mutableStateOf("") }
@@ -172,6 +185,11 @@ fun ComposeScreen(
         delay(500)
         draftStore.body = bodyText.text
         draftStore.isImportant = isImportant
+    }
+
+    // Group lists are only fetched when the batch composer is actually opened.
+    LaunchedEffect(mode) {
+        if (mode == ComposeMode.BATCH) viewModel.loadBatchGroups()
     }
 
     val suggestions = remember(recipientsState, searchQuery) {
@@ -240,14 +258,30 @@ fun ComposeScreen(
         attachmentLauncher.launch(arrayOf("*/*"))
     }
 
-    val canSend = selectedRecipients.isNotEmpty() && !isSending && if (isPollMode) {
+    val hasRecipients = if (isBatchMode) selectedBatches.isNotEmpty() else selectedRecipients.isNotEmpty()
+    val canSend = hasRecipients && !isSending && if (isPollMode) {
         pollQuestion.isNotBlank() && pollAnswers.any { it.isNotBlank() }
     } else {
         bodyText.text.isNotBlank()
     }
 
+    /** Clear everything that must not survive a successful send. */
+    fun resetAfterSend() {
+        // A draft that actually left the device should not come back the next time.
+        draftStore.clear()
+        bodyText = TextFieldValue("")
+        isImportant = false
+        includeParents = false
+        selectedBatches.clear()
+    }
+
     fun doSend() {
         if (!canSend) return
+        // Batch sends always pass through the recipient confirmation sheet first.
+        if (isBatchMode) {
+            showBatchConfirm = true
+            return
+        }
         if (isPollMode) {
             onPollSend(
                 selectedRecipients.toList(),
@@ -260,17 +294,13 @@ fun ComposeScreen(
         } else {
             onSend(
                 selectedRecipients.toList(),
-                bodyText.text,
+                richTextToHtml(bodyText.text),
                 isImportant,
                 attachments.map { it.cloudFile },
                 includeParents,
             )
         }
-        // A draft that actually left the device should not come back the next time.
-        draftStore.clear()
-        bodyText = TextFieldValue("")
-        isImportant = false
-        includeParents = false
+        resetAfterSend()
         onDismiss()
     }
 
@@ -297,13 +327,22 @@ fun ComposeScreen(
                 topBar = {
                     ComposeTopBar(
                         title = stringResource(
-                            if (isPollMode) R.string.messages_new_poll
-                            else R.string.messages_new_message,
+                            when (mode) {
+                                ComposeMode.POLL -> R.string.messages_new_poll
+                                ComposeMode.BATCH -> R.string.messages_new_batch
+                                ComposeMode.MESSAGE -> R.string.messages_new_message
+                            },
                         ),
-                        subtitle = if (selectedRecipients.isEmpty()) {
-                            stringResource(R.string.messages_recipient_hint)
-                        } else {
-                            stringResource(
+                        subtitle = when {
+                            isBatchMode -> if (selectedBatches.isEmpty()) {
+                                stringResource(R.string.messages_recipient_hint)
+                            } else {
+                                stringResource(R.string.batch_selected_count, selectedBatches.size)
+                            }
+                            selectedRecipients.isEmpty() -> {
+                                stringResource(R.string.messages_recipient_hint)
+                            }
+                            else -> stringResource(
                                 R.string.messages_recipients_selected,
                                 selectedRecipients.size,
                             )
@@ -315,9 +354,13 @@ fun ComposeScreen(
                     ComposeActionBar(
                         canSend = canSend,
                         isSending = isSending,
-                        isPollMode = isPollMode,
+                        showImportant = !isPollMode,
                         isImportant = isImportant,
-                        showParentsToggle = selectedRecipients.any { it is EduStudent },
+                        showParentsToggle = if (isBatchMode) {
+                            selectedBatches.any { it.hasParentsVariant }
+                        } else {
+                            selectedRecipients.any { it is EduStudent }
+                        },
                         includeParents = includeParents,
                         onAttach = ::pickAttachment,
                         onToggleImportant = { haptics.virtualKey(); isImportant = !isImportant },
@@ -352,22 +395,28 @@ fun ComposeScreen(
                                 ExpressiveToggleButtonGroup(
                                     options = listOf(
                                         ExpressiveToggleOption(
-                                            value = false,
+                                            value = ComposeMode.MESSAGE,
                                             icon = Icons.Filled.Email,
                                             contentDescription = stringResource(R.string.messages_type_message),
                                             label = stringResource(R.string.messages_type_message),
                                         ),
                                         ExpressiveToggleOption(
-                                            value = true,
+                                            value = ComposeMode.POLL,
                                             icon = Icons.Filled.HowToReg,
                                             contentDescription = stringResource(R.string.messages_poll),
                                             label = stringResource(R.string.messages_poll),
                                         ),
+                                        ExpressiveToggleOption(
+                                            value = ComposeMode.BATCH,
+                                            icon = Icons.Filled.Groups,
+                                            contentDescription = stringResource(R.string.messages_type_batch),
+                                            label = stringResource(R.string.messages_type_batch),
+                                        ),
                                     ),
-                                    selected = isPollMode,
-                                    onSelect = { poll ->
+                                    selected = mode,
+                                    onSelect = { selectedMode ->
                                         haptics.virtualKey()
-                                        isPollMode = poll
+                                        mode = selectedMode
                                     },
                                 )
                             }
@@ -376,22 +425,33 @@ fun ComposeScreen(
 
                     item(key = "compose") {
                         ComposeGroup {
-                            RecipientsSegment(
-                                query = searchQuery,
-                                onQueryChange = { searchQuery = it },
-                                recipientsState = recipientsState,
-                                suggestions = suggestions,
-                                selectedRecipients = selectedRecipients,
-                                onAddRecipient = ::addRecipient,
-                                onRemoveRecipient = ::removeRecipient,
-                            )
-                            SegmentDivider()
-                            if (!isPollMode) {
-                                MessageSegment(
-                                    value = bodyText,
-                                    onValueChange = { bodyText = it },
+                            if (isBatchMode) {
+                                BatchRecipientsSegment(
+                                    selected = selectedBatches,
+                                    state = batchGroupsState,
+                                    onOpenPicker = {
+                                        haptics.virtualKey()
+                                        showBatchPicker = true
+                                    },
+                                    onRemove = { group ->
+                                        haptics.virtualKey()
+                                        selectedBatches.removeAll { it.id == group.id }
+                                    },
+                                    onRetry = { viewModel.loadBatchGroups() },
                                 )
                             } else {
+                                RecipientsSegment(
+                                    query = searchQuery,
+                                    onQueryChange = { searchQuery = it },
+                                    recipientsState = recipientsState,
+                                    suggestions = suggestions,
+                                    selectedRecipients = selectedRecipients,
+                                    onAddRecipient = ::addRecipient,
+                                    onRemoveRecipient = ::removeRecipient,
+                                )
+                            }
+                            SegmentDivider()
+                            if (isPollMode) {
                                 PollSegment(
                                     question = pollQuestion,
                                     onQuestionChange = { pollQuestion = it },
@@ -403,6 +463,11 @@ fun ComposeScreen(
                                     onAnonymousChange = { haptics.virtualKey(); pollAnonymous = !pollAnonymous },
                                     singleChoice = pollSingleChoice,
                                     onSingleChoiceChange = { haptics.virtualKey(); pollSingleChoice = !pollSingleChoice },
+                                )
+                            } else {
+                                MessageSegment(
+                                    value = bodyText,
+                                    onValueChange = { bodyText = it },
                                 )
                             }
                             SegmentDivider()
@@ -435,7 +500,48 @@ fun ComposeScreen(
             }
         }
     }
+
+    if (showBatchPicker) {
+        BatchGroupPickerSheet(
+            state = batchGroupsState,
+            selectedIds = selectedBatches.map { it.id }.toSet(),
+            onToggle = { group ->
+                haptics.virtualKey()
+                if (selectedBatches.any { it.id == group.id }) {
+                    selectedBatches.removeAll { it.id == group.id }
+                } else {
+                    selectedBatches.add(group)
+                }
+            },
+            onDismiss = { showBatchPicker = false },
+            onRetry = { viewModel.loadBatchGroups() },
+        )
+    }
+
+    if (showBatchConfirm) {
+        BatchConfirmSheet(
+            groups = selectedBatches.toList(),
+            includeParents = includeParents,
+            isSending = isSending,
+            onDismiss = { showBatchConfirm = false },
+            onConfirm = {
+                haptics.click()
+                onBatchSend(
+                    selectedBatches.map { it.tokenFor(includeParents) },
+                    richTextToHtml(bodyText.text),
+                    isImportant,
+                    attachments.map { it.cloudFile },
+                )
+                showBatchConfirm = false
+                resetAfterSend()
+                onDismiss()
+            },
+        )
+    }
 }
+
+/** Composer modes: a plain message, a poll, or a message aimed at whole EduPage groups. */
+private enum class ComposeMode { MESSAGE, POLL, BATCH }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -487,7 +593,7 @@ private fun ComposeTopBar(
 private fun ComposeActionBar(
     canSend: Boolean,
     isSending: Boolean,
-    isPollMode: Boolean,
+    showImportant: Boolean,
     isImportant: Boolean,
     showParentsToggle: Boolean,
     includeParents: Boolean,
@@ -532,7 +638,7 @@ private fun ComposeActionBar(
                         contentDescription = stringResource(R.string.messages_attachment_pick),
                     )
                 }
-                if (!isPollMode) {
+                if (showImportant) {
                     Spacer(Modifier.width(6.dp))
                     IconButton(
                         onClick = onToggleImportant,
@@ -675,6 +781,370 @@ private fun SegmentDivider() {
         modifier = Modifier.padding(horizontal = 16.dp),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BatchRecipientsSegment(
+    selected: List<BatchGroup>,
+    state: BatchGroupsState,
+    onOpenPicker: () -> Unit,
+    onRemove: (BatchGroup) -> Unit,
+    onRetry: () -> Unit,
+) {
+    ComposeSegment {
+        if (selected.isEmpty()) {
+            Text(
+                text = stringResource(R.string.batch_no_groups_selected),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                selected.forEach { group ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onRemove(group) },
+                        label = {
+                            Text(
+                                text = group.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        avatar = {
+                            Icon(
+                                Icons.Filled.Groups,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.action_close),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FilledTonalButton(onClick = onOpenPicker, shape = PillShape) {
+                Icon(
+                    Icons.Filled.Groups,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.batch_pick_groups))
+            }
+            when (state) {
+                BatchGroupsState.Loading -> ExpressiveLoadingIndicator(indicatorSize = 18.dp)
+                is BatchGroupsState.Error -> Text(
+                    text = state.message,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f),
+                )
+                else -> Unit
+            }
+        }
+        if (state is BatchGroupsState.Error) {
+            TextButton(onClick = onRetry, shape = PillShape) {
+                Text(stringResource(R.string.batch_retry))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BatchGroupPickerSheet(
+    state: BatchGroupsState,
+    selectedIds: Set<String>,
+    onToggle: (BatchGroup) -> Unit,
+    onDismiss: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.batch_groups_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(R.string.batch_groups_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            when (state) {
+                BatchGroupsState.Idle, BatchGroupsState.Loading -> Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ExpressiveLoadingIndicator(indicatorSize = 24.dp)
+                }
+
+                is BatchGroupsState.Error -> {
+                    Text(
+                        text = state.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(onClick = onRetry, shape = PillShape) {
+                        Text(stringResource(R.string.batch_retry))
+                    }
+                }
+
+                is BatchGroupsState.Ready -> {
+                    if (state.groups.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.batch_no_groups_available),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 420.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            BatchCategory.entries.forEach { category ->
+                                val inCategory = state.groups.filter { it.category == category }
+                                if (inCategory.isNotEmpty()) {
+                                    item(key = "header_${category.name}") {
+                                        Text(
+                                            text = stringResource(
+                                                when (category) {
+                                                    BatchCategory.SCHOOL -> R.string.batch_section_school
+                                                    BatchCategory.GRADE -> R.string.batch_section_grades
+                                                    BatchCategory.CLASS -> R.string.batch_section_classes
+                                                },
+                                            ),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                                        )
+                                    }
+                                    inCategory.forEach { group ->
+                                        item(key = group.id) {
+                                            BatchGroupRow(
+                                                group = group,
+                                                selected = group.id in selectedIds,
+                                                onToggle = { onToggle(group) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onDismiss, shape = PillShape) {
+                    Text(stringResource(R.string.batch_done))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchGroupRow(
+    group: BatchGroup,
+    selected: Boolean,
+    onToggle: () -> Unit,
+) {
+    Surface(
+        onClick = onToggle,
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            Color.Transparent
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The whole row toggles; a null callback keeps the checkbox a visual indicator.
+            Checkbox(checked = selected, onCheckedChange = null)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = group.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.batch_member_count, group.memberCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (group.id == "school_all") {
+                Icon(
+                    Icons.Filled.WarningAmber,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BatchConfirmSheet(
+    groups: List<BatchGroup>,
+    includeParents: Boolean,
+    isSending: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val targetsEntireSchool = groups.any { it.id == "school_all" }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.batch_confirm_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(R.string.batch_confirm_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            if (targetsEntireSchool) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.WarningAmber,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Text(
+                            text = stringResource(R.string.batch_school_warning),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 300.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                groups.forEach { group ->
+                    item(key = "group_${group.id}") {
+                        Column(modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)) {
+                            Text(
+                                text = group.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.batch_member_count,
+                                    group.memberCount,
+                                ) + " \u00b7 " + batchAudienceLabel(group, includeParents),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    group.memberNames.forEachIndexed { index, name ->
+                        item(key = "${group.id}_$index") {
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                TextButton(onClick = onDismiss, shape = PillShape) {
+                    Text(stringResource(R.string.batch_confirm_cancel))
+                }
+                Button(onClick = onConfirm, enabled = !isSending, shape = PillShape) {
+                    Text(stringResource(R.string.batch_confirm_send))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun batchAudienceLabel(group: BatchGroup, includeParents: Boolean): String = when {
+    group.id == "school_all" -> stringResource(R.string.batch_audience_everyone)
+    group.memberKind == BatchMemberKind.TEACHERS -> stringResource(R.string.batch_audience_teachers)
+    !group.hasParentsVariant -> stringResource(R.string.batch_audience_all_students)
+    includeParents -> stringResource(R.string.batch_includes_parents)
+    else -> stringResource(R.string.batch_students_only)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1259,6 +1729,102 @@ private fun isCombiningMark(cp: Int): Boolean {
     return type == Character.NON_SPACING_MARK.toInt() ||
         type == Character.COMBINING_SPACING_MARK.toInt() ||
         type == Character.ENCLOSING_MARK.toInt()
+}
+
+/*
+ * EduPage stores message bodies as HTML and the server has no fonts for the Mathematical
+ * Alphanumeric code points the composer uses on-screen, so they arrive as "????" everywhere.
+ * Before sending, restore the plain characters and translate styled runs back into the tags
+ * the official editor produces.
+ */
+private fun richTextToHtml(input: String): String {
+    if (input.isEmpty()) return ""
+
+    val out = StringBuilder(input.length + 32)
+    val run = StringBuilder()
+    var bold = false
+    var italic = false
+    var strike = false
+    var underline = false
+
+    fun flush() {
+        if (run.isEmpty()) return
+        if (bold) out.append("<b>")
+        if (italic) out.append("<i>")
+        if (underline) out.append("<u>")
+        if (strike) out.append("<s>")
+        out.append(run)
+        if (strike) out.append("</s>")
+        if (underline) out.append("</u>")
+        if (italic) out.append("</i>")
+        if (bold) out.append("</b>")
+        run.setLength(0)
+    }
+
+    var i = 0
+    while (i < input.length) {
+        val cp = input.codePointAt(i)
+        var next = i + Character.charCount(cp)
+
+        if (cp == '\n'.code) {
+            flush()
+            out.append("<br>")
+            i = next
+            continue
+        }
+        // A combining overlay belongs to the glyph before it; a stray one has no base.
+        if (cp == STRIKE_MARK.code || cp == UNDERLINE_MARK.code) {
+            i = next
+            continue
+        }
+
+        var hasStrike = false
+        var hasUnderline = false
+        while (next < input.length) {
+            val mark = input.codePointAt(next)
+            if (mark == STRIKE_MARK.code) {
+                hasStrike = true
+                next += Character.charCount(mark)
+            } else if (mark == UNDERLINE_MARK.code) {
+                hasUnderline = true
+                next += Character.charCount(mark)
+            } else {
+                break
+            }
+        }
+
+        val base = baseCodePoint(cp)
+        val stylable = base in 'A'.code..'Z'.code ||
+            base in 'a'.code..'z'.code ||
+            base in '0'.code..'9'.code
+        // Standalone letters reset the run; spaces and punctuation inherit it so a styled
+        // phrase stays one tag pair instead of fragmenting at every space.
+        val nextBold = if (stylable) isBoldCodePoint(cp) else bold
+        val nextItalic = if (stylable) isItalicCodePoint(cp) else italic
+        val nextStrike = if (stylable) hasStrike else (strike || hasStrike)
+        val nextUnderline = if (stylable) hasUnderline else (underline || hasUnderline)
+
+        if (nextBold != bold || nextItalic != italic ||
+            nextStrike != strike || nextUnderline != underline
+        ) {
+            flush()
+            bold = nextBold
+            italic = nextItalic
+            strike = nextStrike
+            underline = nextUnderline
+        }
+
+        when (base) {
+            '<'.code -> run.append("&lt;")
+            '>'.code -> run.append("&gt;")
+            '&'.code -> run.append("&amp;")
+            else -> run.appendCodePoint(base)
+        }
+        i = next
+    }
+
+    flush()
+    return out.toString()
 }
 
 @Composable

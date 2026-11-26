@@ -1,5 +1,6 @@
 package com.wiffles.edupage.ui.overview
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,15 +56,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.wiffles.edupage.R
 import com.wiffles.edupage.data.OverviewWidget
 import com.wiffles.edupage.data.OverviewWidgetConfig
+import com.wiffles.edupage.ui.core.cards.PastelIcon
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
+import com.wiffles.edupage.ui.theme.expressiveShapeFor
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import kotlin.math.roundToInt
 
@@ -393,8 +399,158 @@ private fun WidgetEditorCard(
                     )
                 }
             }
+
+            Text(
+                text = stringResource(R.string.widget_editor_preview),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 52.dp, top = 6.dp),
+            )
+            WidgetPreview(
+                widget = widget,
+                scale = config.safeScale,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
     }
+}
+
+private enum class WidgetPreviewStyle { LIST, TILES, STAT }
+
+private fun previewStyle(widget: OverviewWidget): WidgetPreviewStyle = when (widget) {
+    OverviewWidget.GRADES, OverviewWidget.QUICK_ACTIONS -> WidgetPreviewStyle.TILES
+    OverviewWidget.MEALS, OverviewWidget.AI_STUDY -> WidgetPreviewStyle.STAT
+    else -> WidgetPreviewStyle.LIST
+}
+
+/**
+ * A lightweight stand-in for the real card on the overview. It uses the same palette and
+ * expressive silhouettes, and it grows with the configured scale so resizing is visible here
+ * instead of only after going back.
+ */
+@Composable
+private fun WidgetPreview(
+    widget: OverviewWidget,
+    scale: Float,
+    modifier: Modifier = Modifier,
+) {
+    val s = scale.coerceIn(OverviewWidgetConfig.MIN_SCALE, OverviewWidgetConfig.MAX_SCALE)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceBright,
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy((7 * s).dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
+                PastelIcon(
+                    icon = widgetIcon(widget),
+                    key = "preview-${widget.key}",
+                    containerSize = (30 * s).dp,
+                    iconSize = (16 * s).dp,
+                    shape = expressiveShapeFor(widget.ordinal),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    MiniBar(0.55f, (8 * s).dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f))
+                    MiniBar(0.33f, (6 * s).dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f))
+                }
+            }
+            when (previewStyle(widget)) {
+                WidgetPreviewStyle.LIST -> Column(
+                    verticalArrangement = Arrangement.spacedBy((5 * s).dp),
+                ) {
+                    repeat(3) { row ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size((7 * s).dp)
+                                    .clip(RoundedCornerShape(percent = 50))
+                                    .background(
+                                        if (row == 0) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
+                                        },
+                                    ),
+                            )
+                            MiniBar(
+                                fraction = 1f,
+                                height = (7 * s).dp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
+                                modifier = Modifier.width(((58 + row * 14) * s).dp),
+                            )
+                            Spacer(Modifier.weight(1f))
+                            MiniBar(
+                                fraction = 1f,
+                                height = (7 * s).dp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                modifier = Modifier.width((30 * s).dp),
+                            )
+                        }
+                    }
+                }
+                WidgetPreviewStyle.TILES -> Row(
+                    horizontalArrangement = Arrangement.spacedBy((7 * s).dp),
+                ) {
+                    repeat(4) { index ->
+                        Box(
+                            modifier = Modifier
+                                .size((30 * s).dp)
+                                .background(
+                                    color = MaterialTheme.colorScheme
+                                        .primaryContainer.copy(alpha = 0.55f),
+                                    shape = expressiveShapeFor(index + widget.ordinal),
+                                ),
+                        )
+                    }
+                }
+                WidgetPreviewStyle.STAT -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    MiniBar(
+                        fraction = 1f,
+                        height = (12 * s).dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                        modifier = Modifier.weight(1f),
+                    )
+                    MiniBar(
+                        fraction = 1f,
+                        height = (18 * s).dp,
+                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.30f),
+                        modifier = Modifier.width((42 * s).dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniBar(
+    fraction: Float,
+    height: Dp,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth(fraction)
+            .height(height)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(color),
+    )
 }
 
 @Composable

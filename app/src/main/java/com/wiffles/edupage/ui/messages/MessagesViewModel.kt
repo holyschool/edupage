@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlin.math.abs
 
 private const val PAGE_SIZE = 20
 
@@ -109,6 +110,9 @@ class MessagesViewModel @Inject constructor(
 
     private val _recipientsState = MutableStateFlow<RecipientsState>(RecipientsState.Idle)
     val recipientsState: StateFlow<RecipientsState> = _recipientsState.asStateFlow()
+
+    private val _batchGroupsState = MutableStateFlow<BatchGroupsState>(BatchGroupsState.Idle)
+    val batchGroupsState: StateFlow<BatchGroupsState> = _batchGroupsState.asStateFlow()
 
     private val _unreadCount = MutableStateFlow(0)
     val unreadCount: StateFlow<Int> = _unreadCount.asStateFlow()
@@ -344,6 +348,168 @@ class MessagesViewModel @Inject constructor(
                 Log.e(TAG, "failed to load recipients: ${e.message}", e)
                 _recipientsState.value = RecipientsState.Error(
                     if (e.isNetworkError())
+                        context.getString(R.string.network_error)
+                    else
+                        e.message ?: context.getString(R.string.messages_error_failed_to_load)
+                )
+            }
+        }
+    }
+
+    fun loadBatchGroups() {
+        if (_batchGroupsState.value is BatchGroupsState.Loading ||
+            _batchGroupsState.value is BatchGroupsState.Ready) return
+        if (!com.wiffles.edupage.ui.util.ConnectivityObserver.isOnline.value) {
+            _batchGroupsState.value = BatchGroupsState.Error(context.getString(R.string.network_error))
+            return
+        }
+        viewModelScope.launch {
+            _batchGroupsState.value = BatchGroupsState.Loading
+            try {
+                val classesDeferred = async { runCatching { edupage.getClasses() ?: emptyList() } }
+                val allStudentsDeferred = async { runCatching { edupage.getAllStudents() ?: emptyList() } }
+                val teachersDeferred = async { runCatching { edupage.getTeachers() ?: emptyList() } }
+                // Full names are only available for the logged-in student's own class; every
+                // other class can only be listed by initials (EduPage's maindbi restriction).
+                val ownStudentsDeferred = async { runCatching { edupage.getStudents() ?: emptyList() } }
+
+                val classes = classesDeferred.await().getOrElse { emptyList() }
+                val allStudents = allStudentsDeferred.await().getOrThrow()
+                val teachers = teachersDeferred.await().getOrElse { emptyList() }
+                val ownStudents = ownStudentsDeferred.await().getOrElse { emptyList() }
+                val ownNames = ownStudents.associate { it.personId to it.name }
+
+                fun studentName(student: com.edupage.api.model.people.EduStudentSkeleton): String =
+                    ownNames[student.personId] ?: student.nameShort
+
+                val studentsByClass = allStudents
+                    .mapNotNull { student -> student.classId?.let { abs(it) to student } }
+                    .groupBy({ it.first }, { it.second })
+
+                val groups = mutableListOf<BatchGroup>()
+
+                groups += BatchGroup(
+                    id = "school_all",
+                    title = context.getString(R.string.batch_entire_school),
+                    withParentsToken = "*",
+                    studentsOnlyToken = null,
+                    memberNames = (allStudents.map { studentName(it) } + teachers.map { it.name }).sorted(),
+                    memberKind = BatchMemberKind.MIXED,
+                    category = BatchCategory.SCHOOL,
+                )
+
+                if (allStudents.isNotEmpty()) {
+                    groups += BatchGroup(
+                        id = "students_all",
+                        title = context.getString(R.string.batch_all_students),
+                        withParentsToken = "Student*",
+                        studentsOnlyToken = "StudentOnly*",
+                        memberNames = allStudents.map { studentName(it) }.sorted(),
+                        memberKind = BatchMemberKind.STUDENTS,
+                        category = BatchCategory.SCHOOL,
+                    )
+                }
+                if (teachers.isNotEmpty()) {
+                    groups += BatchGroup(
+                        id = "teachers_all",
+                        title = context.getString(R.string.batch_all_teachers),
+                        withParentsToken = "Ucitel*",
+                        studentsOnlyToken = null,
+                        memberNames = teachers.map { it.name }.sorted(),
+                        memberKind = BatchMemberKind.TEACHERS,
+                        category = BatchCategory.SCHOOL,
+                    )
+                }
+
+                data class ClassEntry(
+                    val id: Int,
+                    val name: String,
+                    val grade: Int?,
+                    val members: List<String>,
+                )
+
+                val classEntries = classes
+                    .filter { abs(it.classId) in studentsByClass }
+                    .map { eduClass ->
+                        val classId = abs(eduClass.classId)
+                        ClassEntry(
+                            id = classId,
+                            name = eduClass.name ?: "#$classId",
+                            grade = eduClass.grade ?: gradeFromClassName(eduClass.name),
+                            members = studentsByClass[classId].orEmpty()
+                                .map { studentName(it) }
+                                .sorted(),
+                        )
+                    }
+                    .sortedWith(compareBy({ it.grade ?: Int.MAX_VALUE }, { it.name }))
+
+                // Multiple classes per grade get their own "whole grade" token. A grade with a
+                // single class is already covered by that class entry, so it is not duplicated.
+                classEntries
+                    .mapNotNull { entry -> entry.grade?.let { it to entry } }
+                    .groupBy({ it.first }, { it.second })
+                    .toSortedMap()
+                    .forEach { (grade, entries) ->
+                        if (entries.size < 2) return@forEach
+                        groups += BatchGroup(
+                            id = "grade_$grade",
+                            title = context.getString(R.string.batch_grade_label, grade),
+                            withParentsToken = entries.joinToString(";") { "Trieda-${it.id}" },
+                            studentsOnlyToken = entries.joinToString(";") { "StudTrieda-${it.id}" },
+                            memberNames = entries.flatMap { it.members }.sorted(),
+                            memberKind = BatchMemberKind.STUDENTS,
+                            category = BatchCategory.GRADE,
+                        )
+                    }
+
+                classEntries.forEach { entry ->
+                    groups += BatchGroup(
+                        id = "class_${entry.id}",
+                        title = entry.name,
+                        withParentsToken = "Trieda-${entry.id}",
+                        studentsOnlyToken = "StudTrieda-${entry.id}",
+                        memberNames = entry.members,
+                        memberKind = BatchMemberKind.STUDENTS,
+                        category = BatchCategory.CLASS,
+                    )
+                }
+
+                Log.i(TAG, "loaded ${groups.size} batch groups")
+                _batchGroupsState.value = BatchGroupsState.Ready(groups)
+            } catch (e: Exception) {
+                Log.e(TAG, "failed to load batch groups: ${e.message}", e)
+                _batchGroupsState.value = BatchGroupsState.Error(
+                    if (e.isNetworkError())
+                        context.getString(R.string.network_error)
+                    else
+                        e.message ?: context.getString(R.string.messages_error_failed_to_load)
+                )
+            }
+        }
+    }
+
+    fun sendBatchMessage(
+        recipientIds: List<String>,
+        body: String,
+        important: Boolean = false,
+        files: List<EduCloudFile> = emptyList(),
+    ) {
+        if (recipientIds.isEmpty() || body.isBlank()) return
+        val current = _uiState.value as? MessagesUiState.Success ?: return
+        viewModelScope.launch {
+            _uiState.value = current.copy(isSending = true, sendError = null)
+            try {
+                edupage.sendMessageToRecipientIds(recipientIds, body, important, files)
+                Log.i(TAG, "batch message sent, refreshing")
+
+                historyMonthsBack = 1
+                fetchAndUpdate(backgroundUpdate = true)
+            } catch (e: Exception) {
+                Log.e(TAG, "sendBatchMessage failed: ${e.message}", e)
+                val afterSend = _uiState.value as? MessagesUiState.Success ?: current
+                _uiState.value = afterSend.copy(
+                    isSending = false,
+                    sendError = if (e.isNetworkError())
                         context.getString(R.string.network_error)
                     else
                         e.message ?: context.getString(R.string.messages_error_failed_to_load)

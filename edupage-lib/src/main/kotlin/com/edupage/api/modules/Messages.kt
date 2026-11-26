@@ -88,6 +88,32 @@ internal class Messages(private val session: EdupageSession) {
         includeParents: Boolean = false,
     ): Int = sendMessage(listOf(recipient), body, important, files, includeParents)
 
+    /**
+     * Send a message to raw EduPage recipient tokens, e.g. `*` (whole school),
+     * `Trieda-22` (whole class) or `StudTrieda-22` (class students only).
+     *
+     * This bypasses the [EduAccount] model because group recipients are not
+     * represented by individual accounts.
+     */
+    suspend fun sendMessageToRecipientIds(
+        recipientIds: List<String>,
+        body: String,
+        important: Boolean = false,
+        files: List<EduCloudFile> = emptyList(),
+    ): Int {
+        if (!session.isLoggedIn) throw NotLoggedInException()
+        if (recipientIds.isEmpty() || body.isBlank()) return -1
+
+        val form = linkedMapOf(
+            "selectedUser" to recipientIds.joinToString(";"),
+            "text" to body,
+            "attachements" to buildAttachements(files),
+            "receipt" to (if (important) "1" else "0"),
+            "typ" to "sprava",
+        )
+        return createItem(form)
+    }
+
     suspend fun sendReply(
         recipientUserString: String?,
         body: String,

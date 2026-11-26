@@ -96,6 +96,34 @@
     <string name="messages_to_hint">Komu</string>
     <string name="messages_search_recipients">Hľadať osoby\u2026</string>
     <string name="messages_send_to_parents">Poslať rodičom</string>
+    <string name="messages_type_batch">Hromadne</string>
+    <string name="messages_new_batch">Nová hromadná správa</string>
+    <string name="batch_pick_groups">Vybrať skupiny</string>
+    <string name="batch_groups_title">Skupiny príjemcov</string>
+    <string name="batch_groups_subtitle">Vyberte skupiny, ktorým sa má správa odoslať.</string>
+    <string name="batch_no_groups_selected">Nie sú vybrané žiadne skupiny</string>
+    <string name="batch_no_groups_available">Nie sú dostupné žiadne skupiny</string>
+    <string name="batch_selected_count">Vybraných skupín: %1$d</string>
+    <string name="batch_section_school">Škola</string>
+    <string name="batch_section_grades">Ročníky</string>
+    <string name="batch_section_classes">Triedy</string>
+    <string name="batch_entire_school">Celá škola</string>
+    <string name="batch_all_students">Všetci žiaci</string>
+    <string name="batch_all_teachers">Všetci učitelia</string>
+    <string name="batch_grade_label">%1$d. ročník</string>
+    <string name="batch_member_count">%1$d v zozname</string>
+    <string name="batch_includes_parents">Žiaci a ich rodičia</string>
+    <string name="batch_students_only">Iba žiaci</string>
+    <string name="batch_audience_teachers">Iba učitelia</string>
+    <string name="batch_audience_everyone">Všetci \u2014 žiaci, rodičia a učitelia</string>
+    <string name="batch_audience_all_students">Všetci žiaci a ich rodičia</string>
+    <string name="batch_confirm_title">Potvrdiť príjemcov</string>
+    <string name="batch_confirm_body">Skontrolujte, komu sa správa odošle. Do potvrdenia sa nič neodošle.</string>
+    <string name="batch_confirm_send">Odoslať správu</string>
+    <string name="batch_confirm_cancel">Zrušiť</string>
+    <string name="batch_school_warning">Vybrali ste celú školu. Správu dostane každý žiak, rodič aj učiteľ.</string>
+    <string name="batch_done">Hotovo</string>
+    <string name="batch_retry">Skúsiť znova</string>
     <string name="messages_search">Hľadať</string>
     <string name="messages_search_hint">Hľadať v správach</string>
     <string name="messages_no_results">Žiadne výsledky</string>
@@ -117,6 +145,7 @@
     <string name="messages_type_notification">Oznámenie</string>
     <string name="messages_filter_all">Všetko</string>
     <string name="messages_filter">Filtrovať</string>
+    <string name="messages_filter_sent_by_me">Odoslané mnou</string>
     <string name="messages_detail_from">Od</string>
     <string name="messages_detail_due">Termín</string>
     <string name="messages_detail_date">Dátum</string>
@@ -229,6 +258,7 @@
     <string name="widget_editor_no_unused">Všetky widgety už sú na prehľade.</string>
     <string name="widget_editor_empty">Na prehľade nie sú žiadne widgety. Pridajte ich nižšie.</string>
     <string name="widget_editor_scale">Veľkosť</string>
+    <string name="widget_editor_preview">Náhľad</string>
     <string name="widget_editor_scale_down">Menší</string>
     <string name="widget_editor_scale_up">Väčší</string>
     <string name="widget_editor_move_up">Posunúť nahor</string>
@@ -501,7 +531,7 @@
     <string name="meals_foods">%d chodov</string>
 
     <string name="onboarding_title_1">Celá škola na jednom mieste</string>
-    <string name="onboarding_desc_1">Majte prehľad o svojom dni — vyučovanie, kredit, známky aj najnovšie správy na úvodnej obrazovke.</string>
+    <string name="onboarding_desc_1">Majte prehľad o svojom dni - vyučovanie, kredit, známky aj najnovšie správy na úvodnej obrazovke.</string>
     <string name="onboarding_title_2">Rozvrh, denný aj týždenný</string>
     <string name="onboarding_desc_2">Prechádzajte rozvrh po dňoch aj týždňoch, označujte zrušené hodiny a nikdy nezmeškajte hodinu.</string>
     <string name="onboarding_title_3">Zostaňte informovaní</string>
@@ -627,6 +657,7 @@
     <string name="assignments_no_attachments">Pre túto položku nie sú žiadne prílohy.</string>
     <string name="assignments_retry">Znovu</string>
     <string name="assignments_finished">Dokončené</string>
+    <string name="assignments_overdue">Po termíne</string>
     <string name="assignments_filter_all">Všetko</string>
     <string name="assignments_filter_pending">Na dokončenie</string>
     <string name="assignments_filter_done">Hotovo</string>
@@ -678,6 +709,7 @@
     <string name="curriculum_progress">Prebrané %1$d z %2$d tém</string>
 
     <string name="cloud_title">Cloud</string>
+    <string name="cloud_summary">Súbory: %1$d · Obrázky: %2$d</string>
     <string name="cloud_refresh">Obnoviť</string>
     <string name="cloud_retry">Znovu</string>
     <string name="cloud_error_loading">Nepodarilo sa načítať súbory.</string>
