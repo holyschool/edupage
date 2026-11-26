@@ -127,7 +127,7 @@ fun BackToHomeTransition(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val raw = progress.coerceIn(0f, 2f)
+                    val raw = if (visible && progress >= 1.99f) 0f else progress.coerceIn(0f, 2f)
                     if (raw <= 0f) {
                         clip = false
                         return@graphicsLayer
@@ -135,8 +135,8 @@ fun BackToHomeTransition(
 
                     val width = size.width
                     val height = size.height
-                    val maxXShift = width / 20f - 8.dp.toPx()
-                    val maxYShift = height / 20f - 8.dp.toPx()
+                    val maxXShift = (width / 20f - 8.dp.toPx()).coerceAtLeast(0f)
+                    val maxYShift = (height / 20f - 8.dp.toPx()).coerceAtLeast(0f)
                     val direction = if (back.swipeEdge.value == BackEventCompat.EDGE_RIGHT) -1f else 1f
 
                     // 0..1 follows the predictive gesture; 1..2 continues the card fully off screen on commit.
@@ -147,7 +147,8 @@ fun BackToHomeTransition(
 
                     val touchY = back.touchY.value.takeIf { it > 0f } ?: (height / 2f)
                     val yRatio = ((touchY / height) - 0.5f).coerceIn(-0.5f, 0.5f)
-                    val previewY = (maxYShift * yRatio * 2f * preview).coerceIn(-maxYShift, maxYShift)
+                    val previewY = if (maxYShift == 0f) 0f
+                    else (maxYShift * yRatio * 2f * preview).coerceIn(-maxYShift, maxYShift)
                     // Keep vertical position stable as the card exits; don't fling it to a corner.
                     translationY = previewY
 
