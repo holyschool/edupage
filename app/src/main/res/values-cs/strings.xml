@@ -173,6 +173,14 @@
     <string name="messages_comments">Komentáře</string>
     <string name="messages_reply">Odpovědět</string>
     <string name="messages_reply_hint">Napsat odpověď…</string>
+    <string name="messages_reply_send_to_title">Odeslat odpověď komu</string>
+    <string name="messages_reply_send_to_subtitle">Vyberte, kdo má tuto odpověď vidět.</string>
+    <string name="messages_reply_to_all">Všem příjemcům</string>
+    <string name="messages_reply_to_all_desc">Všem v této konverzaci</string>
+    <string name="messages_reply_to_author">Pouze autorovi</string>
+    <string name="messages_reply_to_author_desc">Pouze %1$s</string>
+    <string name="messages_reply_to_author_desc_generic">Pouze autorovi zprávy</string>
+    <string name="messages_pinned_label">Připnuto</string>
     <string name="messages_comment_hint">Napsat komentář…</string>
     <string name="messages_send_as_poll">Odeslat jako anketu</string>
 

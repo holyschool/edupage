@@ -8,8 +8,10 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,8 +110,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -131,7 +137,7 @@ import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
 import com.wiffles.edupage.ui.theme.Edupage2Theme
-import com.wiffles.edupage.ui.theme.expressiveShapeFor
+import com.wiffles.edupage.ui.theme.expressiveMessageShapeFor
 import com.wiffles.edupage.ui.util.ThumbnailImage
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import kotlinx.coroutines.launch
@@ -620,9 +626,14 @@ fun MessagesScreen(
                                     viewMode = viewMode,
                                     priority = priorityMessages,
                                     newOnTop = newMessagesOnTop,
+                                    pinStarred = !starredOnly,
                                     expressiveShapes = expressiveShapes,
                                     listState = messageListState,
                                     onLoadMore = { viewModel.loadMore() },
+                                    onStarToggle = { group ->
+                                        val nowStarred = !group.main.isStarred
+                                        viewModel.toggleMessageStarred(group.main.timelineId, nowStarred)
+                                    },
                                     onItemClick = { group ->
                                         haptics.virtualKey()
                                         val unseen = !state.isSeen(group.main.timelineId) ||
@@ -655,8 +666,12 @@ fun MessagesScreen(
                 viewModel.deleteMessage(timelineId)
                 detailGroup = null
             },
-            onReply = { replyBody ->
-                viewModel.sendReply(replyBody, group.main.timelineId, group.main.authorId)
+            onReply = { replyBody, toAll ->
+                viewModel.sendReply(
+                    replyBody,
+                    group.main.timelineId,
+                    if (toAll) null else group.main.authorId,
+                )
             },
             onStarToggle = { timelineId, starred -> viewModel.toggleMessageStarred(timelineId, starred) },
             onVote = { timelineId, answerIds -> viewModel.voteOnPoll(timelineId, answerIds) },
@@ -963,7 +978,7 @@ private fun FilterSheet(
                         icon = cat.icon,
                         selected = selectedFilter == cat.labelRes,
                         iconShape = if (expressiveShapes) {
-                            expressiveShapeFor(index + 1)
+                            expressiveMessageShapeFor(index + 1)
                         } else {
                             CircleShape
                         },
@@ -1041,6 +1056,7 @@ private sealed interface MessageListItem {
     data class Section(val labelRes: Int, val unreadCount: Int) : MessageListItem
     data class Group(val group: MessageGroup, val isUnread: Boolean) : MessageListItem
     data object NewDivider : MessageListItem
+    data object PinnedDivider : MessageListItem
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -1052,9 +1068,11 @@ private fun MessagesList(
     viewMode: MessagesViewMode,
     priority: Boolean,
     newOnTop: Boolean,
+    pinStarred: Boolean,
     expressiveShapes: Boolean,
     listState: LazyListState,
     onLoadMore: () -> Unit,
+    onStarToggle: (MessageGroup) -> Unit,
     onItemClick: (MessageGroup) -> Unit,
 ) {
     val haptics = rememberAppHaptics()
@@ -1078,14 +1096,26 @@ private fun MessagesList(
     }
 
     val mixed = priority || newOnTop
-    val listItems = remember(state.groups, state.seenIds, state.readAllThrough, selectedFilter, viewMode, priority, newOnTop) {
+    val listItems = remember(state.groups, state.seenIds, state.readAllThrough, selectedFilter, viewMode, priority, newOnTop, pinStarred) {
         fun isUnread(group: MessageGroup) =
             !state.isSeen(group.main.timelineId) || group.replies.any { !state.isSeen(it.timelineId) }
 
         val items = mutableListOf<MessageListItem>()
+
+        // Starred messages are pinned above everything else and then separated from the normal
+        // timeline by a wavy divider. They are removed from the rest of the list so a starred
+        // message never appears twice.
+        val pinned = if (pinStarred) state.groups.filter { it.main.isStarred } else emptyList()
+        val unpinned =
+            if (pinStarred) state.groups.filterNot { it.main.isStarred } else state.groups
+        if (pinned.isNotEmpty()) {
+            pinned.forEach { items.add(MessageListItem.Group(it, isUnread(it))) }
+            if (unpinned.isNotEmpty()) items.add(MessageListItem.PinnedDivider)
+        }
+
         val showCategories = selectedFilter == null && viewMode == MessagesViewMode.CATEGORIES && !mixed
         if (showCategories) {
-            val byCategory = state.groups.groupBy { typeInfoFor(it.main.type).labelRes }
+            val byCategory = unpinned.groupBy { typeInfoFor(it.main.type).labelRes }
             val ordered = byCategory.toList().sortedBy { (labelRes, _) ->
                 val idx = CATEGORY_ORDER.indexOf(labelRes)
                 if (idx < 0) CATEGORY_ORDER.size else idx
@@ -1095,7 +1125,7 @@ private fun MessagesList(
                 groups.forEach { items.add(MessageListItem.Group(it, isUnread(it))) }
             }
         } else {
-            var ordered = state.groups
+            var ordered = unpinned
             if (priority) {
                 ordered = ordered.sortedByDescending { it.main.isImportant || it.main.isStarred }
             }
@@ -1165,6 +1195,7 @@ private fun MessagesList(
                             keyPrefix = "card_sec_${current.labelRes}",
                             rows = rows,
                             onItemClick = onItemClick,
+                            onStarToggle = onStarToggle,
                             expressiveShapes = expressiveShapes,
                         )
                     }
@@ -1183,6 +1214,7 @@ private fun MessagesList(
                         keyPrefix = "card_grp_$firstId",
                         rows = rows,
                         onItemClick = onItemClick,
+                        onStarToggle = onStarToggle,
                         expressiveShapes = expressiveShapes,
                     )
                     idx = j
@@ -1191,6 +1223,13 @@ private fun MessagesList(
                 is MessageListItem.NewDivider -> {
                     item(key = "new_divider", contentType = "divider") {
                         NewMessagesDivider(modifier = Modifier.animateItem())
+                    }
+                    idx++
+                }
+
+                is MessageListItem.PinnedDivider -> {
+                    item(key = "pinned_divider", contentType = "divider") {
+                        PinnedWavyDivider(modifier = Modifier.animateItem())
                     }
                     idx++
                 }
@@ -1216,6 +1255,7 @@ private fun LazyListScope.messageGroupCards(
     keyPrefix: String,
     rows: List<MessageListItem.Group>,
     onItemClick: (MessageGroup) -> Unit,
+    onStarToggle: (MessageGroup) -> Unit,
     expressiveShapes: Boolean,
 ) {
     rows.chunked(8).forEachIndexed { chunkIdx, chunk ->
@@ -1226,7 +1266,8 @@ private fun LazyListScope.messageGroupCards(
                         group = row.group,
                         isUnread = row.isUnread,
                         expressiveShapes = expressiveShapes,
-                        onClick = { onItemClick(row.group) }
+                        onClick = { onItemClick(row.group) },
+                        onLongClick = { onStarToggle(row.group) },
                     )
                 }
             }
@@ -1271,7 +1312,7 @@ private fun MessageSectionHeader(
                     key = stringResource(info.labelRes),
                     containerSize = 28.dp,
                     iconSize = 16.dp,
-                    shape = expressiveShapeFor(categoryShapeIndex(info.labelRes)),
+                    shape = expressiveMessageShapeFor(categoryShapeIndex(info.labelRes)),
                 )
             }
             Text(
@@ -1323,14 +1364,17 @@ private fun MessageSectionHeader(
 private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM")
 private val fullTimeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy")
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageItem(
     group: MessageGroup,
     isUnread: Boolean,
     expressiveShapes: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     val event = group.main
+    val haptics = rememberAppHaptics()
     val typeInfo  = typeInfoFor(event.type)
     val typeLabel = stringResource(typeInfo.labelRes)
     val timeText = remember(event) {
@@ -1359,7 +1403,13 @@ private fun MessageItem(
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptics.click()
+                    onLongClick()
+                },
+            ),
         headlineContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -1445,7 +1495,7 @@ private fun MessageItem(
                     containerSize = 40.dp,
                     iconSize = 20.dp,
                     shape = if (expressiveShapes) {
-                        expressiveShapeFor(categoryShapeIndex(typeInfo.labelRes))
+                        expressiveMessageShapeFor(categoryShapeIndex(typeInfo.labelRes))
                     } else {
                         CircleShape
                     },
@@ -1503,6 +1553,84 @@ private fun NewMessagesDivider(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * Wavy separator between the pinned (starred) messages and the regular timeline, with a small
+ * star badge so the distinction is obvious without another section header.
+ */
+@Composable
+private fun PinnedWavyDivider(modifier: Modifier = Modifier) {
+    val waveColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+    val starColor = Color(0xFFF9A825)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WaveLine(
+            modifier = Modifier.weight(1f),
+            color = waveColor,
+        )
+        Surface(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            shape = RoundedCornerShape(12.dp),
+            color = starColor.copy(alpha = 0.14f),
+            contentColor = starColor,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = null,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = stringResource(R.string.messages_pinned_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        WaveLine(
+            modifier = Modifier.weight(1f),
+            color = waveColor,
+        )
+    }
+}
+
+@Composable
+private fun WaveLine(modifier: Modifier = Modifier, color: Color) {
+    val density = LocalDensity.current
+    val strokeWidth = with(density) { 1.5.dp.toPx() }
+    val halfWave = with(density) { 14.dp.toPx() }
+
+    Canvas(modifier = modifier.height(14.dp)) {
+        val midY = size.height / 2f
+        val amplitude = (size.height / 2f) - strokeWidth
+        val path = Path()
+        path.moveTo(0f, midY)
+        var x = 0f
+        var up = true
+        while (x < size.width) {
+            val nextX = (x + halfWave).coerceAtMost(size.width)
+            val controlX = (x + nextX) / 2f
+            val controlY = if (up) midY - amplitude else midY + amplitude
+            path.quadraticTo(controlX, controlY, nextX, midY)
+            x = nextX
+            up = !up
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+        )
+    }
+}
+
 @Composable
 private fun TypeChip(label: String) {
     Surface(
@@ -1527,7 +1655,7 @@ fun DetailSheet(
     group: MessageGroup,
     onDismiss: () -> Unit,
     onDelete: (Int) -> Unit,
-    onReply: (String) -> Unit,
+    onReply: (String, Boolean) -> Unit,
     onStarToggle: (Int, Boolean) -> Unit,
     onVote: (Int, List<String>) -> Unit,
     onOpenAttachment: (com.edupage.api.model.MessageAttachment) -> Unit,
@@ -1536,6 +1664,8 @@ fun DetailSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scope      = rememberCoroutineScope()
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var replyText by remember(group.main.timelineId) { mutableStateOf("") }
+    var pendingReply by remember(group.main.timelineId) { mutableStateOf<String?>(null) }
 
     val isOwnMessage = currentUserId != null &&
         (group.main.authorId == currentUserId ||
@@ -1552,6 +1682,9 @@ fun DetailSheet(
             event = event,
             group = group,
             isOwnMessage = isOwnMessage,
+            replyText = replyText,
+            onReplyTextChange = { replyText = it },
+            onSendReply = { pendingReply = replyText },
             onClose = {
                 scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
             },
@@ -1562,9 +1695,25 @@ fun DetailSheet(
                 event = event.copy(isStarred = starred)
                 onStarToggle(timelineId, starred)
             },
-            onReply = onReply,
             onVote = onVote,
             onOpenAttachment = onOpenAttachment,
+        )
+    }
+
+    pendingReply?.let { body ->
+        ReplyRecipientsSheet(
+            authorName = group.main.authorName,
+            onDismiss = { pendingReply = null },
+            onAllRecipients = {
+                pendingReply = null
+                replyText = ""
+                onReply(body, true)
+            },
+            onAuthorOnly = {
+                pendingReply = null
+                replyText = ""
+                onReply(body, false)
+            },
         )
     }
 
@@ -1599,22 +1748,102 @@ fun DetailSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReplyRecipientsSheet(
+    authorName: String?,
+    onDismiss: () -> Unit,
+    onAllRecipients: () -> Unit,
+    onAuthorOnly: () -> Unit,
+) {
+    val haptics = rememberAppHaptics()
+    val author = authorName?.takeIf { it.isNotBlank() }
+
+    AppBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.messages_reply_send_to_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(R.string.messages_reply_send_to_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(2.dp))
+            RoundedCardContainer {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.messages_reply_to_all)) },
+                    supportingContent = {
+                        Text(stringResource(R.string.messages_reply_to_all_desc))
+                    },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Default.Campaign,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        haptics.virtualKey()
+                        onAllRecipients()
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.surfaceBright,
+                    ),
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.messages_reply_to_author)) },
+                    supportingContent = {
+                        Text(
+                            author?.let { stringResource(R.string.messages_reply_to_author_desc, it) }
+                                ?: stringResource(R.string.messages_reply_to_author_desc_generic)
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        haptics.virtualKey()
+                        onAuthorOnly()
+                    },
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.surfaceBright,
+                    ),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun DetailSheetContent(
     event: TimelineEvent,
     group: MessageGroup,
     isOwnMessage: Boolean,
+    replyText: String,
+    onReplyTextChange: (String) -> Unit,
+    onSendReply: () -> Unit,
     onClose: () -> Unit,
     onDelete: () -> Unit,
     onStarToggle: (Int, Boolean) -> Unit,
-    onReply: (String) -> Unit,
     onVote: (Int, List<String>) -> Unit,
     onOpenAttachment: (com.edupage.api.model.MessageAttachment) -> Unit,
 ) {
     val typeInfo  = typeInfoFor(event.type)
     val typeLabel = stringResource(typeInfo.labelRes)
     val displayText = event.text?.unescapeHtml()
-    var replyText by remember { mutableStateOf("") }
     val haptics = rememberAppHaptics()
 
     Column(
@@ -1804,7 +2033,7 @@ private fun DetailSheetContent(
         ) {
             OutlinedTextField(
                 value = replyText,
-                onValueChange = { replyText = it },
+                onValueChange = onReplyTextChange,
                 placeholder = { Text(stringResource(R.string.messages_reply_hint)) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
@@ -1820,8 +2049,7 @@ private fun DetailSheetContent(
                 onClick = {
                     if (replyText.isNotBlank()) {
                         haptics.click()
-                        onReply(replyText)
-                        replyText = ""
+                        onSendReply()
                     }
                 },
                 enabled = replyText.isNotBlank(),

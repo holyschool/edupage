@@ -172,6 +172,14 @@
     <string name="messages_comments">Komentáre</string>
     <string name="messages_reply">Odpovedať</string>
     <string name="messages_reply_hint">Napísať odpoveď…</string>
+    <string name="messages_reply_send_to_title">Odoslať odpoveď komu</string>
+    <string name="messages_reply_send_to_subtitle">Vyberte, kto má túto odpoveď vidieť.</string>
+    <string name="messages_reply_to_all">Všetkým príjemcom</string>
+    <string name="messages_reply_to_all_desc">Všetkým v tejto konverzácii</string>
+    <string name="messages_reply_to_author">Iba autorovi</string>
+    <string name="messages_reply_to_author_desc">Iba %1$s</string>
+    <string name="messages_reply_to_author_desc_generic">Iba autorovi správy</string>
+    <string name="messages_pinned_label">Pripnuté</string>
     <string name="messages_comment_hint">Napísať komentár…</string>
     <string name="messages_send_as_poll">Odoslať ako anketu</string>
 

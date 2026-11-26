@@ -36,6 +36,28 @@ private val expressivePolygons: List<RoundedPolygon> = listOf(
     MaterialShapes.Triangle,
 )
 
+/**
+ * Softer, cookie-like silhouettes used by the Messages screen. Pointy or complex shapes (heart,
+ * gem, diamond, triangle, pixel…) read as noise at list-icon size, so they stay out of here.
+ */
+private val messageExpressivePolygons: List<RoundedPolygon> = listOf(
+    MaterialShapes.Cookie4Sided,
+    MaterialShapes.Cookie6Sided,
+    MaterialShapes.Cookie7Sided,
+    MaterialShapes.Cookie9Sided,
+    MaterialShapes.Cookie12Sided,
+    MaterialShapes.Bun,
+    MaterialShapes.Puffy,
+    MaterialShapes.Pill,
+    MaterialShapes.Oval,
+    MaterialShapes.ClamShell,
+    MaterialShapes.Clover4Leaf,
+    MaterialShapes.Ghostish,
+    MaterialShapes.Sunny,
+    MaterialShapes.SoftBurst,
+    MaterialShapes.Flower,
+)
+
 /** A distinct expressive shape for [index]; wraps around when there are more icons than shapes. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -43,4 +65,16 @@ fun expressiveShapeFor(index: Int): Shape {
     val size = expressivePolygons.size
     val safeIndex = ((index % size) + size) % size
     return expressivePolygons[safeIndex].toShape()
+}
+
+/**
+ * Cookie-ish silhouettes for Messages. Kept separate from [expressiveShapeFor] so the inbox never
+ * cycles through the heart/gem-like outliers that look jarring behind a small type icon.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun expressiveMessageShapeFor(index: Int): Shape {
+    val size = messageExpressivePolygons.size
+    val safeIndex = ((index % size) + size) % size
+    return messageExpressivePolygons[safeIndex].toShape()
 }
