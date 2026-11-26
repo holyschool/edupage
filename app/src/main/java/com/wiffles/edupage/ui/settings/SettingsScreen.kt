@@ -4,14 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -116,7 +111,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -134,7 +128,6 @@ import com.wiffles.edupage.R
 import com.wiffles.edupage.data.AccentColor
 import com.wiffles.edupage.data.AppFontScale
 import com.wiffles.edupage.data.AppLanguage
-import kotlinx.coroutines.launch
 import com.wiffles.edupage.data.BackendMode
 import com.wiffles.edupage.data.BreakVisibility
 import com.wiffles.edupage.data.CancelledLessonStyle
@@ -156,10 +149,10 @@ import com.wiffles.edupage.ui.update.UpdateAvailableSheet
 import com.wiffles.edupage.ui.update.UpdateCheckSheet
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
-import com.wiffles.edupage.ui.modifiers.coveredBackdrop
-import com.wiffles.edupage.ui.modifiers.predictiveBackPlayer
-import com.wiffles.edupage.ui.modifiers.predictiveBackPreviewProgress
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
+import com.wiffles.edupage.ui.transitions.PixelBackTransition
+import com.wiffles.edupage.ui.transitions.ScreenSurface
+import com.wiffles.edupage.ui.transitions.rememberPixelBackState
 import com.wiffles.edupage.ui.subjects.SubjectIconEditorSheet
 import com.wiffles.edupage.ui.subjects.SubjectIconsOverviewSheet
 import com.wiffles.edupage.network.AiAnswerStyle
@@ -185,23 +178,6 @@ private enum class SettingsSection {
 private fun parentSection(section: SettingsSection?): SettingsSection? = when (section) {
     SettingsSection.BLUR_OPTIONS -> SettingsSection.APPEARANCE
     else -> null
-}
-
-// Predictive back copied from PixelPlayerOSS' Settings navigation, minus the fade and blur: the
-// submenu slides and scales away toward the gesture edge while the hub behind it drops the
-// rounded, dimmed "covered" treatment. No alpha fade, no blur.
-/**
- * 0 when the submenu is fully open, 1 when it is gone. Follows the finger during the gesture and
- * is carried the rest of the way by the release animation.
- */
-private fun panelExitProgress(
-    reveal: Float,
-    commitValue: Float,
-    gestureActive: Boolean,
-): Float {
-    val t = reveal.coerceIn(0f, 1f)
-    val eased = t * t * (3f - 2f * t)
-    return if (gestureActive) eased + (1f - eased) * commitValue else eased
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -233,16 +209,6 @@ fun SettingsScreen(
     var showChangePinDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val haptics = rememberAppHaptics()
-    val scope = rememberCoroutineScope()
-    val detailOffset = remember { Animatable(1f) }
-    // 0 -> 1 after the finger is released past the threshold; drives the commit fade/slide.
-    val commit = remember { Animatable(0f) }
-    // Extra state used by the predictive back gesture so the submenu can follow the
-    // finger instead of jumping between only two positions.
-    var gestureActive by remember { mutableStateOf(false) }
-    var committing by remember { mutableStateOf(false) }
-    // 0 for a left-edge back swipe, 1 for a right-edge one; carries the panel toward that edge.
-    var swipeEdge by remember { mutableStateOf<Int?>(null) }
     val updateCheckState by viewModel.updateState.collectAsState()
 
     LaunchedEffect(updateCheckState) {
@@ -262,99 +228,20 @@ fun SettingsScreen(
 
     fun openSectionAnimated(section: SettingsSection) {
         haptics.virtualKey()
-        gestureActive = false
-        committing = false
-        swipeEdge = null
         openSection = section
-        scope.launch {
-            commit.snapTo(0f)
-            detailOffset.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
-            )
-        }
     }
 
     fun closeSectionAnimated() {
-        if (committing) return
-        gestureActive = false
-        committing = true
-        swipeEdge = null
-        scope.launch {
-            commit.snapTo(0f)
-            detailOffset.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(320, easing = FastOutSlowInEasing),
-            )
-            val parent = parentSection(openSection)
-            if (parent != null) {
-                // A nested page (Blur options) steps back to the page that opened it.
-                openSection = parent
-                committing = false
-                detailOffset.snapTo(1f)
-                detailOffset.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
-                )
-            } else {
-                openSection = null
-                committing = false
-            }
-        }
+        // A nested page (Blur options) steps back to the page that opened it.
+        openSection = parentSection(openSection)
     }
 
-    PredictiveBackHandler(enabled = openSection != null) { progress ->
-        if (committing) return@PredictiveBackHandler
-        gestureActive = true
-        committing = false
-        scope.launch { commit.snapTo(0f) }
-        try {
-            progress.collect { backEvent ->
-                swipeEdge = backEvent.swipeEdge
-                detailOffset.snapTo(backEvent.progress)
-            }
-            // Released past the threshold: keep the panel where the finger left it and let
-            // the release fade carry it the rest of the way out.
-            scope.launch {
-                committing = true
-                commit.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(260, easing = FastOutSlowInEasing),
-                )
-                val parent = parentSection(openSection)
-                if (parent != null) {
-                    openSection = parent
-                    committing = false
-                    gestureActive = false
-                    swipeEdge = null
-                    detailOffset.snapTo(1f)
-                    commit.snapTo(0f)
-                    detailOffset.animateTo(
-                        targetValue = 0f,
-                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
-                    )
-                } else {
-                    openSection = null
-                    committing = false
-                    gestureActive = false
-                    swipeEdge = null
-                    detailOffset.snapTo(1f)
-                    commit.snapTo(0f)
-                }
-            }
-        } catch (e: java.util.concurrent.CancellationException) {
-            // Released before the threshold: fade the panel back in under the finger.
-            committing = false
-            scope.launch {
-                detailOffset.animateTo(
-                    targetValue = 0f,
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
-                )
-                gestureActive = false
-                swipeEdge = null
-            }
-        }
-    }
+    // Composed after MainScreen's handler, so while a sub-page is open this one owns the system
+    // gesture; otherwise MainScreen's handler closes the whole Settings panel instead.
+    val detailBack = rememberPixelBackState(
+        enabled = openSection != null,
+        onBack = { closeSectionAnimated() },
+    )
 
     LaunchedEffect(Unit) {
         viewModel.switchAccountEvent.collect { onSwitchAccount() }
@@ -411,17 +298,9 @@ fun SettingsScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                // PixelPlayerOSS' depth cue: the hub becomes a rounded, dimmed card while a
-                // submenu covers it, and returns to normal as the submenu leaves.
-                .coveredBackdrop(
-                    reveal = {
-                        1f - panelExitProgress(detailOffset.value, commit.value, gestureActive)
-                    },
-                ),
-        ) {
+        // PixelPlayerOSS' depth cue: the hub becomes a rounded, dimmed card while a sub-page
+        // covers it, and returns to normal as that page leaves.
+        ScreenSurface(covered = openSection != null) {
             SettingsHub(
                 bottomPadding = bottomPadding,
                 onOpenSection = ::openSectionAnimated,
@@ -448,77 +327,64 @@ fun SettingsScreen(
             )
         }
 
-        if (openSection != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .predictiveBackPlayer(
-                        // PixelPlayerOSS' slide-and-scale, without the fade. The gesture
-                        // progress is interpolated for the preview inside the modifier.
-                        progress = {
-                            predictiveBackPreviewProgress(
-                                panelExitProgress(
-                                    reveal = detailOffset.value,
-                                    commitValue = commit.value,
-                                    gestureActive = gestureActive,
-                                )
-                            )
-                        },
-                        swipeEdge = { swipeEdge },
-                    ),
-            ) {
+        PixelBackTransition(
+            visible = openSection != null,
+            back = detailBack,
+            motionBlur = false,
+        ) {
+            openSection?.let { section ->
                 SettingsDetail(
-                    section = openSection!!,
+                    section = section,
                     bottomPadding = bottomPadding,
                     onBack = {
                         haptics.virtualKey()
                         closeSectionAnimated()
                     },
-                onLogout = onLogout,
-                onAbout = onAbout,
-                onHomework = onHomework,
-                onAssignments = onAssignments,
-                onAcademics = onAcademics,
-                onCloud = onCloud,
-                onSetPin = { showSetPinDialog = true },
-                onDisablePin = { showDisablePinDialog = true },
-                onChangePin = { showChangePinDialog = true },
-                onExport = {
-                    runCatching { exportLauncher.launch("edupage2-export.json") }.onFailure {
-                        Log.e("SettingsScreen", "unable to launch export", it)
-                    }
-                },
-                onEditSubjectIcons = {
-                    haptics.virtualKey()
-                    showSubjectIconsEditor = true
-                },
-                onViewSubjects = {
-                    haptics.virtualKey()
-                    showSubjectIconsOverview = true
-                },
-                onOpenAiQuiz = onOpenAiQuiz,
-                onEditAiKey = {
-                    haptics.virtualKey()
-                    showAiKeySheet = true
-                },
-                onEditStudySettings = {
-                    haptics.virtualKey()
-                    showAiStudySheet = true
-                },
-                onEditAccent = {
-                    haptics.virtualKey()
-                    showAccentSheet = true
-                },
-                onEditLiveClass = {
-                    haptics.virtualKey()
-                    showLiveClassSheet = true
-                },
-                onOpenSubSection = { section ->
-                    haptics.virtualKey()
-                    openSection = section
-                },
-                viewModel = viewModel,
-            )
+                    onLogout = onLogout,
+                    onAbout = onAbout,
+                    onHomework = onHomework,
+                    onAssignments = onAssignments,
+                    onAcademics = onAcademics,
+                    onCloud = onCloud,
+                    onSetPin = { showSetPinDialog = true },
+                    onDisablePin = { showDisablePinDialog = true },
+                    onChangePin = { showChangePinDialog = true },
+                    onExport = {
+                        runCatching { exportLauncher.launch("edupage2-export.json") }.onFailure {
+                            Log.e("SettingsScreen", "unable to launch export", it)
+                        }
+                    },
+                    onEditSubjectIcons = {
+                        haptics.virtualKey()
+                        showSubjectIconsEditor = true
+                    },
+                    onViewSubjects = {
+                        haptics.virtualKey()
+                        showSubjectIconsOverview = true
+                    },
+                    onOpenAiQuiz = onOpenAiQuiz,
+                    onEditAiKey = {
+                        haptics.virtualKey()
+                        showAiKeySheet = true
+                    },
+                    onEditStudySettings = {
+                        haptics.virtualKey()
+                        showAiStudySheet = true
+                    },
+                    onEditAccent = {
+                        haptics.virtualKey()
+                        showAccentSheet = true
+                    },
+                    onEditLiveClass = {
+                        haptics.virtualKey()
+                        showLiveClassSheet = true
+                    },
+                    onOpenSubSection = { next ->
+                        haptics.virtualKey()
+                        openSection = next
+                    },
+                    viewModel = viewModel,
+                )
             }
         }
     }

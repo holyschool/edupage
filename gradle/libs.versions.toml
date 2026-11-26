@@ -27,7 +27,7 @@ coil = "2.7.0"
 # Coroutines
 coroutines = "1.9.0"
 # Navigation
-navigationCompose = "2.9.0"
+navigationCompose = "2.9.8"
 # ViewModel
 lifecycleViewmodelCompose = "2.10.0"
 # Hilt

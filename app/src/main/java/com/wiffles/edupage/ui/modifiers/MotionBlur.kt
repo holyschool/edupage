@@ -4,7 +4,6 @@ import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +22,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import com.wiffles.edupage.ui.transitions.PixelBackState
+import com.wiffles.edupage.ui.transitions.PixelBackTransition
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import org.intellij.lang.annotations.Language
@@ -209,59 +210,12 @@ fun <T> BlurStepTransition(
 @Composable
 fun OverlayTransition(
     visible: Boolean,
+    back: PixelBackState,
     motionBlur: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    var rendered by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(visible) }
-    var closing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    val progress = remember { Animatable(if (visible) 1f else 0f) }
-
-    LaunchedEffect(visible) {
-        if (visible) {
-            closing = false
-            rendered = true
-            // The overlays (Settings especially) compose a lot of content. Give that first
-            // composition a frame while the panel is still parked off-screen, so the animation
-            // starts from a steady frame instead of dropping the first few.
-            withFrameNanos { }
-            progress.animateTo(
-                targetValue = 1f,
-                // Essentials' push: the incoming panel springs in from a third of the width.
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
-            )
-        } else {
-            closing = true
-            // Essentials' pop: the panel springs fully out to the right while shrinking a touch.
-            progress.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
-            )
-            rendered = false
-            closing = false
-        }
-    }
-
-    if (rendered) {
-        androidx.compose.foundation.layout.Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val p = progress.value.coerceIn(0f, 1f)
-                    // Push enters from a third of the width; pop leaves across the whole width.
-                    translationX = (1f - p) * size.width * (if (closing) 1f else 1f / 3f)
-                    // Only the popped panel shrinks (to 0.95), matching Essentials' pop.
-                    val scale = if (closing) 1f - (1f - p) * 0.05f else 1f
-                    scaleX = scale
-                    scaleY = scale
-                    // The pop is a slide, not a fade: keep the panel fully opaque so the
-                    // predictive-back preview hands off without the page washing out.
-                    alpha = if (closing) 1f else p
-                }
-                .then(if (motionBlur) Modifier.transitionMotionBlur(progress.value) else Modifier),
-        ) {
-            content()
-        }
-    }
+    // PixelPlayerOSS' transitions, seeked directly from the system back gesture.
+    PixelBackTransition(visible = visible, back = back, motionBlur = motionBlur, content = content)
 }
 
 @Composable

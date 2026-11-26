@@ -3,7 +3,6 @@ package com.wiffles.edupage.ui.main
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -91,10 +90,9 @@ import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
 import com.wiffles.edupage.ui.messages.MessagesScreen
 import com.wiffles.edupage.ui.modifiers.OverlayTransition
-import com.wiffles.edupage.ui.modifiers.coveredBackdrop
-import com.wiffles.edupage.ui.modifiers.predictiveBackPlayer
 import com.wiffles.edupage.ui.modifiers.progressiveBottomBlur
-import com.wiffles.edupage.ui.modifiers.rememberPredictiveBackVisualState
+import com.wiffles.edupage.ui.transitions.ScreenSurface
+import com.wiffles.edupage.ui.transitions.rememberPixelBackState
 import com.wiffles.edupage.ui.overview.OverviewScreen
 import com.wiffles.edupage.ui.meals.MealsScreen
 import com.wiffles.edupage.ui.overview.OverviewViewModel
@@ -339,13 +337,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     val anyOverlayOpen = showAbout || showSettings || showDeveloperOptions || showHomework ||
         showAssignments || showAcademics || showCloud || showAiQuiz || showAiFlashcards || showAiChat
     val backEnabled = anyOverlayOpen || pagerState.currentPage != 0
-    // Scale/fade the shell back a touch while an overlay is on top, mirroring the way Essentials
-    // pushes a new screen over a slightly recessed one.
-    val overlayContentProgress by animateFloatAsState(
-        targetValue = if (anyOverlayOpen) 1f else 0f,
-        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-        label = "overlayContent",
-    )
     deepLinkDetail?.let { detail ->
         DeepLinkSheet(
             detail = detail,
@@ -363,12 +354,10 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         )
     }
 
-    // Follow the system back gesture and let the whole shell recede with it. When an overlay is
-    // open the panel shrinks toward the swipe edge while the pager underneath comes back to full
-    // size; on a deeper tab the pager itself is the card that recedes before the tab snaps back.
-    val predictiveBack = rememberPredictiveBackVisualState(
+    // One system back gesture drives the topmost page's PixelPlayerOSS transition. The shared
+    // state is seeked by every visible page; only the one on top receives the commit.
+    val back = rememberPixelBackState(
         enabled = backEnabled,
-        holdOnCommitMs = if (anyOverlayOpen) 380L else 0L,
         onBack = {
             when {
                 showAiQuiz   -> showAiQuiz = false
@@ -437,57 +426,51 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                     onRetry = { overviewVm.refresh(); messagesVm.refresh() }
                 )
             }
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    // PixelPlayerOSS' depth cue: while a panel covers the pager it becomes a
-                    // rounded, dimmed card, then returns to normal as the panel leaves.
-                    .coveredBackdrop(
-                        reveal = {
-                            overlayContentProgress *
-                                (1f - predictiveBack.progressProvider())
-                        },
-                    )
-                    .then(
-                        if (experimentalUi && bottomBarBlurEnabled && bottomBlurAvailable) {
-                            Modifier.progressiveBottomBlur()
-                        } else {
-                            Modifier
+            ScreenSurface(covered = anyOverlayOpen) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (experimentalUi && bottomBarBlurEnabled && bottomBlurAvailable) {
+                                Modifier.progressiveBottomBlur()
+                            } else {
+                                Modifier
+                            }
+                        ),
+                    userScrollEnabled = !showAbout &&
+                        !(tabs.getOrNull(pagerState.currentPage)?.labelRes == R.string.tab_timetable && timetableWeekMode),
+                    beyondViewportPageCount = if (preloadNeighborTabs) 1 else 0,
+                    key = { it },
+                ) { page ->
+                    when (tabs[page].labelRes) {
+                        R.string.tab_overview -> {
+                            OverviewScreen(
+                                screenPadding,
+                                viewModel       = overviewVm,
+                                onSettings      = goToSettings,
+                                onGoToMessages  = { goToTab(1) },
+                                onGoToTimetable = { goToTab(2) },
+                                onGoToGrades    = { goToTab(3) },
+                                onGoToMeals     = if (mealsEnabled) { { goToTab(4) } } else { null },
+                                onHomework      = { showHomework = true },
+                                aiStudyEnabled  = aiStudyEnabled,
+                                onAiQuiz        = { showAiQuiz = true },
+                                onAiFlashcards  = { showAiFlashcards = true },
+                                onAiChat        = { showAiChat = true },
+                                mealsEnabled    = mealsEnabled,
+                                prepareEnabled  = prepareEnabled,
+                            )
+                            StartupTrace.mark("overview composed")
                         }
-                    ),
-                userScrollEnabled = !showAbout &&
-                    !(tabs.getOrNull(pagerState.currentPage)?.labelRes == R.string.tab_timetable && timetableWeekMode),
-                beyondViewportPageCount = if (preloadNeighborTabs) 1 else 0,
-                key = { it },
-            ) { page ->
-                when (tabs[page].labelRes) {
-                    R.string.tab_overview -> {
-                        OverviewScreen(
+                        R.string.tab_messages -> MessagesScreen(screenPadding)
+                        R.string.tab_timetable -> TimetableScreen(
                             screenPadding,
-                            viewModel       = overviewVm,
-                            onSettings      = goToSettings,
-                            onGoToMessages  = { goToTab(1) },
-                            onGoToTimetable = { goToTab(2) },
-                            onGoToGrades    = { goToTab(3) },
-                            onGoToMeals     = if (mealsEnabled) { { goToTab(4) } } else { null },
-                            onHomework      = { showHomework = true },
-                            aiStudyEnabled  = aiStudyEnabled,
-                            onAiQuiz        = { showAiQuiz = true },
-                            onAiFlashcards  = { showAiFlashcards = true },
-                            onAiChat        = { showAiChat = true },
-                            mealsEnabled    = mealsEnabled,
-                            prepareEnabled  = prepareEnabled,
+                            onWeekModeChanged = { timetableWeekMode = it },
                         )
-                        StartupTrace.mark("overview composed")
+                        R.string.tab_grades -> GradesScreen(screenPadding)
+                        R.string.tab_meals -> MealsScreen(screenPadding)
                     }
-                    R.string.tab_messages -> MessagesScreen(screenPadding)
-                    R.string.tab_timetable -> TimetableScreen(
-                        screenPadding,
-                        onWeekModeChanged = { timetableWeekMode = it },
-                    )
-                    R.string.tab_grades -> GradesScreen(screenPadding)
-                    R.string.tab_meals -> MealsScreen(screenPadding)
                 }
             }
 
@@ -523,22 +506,13 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 )
             }
 
-            // The overlay stack follows the back gesture with PixelPlayerOSS' slide-and-scale. The
-            // pager underneath already provides the rounded, dimmed depth cue.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .predictiveBackPlayer(
-                        progress = {
-                            predictiveBack.progressProvider()
-                        },
-                        swipeEdge = { predictiveBack.swipeEdgeProvider() },
-                    ),
-            ) {
+            // Each page runs PixelPlayerOSS' transition; the shared back state is seeked by them all.
+            Box(modifier = Modifier.fillMaxSize()) {
             OverlayTransition(
+                back = back,
                 visible = showSettings,
                 // Settings is the heaviest panel in the app; skip the full-screen motion-blur
-                // shader for it so the spring/fade stays at frame rate on mid-range devices.
+                // shader for it so the slide/scale/fade stays at frame rate on mid-range devices.
                 motionBlur = false,
             ) {
                     SettingsScreen(
@@ -556,6 +530,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             }
 
             OverlayTransition(
+                back = back,
                 visible = showDeveloperOptions,
             ) {
                     DeveloperOptionsScreen(
@@ -564,6 +539,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             }
 
             OverlayTransition(
+                back = back,
                 visible = showAbout,
             ) {
                     AboutScreen(
@@ -572,6 +548,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             }
 
             OverlayTransition(
+                back = back,
                 visible = showHomework,
             ) {
                     LocalHomeworkScreen(
@@ -580,6 +557,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             }
 
             OverlayTransition(
+                back = back,
                 visible = showAssignments,
             ) {
                     com.wiffles.edupage.ui.assignments.AssignmentsScreen(
@@ -588,6 +566,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             }
 
             OverlayTransition(
+                back = back,
                 visible = showAcademics,
             ) {
                     com.wiffles.edupage.ui.academics.AcademicsScreen(
@@ -596,6 +575,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             }
 
             OverlayTransition(
+                back = back,
                 visible = showCloud,
             ) {
                     com.wiffles.edupage.ui.cloud.CloudFilesScreen(
@@ -604,6 +584,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             }
 
             OverlayTransition(
+                back = back,
                 visible = showAiQuiz,
             ) {
                     com.wiffles.edupage.ui.quiz.AiQuizScreen(
@@ -613,6 +594,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             }
 
             OverlayTransition(
+                back = back,
                 visible = showAiFlashcards,
             ) {
                     com.wiffles.edupage.ui.flashcards.AiFlashcardsScreen(
@@ -621,6 +603,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             }
 
             OverlayTransition(
+                back = back,
                 visible = showAiChat,
                 motionBlur = false,
             ) {
