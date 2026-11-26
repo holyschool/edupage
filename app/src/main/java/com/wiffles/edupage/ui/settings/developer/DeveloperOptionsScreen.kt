@@ -67,6 +67,7 @@ import com.wiffles.edupage.network.AppUpdateInfo
 import com.wiffles.edupage.ui.playground.UiPlaygroundScreen
 import com.wiffles.edupage.ui.transitions.BackToHomeTransition
 import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
+import com.wiffles.edupage.ui.transitions.rememberLastNonNull
 import com.wiffles.edupage.ui.update.UpdateAvailableSheet
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import kotlinx.coroutines.launch
@@ -181,10 +182,6 @@ fun DeveloperOptionsScreen(
                 onDismiss = { showUpdatePreview = false },
             )
         }
-        BackToHomeTransition(visible = showPlayground, back = playgroundBack) {
-            if (showPlayground) UiPlaygroundScreen(onBack = { showPlayground = false })
-        }
-        if (!showPlayground) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -380,6 +377,12 @@ fun DeveloperOptionsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+
+        val retainedPlayground = rememberLastNonNull(if (showPlayground) Unit else null) != null
+        BackToHomeTransition(visible = showPlayground, back = playgroundBack) {
+            if (retainedPlayground) {
+                UiPlaygroundScreen(onBack = { showPlayground = false })
+            }
         }
     }
 }

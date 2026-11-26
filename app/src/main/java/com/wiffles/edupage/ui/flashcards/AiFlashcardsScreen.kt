@@ -2,6 +2,7 @@ package com.wiffles.edupage.ui.flashcards
 
 import com.wiffles.edupage.ui.transitions.BackToHomeTransition
 import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
+import com.wiffles.edupage.ui.transitions.rememberLastNonNull
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -151,7 +152,7 @@ fun AiFlashcardsScreen(
         }
 
         BackToHomeTransition(visible = activeDeck != null, back = deckBack) {
-            activeDeck?.let { deck ->
+            rememberLastNonNull(activeDeck)?.let { deck ->
                 StudyRunner(
                     deck = deck,
                     modifier = Modifier.fillMaxSize(),

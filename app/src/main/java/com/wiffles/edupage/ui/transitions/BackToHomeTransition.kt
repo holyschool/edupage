@@ -83,6 +83,17 @@ private val GestureDecelerate = PathInterpolator(0f, 0f, 0f, 1f)
 private fun decelerate(progress: Float): Float = GestureDecelerate.getInterpolation(progress.coerceIn(0f, 1f))
 
 /**
+ * Keeps the last non-null [value] so a page wrapped in [BackToHomeTransition] keeps rendering its
+ * content while it slides out, even after the caller's state has already been cleared.
+ */
+@Composable
+fun <T : Any> rememberLastNonNull(value: T?): T? {
+    val retained = remember { mutableStateOf<T?>(null) }
+    if (value != null && value != retained.value) retained.value = value
+    return retained.value
+}
+
+/**
  * Stock back-to-home style transition for a full-screen page/overlay.
  *
  * During the gesture the page shrinks to 90%, moves toward the swipe edge, and shifts vertically

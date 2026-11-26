@@ -164,9 +164,11 @@ import com.wiffles.edupage.ui.update.UpdateCheckSheet
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
+import com.wiffles.edupage.ui.theme.expressiveShapeFor
 import com.wiffles.edupage.ui.transitions.BackToHomeTransition
 import com.wiffles.edupage.ui.transitions.ScreenSurface
 import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
+import com.wiffles.edupage.ui.transitions.rememberLastNonNull
 import com.wiffles.edupage.ui.subjects.SubjectIconEditorSheet
 import com.wiffles.edupage.ui.subjects.SubjectIconsOverviewSheet
 import com.wiffles.edupage.network.AiAnswerStyle
@@ -189,10 +191,7 @@ private enum class SettingsSection {
 }
 
 /** Sections opened from another detail page instead of straight from the hub. */
-private fun parentSection(section: SettingsSection?): SettingsSection? = when (section) {
-    SettingsSection.BLUR_OPTIONS -> SettingsSection.APPEARANCE
-    else -> null
-}
+private val nestedSections: Set<SettingsSection> = setOf(SettingsSection.BLUR_OPTIONS)
 
 /** The eight big cards on the settings hub. Each opens a submenu of the existing sections. */
 private enum class SettingsCategory(
@@ -263,6 +262,7 @@ private fun LargeSettingsCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(24.dp),
+    iconShape: Shape = CircleShape,
     checked: Boolean? = null,
     onCheckedChange: (Boolean) -> Unit = {},
     compact: Boolean = false,
@@ -291,7 +291,7 @@ private fun LargeSettingsCard(
             Box(
                 modifier = Modifier
                     .size(iconBox)
-                    .clip(CircleShape)
+                    .clip(iconShape)
                     .background(cardColor),
                 contentAlignment = Alignment.Center,
             ) {
@@ -349,6 +349,7 @@ fun SettingsScreen(
 ) {
     var openCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     var openSection by remember { mutableStateOf<SettingsSection?>(null) }
+    var openSubSection by remember { mutableStateOf<SettingsSection?>(null) }
     var showBackendSettings by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var showSubjectIconsEditor by remember { mutableStateOf(false) }
@@ -399,17 +400,26 @@ fun SettingsScreen(
 
     fun openDetail(section: SettingsSection) {
         haptics.virtualKey()
-        openSection = section
+        if (section in nestedSections) {
+            openSubSection = section
+        } else {
+            openSection = section
+            openSubSection = null
+        }
     }
 
     fun closeDetail() {
         // A nested page (Blur options) steps back to the page that opened it.
-        openSection = parentSection(openSection)
+        if (openSubSection != null) {
+            openSubSection = null
+        } else {
+            openSection = null
+        }
     }
 
     // Both handlers are composed after MainScreen's, so they own the system gesture while a
     // submenu or detail page is open; otherwise MainScreen closes the whole Settings panel.
-    // detailBack is composed last and therefore wins while a detail page is on top.
+    // Each deeper layer is composed later and therefore wins the gesture.
     val categoryBack = rememberBackToHomeState(
         enabled = openCategory != null,
         onBack = { openCategory = null },
@@ -418,6 +428,15 @@ fun SettingsScreen(
         enabled = openSection != null,
         onBack = { closeDetail() },
     )
+    val subSectionBack = rememberBackToHomeState(
+        enabled = openSubSection != null,
+        onBack = { openSubSection = null },
+    )
+
+    // Keep the last page around so its card has something to draw while it slides away.
+    val shownCategory = rememberLastNonNull(openCategory)
+    val shownSection = rememberLastNonNull(openSection)
+    val shownSubSection = rememberLastNonNull(openSubSection)
 
     LaunchedEffect(Unit) {
         viewModel.switchAccountEvent.collect { onSwitchAccount() }
@@ -532,66 +551,66 @@ fun SettingsScreen(
                 visible = openCategory != null,
                 back = categoryBack,
             ) {
-                openCategory?.let { category ->
+                shownCategory?.let { category ->
                     SettingsCategoryScreen(
-                    category = category,
-                    bottomPadding = bottomPadding,
-                    onBack = {
-                        haptics.virtualKey()
-                        openCategory = null
-                    },
-                    onOpenDetail = ::openDetail,
-                    onLanguageClick = {
-                        haptics.virtualKey()
-                        showLanguageSheet = true
-                    },
-                    onBackendClick = {
-                        haptics.virtualKey()
-                        showBackendSettings = true
-                    },
-                    onDeveloperOptions = {
-                        haptics.virtualKey()
-                        onDeveloperOptions()
-                    },
-                    onLogout = {
-                        viewModel.logout()
-                        onLogout()
-                    },
-                    onHomework = {
-                        haptics.virtualKey()
-                        onHomework()
-                    },
-                    onAssignments = {
-                        haptics.virtualKey()
-                        onAssignments()
-                    },
-                    onAcademics = {
-                        haptics.virtualKey()
-                        onAcademics()
-                    },
-                    onCloud = {
-                        haptics.virtualKey()
-                        onCloud()
-                    },
-                    onExport = {
-                        haptics.virtualKey()
-                        exportData()
-                    },
-                    onAbout = {
-                        haptics.virtualKey()
-                        onAbout()
-                    },
-                    viewModel = viewModel,
-                )
+                        category = category,
+                        bottomPadding = bottomPadding,
+                        onBack = {
+                            haptics.virtualKey()
+                            openCategory = null
+                        },
+                        onOpenDetail = ::openDetail,
+                        onLanguageClick = {
+                            haptics.virtualKey()
+                            showLanguageSheet = true
+                        },
+                        onBackendClick = {
+                            haptics.virtualKey()
+                            showBackendSettings = true
+                        },
+                        onDeveloperOptions = {
+                            haptics.virtualKey()
+                            onDeveloperOptions()
+                        },
+                        onLogout = {
+                            viewModel.logout()
+                            onLogout()
+                        },
+                        onHomework = {
+                            haptics.virtualKey()
+                            onHomework()
+                        },
+                        onAssignments = {
+                            haptics.virtualKey()
+                            onAssignments()
+                        },
+                        onAcademics = {
+                            haptics.virtualKey()
+                            onAcademics()
+                        },
+                        onCloud = {
+                            haptics.virtualKey()
+                            onCloud()
+                        },
+                        onExport = {
+                            haptics.virtualKey()
+                            exportData()
+                        },
+                        onAbout = {
+                            haptics.virtualKey()
+                            onAbout()
+                        },
+                        viewModel = viewModel,
+                    )
+                }
             }
-        }
         }
 
         BackToHomeTransition(
             visible = openSection != null,
             back = detailBack,
         ) {
-            openSection?.let { section ->
+            shownSection?.let { section ->
                 SettingsDetail(
                     section = section,
                     bottomPadding = bottomPadding,
@@ -640,7 +659,67 @@ fun SettingsScreen(
                     },
                     onOpenSubSection = { next ->
                         haptics.virtualKey()
-                        openSection = next
+                        openSubSection = next
+                    },
+                    viewModel = viewModel,
+                )
+            }
+        }
+
+        BackToHomeTransition(
+            visible = openSubSection != null,
+            back = subSectionBack,
+        ) {
+            shownSubSection?.let { section ->
+                SettingsDetail(
+                    section = section,
+                    bottomPadding = bottomPadding,
+                    onBack = {
+                        haptics.virtualKey()
+                        openSubSection = null
+                    },
+                    onLogout = onLogout,
+                    onAbout = onAbout,
+                    onHomework = onHomework,
+                    onAssignments = onAssignments,
+                    onAcademics = onAcademics,
+                    onCloud = onCloud,
+                    onSetPin = { showSetPinDialog = true },
+                    onDisablePin = { showDisablePinDialog = true },
+                    onChangePin = { showChangePinDialog = true },
+                    onExport = exportData,
+                    onImport = {
+                        haptics.virtualKey()
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                    },
+                    onEditSubjectIcons = {
+                        haptics.virtualKey()
+                        showSubjectIconsEditor = true
+                    },
+                    onViewSubjects = {
+                        haptics.virtualKey()
+                        showSubjectIconsOverview = true
+                    },
+                    onOpenAiQuiz = onOpenAiQuiz,
+                    onEditAiKey = {
+                        haptics.virtualKey()
+                        showAiKeySheet = true
+                    },
+                    onEditStudySettings = {
+                        haptics.virtualKey()
+                        showAiStudySheet = true
+                    },
+                    onEditAccent = {
+                        haptics.virtualKey()
+                        showAccentSheet = true
+                    },
+                    onEditLiveClass = {
+                        haptics.virtualKey()
+                        showLiveClassSheet = true
+                    },
+                    onOpenSubSection = { next ->
+                        haptics.virtualKey()
+                        openSubSection = next
                     },
                     viewModel = viewModel,
                 )
@@ -827,6 +906,7 @@ private fun SettingsHub(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val activeProfile by viewModel.activeProfile.collectAsState()
     val profiles by viewModel.profiles.collectAsState()
+    val expressiveShapes by viewModel.expressiveShapes.collectAsState()
     val accountsDescription = activeProfile?.let {
         stringResource(R.string.settings_accounts_active) + ": ${it.username}@${it.subdomain}"
     } ?: if (profiles.isEmpty()) {
@@ -891,6 +971,11 @@ private fun SettingsHub(
                                 icon = category.icon,
                                 onClick = { onOpenCategory(category) },
                                 shape = groupCardShape(index, group.size),
+                                iconShape = if (expressiveShapes) {
+                                    expressiveShapeFor(SettingsCategory.entries.indexOf(category))
+                                } else {
+                                    CircleShape
+                                },
                             )
                         }
                     }
@@ -2005,6 +2090,39 @@ private fun androidx.compose.foundation.lazy.LazyListScope.experimentalDetail(
     onCloud: () -> Unit = {},
 ) {
     item {
+        SettingsSectionHeader(text = stringResource(R.string.settings_ui_redesign_2027))
+        @Composable
+        fun RedesignRows() {
+            val experimentalUi by viewModel.experimentalUi.collectAsState()
+            val overviewRedesign by viewModel.overviewTimetableRedesign.collectAsState()
+            val expressiveShapes by viewModel.expressiveShapes.collectAsState()
+
+            IconToggleItem(
+                icon = Icons.Rounded.AutoAwesome,
+                title = stringResource(R.string.settings_experimental_ui),
+                description = stringResource(R.string.settings_experimental_ui_desc),
+                checked = experimentalUi,
+                onCheckedChange = { viewModel.setExperimentalUi(it) },
+            )
+            IconToggleItem(
+                icon = Icons.Rounded.SwapHoriz,
+                title = stringResource(R.string.settings_overview_timetable_redesign),
+                description = stringResource(R.string.settings_overview_timetable_redesign_desc),
+                checked = overviewRedesign,
+                onCheckedChange = { viewModel.setOverviewTimetableRedesign(it) },
+            )
+            IconToggleItem(
+                icon = Icons.Rounded.Category,
+                title = stringResource(R.string.settings_expressive_shapes),
+                description = stringResource(R.string.settings_expressive_shapes_desc),
+                checked = expressiveShapes,
+                onCheckedChange = { viewModel.setExpressiveShapes(it) },
+            )
+        }
+        RoundedCardContainer { RedesignRows() }
+    }
+
+    item {
         SettingsSectionHeader(text = stringResource(R.string.settings_section_experimental_features))
         @Composable
         fun Rows() {
@@ -2017,14 +2135,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.experimentalDetail(
                 description = stringResource(R.string.settings_subject_icons_desc),
                 checked = subjectIconsEnabled,
                 onCheckedChange = { viewModel.setSubjectIconsEnabled(it) },
-            )
-            val experimentalUi by viewModel.experimentalUi.collectAsState()
-            IconToggleItem(
-                icon = Icons.Rounded.Science,
-                title = stringResource(R.string.settings_experimental_ui),
-                description = stringResource(R.string.settings_experimental_ui_desc),
-                checked = experimentalUi,
-                onCheckedChange = { viewModel.setExperimentalUi(it) }
             )
             AnimatedVisibility(visible = subjectIconsEnabled) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -2205,22 +2315,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.experimentalDetail(
             }
         }
         RoundedCardContainer { AppearanceRows() }
-    }
-
-    item {
-        SettingsSectionHeader(text = stringResource(R.string.settings_experimental_overview))
-        @Composable
-        fun OverviewRows() {
-            val enabled by viewModel.overviewTimetableRedesign.collectAsState()
-            IconToggleItem(
-                icon = Icons.Rounded.SwapHoriz,
-                title = stringResource(R.string.settings_overview_timetable_redesign),
-                description = stringResource(R.string.settings_overview_timetable_redesign_desc),
-                checked = enabled,
-                onCheckedChange = { viewModel.setOverviewTimetableRedesign(it) },
-            )
-        }
-        RoundedCardContainer { OverviewRows() }
     }
 }
 

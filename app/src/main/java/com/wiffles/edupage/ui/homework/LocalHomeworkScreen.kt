@@ -2,6 +2,7 @@ package com.wiffles.edupage.ui.homework
 
 import com.wiffles.edupage.ui.transitions.BackToHomeTransition
 import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
+import com.wiffles.edupage.ui.transitions.rememberLastNonNull
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -177,7 +178,7 @@ fun LocalHomeworkScreen(
             )
         }
         BackToHomeTransition(visible = editing != null, back = editorBack) {
-            editing?.let { item ->
+            rememberLastNonNull(editing)?.let { item ->
                 HomeworkEditorScreen(
                     initial = item,
                     existingSubjects = existingSubjects,

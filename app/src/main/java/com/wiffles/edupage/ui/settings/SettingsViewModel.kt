@@ -197,6 +197,9 @@ class SettingsViewModel @Inject constructor(
     private val _experimentalUi = MutableStateFlow(appPreferences.experimentalUi)
     val experimentalUi: StateFlow<Boolean> = _experimentalUi.asStateFlow()
 
+    private val _expressiveShapes = MutableStateFlow(appPreferences.expressiveShapes)
+    val expressiveShapes: StateFlow<Boolean> = _expressiveShapes.asStateFlow()
+
     private val _compactTimetable = MutableStateFlow(appPreferences.compactTimetable)
     val compactTimetable: StateFlow<Boolean> = _compactTimetable.asStateFlow()
 
@@ -514,6 +517,11 @@ class SettingsViewModel @Inject constructor(
     fun setExperimentalUi(value: Boolean) {
         appPreferences.experimentalUi = value
         _experimentalUi.value = value
+    }
+
+    fun setExpressiveShapes(value: Boolean) {
+        appPreferences.expressiveShapes = value
+        _expressiveShapes.value = value
     }
 
     fun setCompactTimetable(value: Boolean) {

@@ -100,6 +100,7 @@
     <string name="messages_no_results">Žiadne výsledky</string>
     <string name="messages_message_body_hint">Napíšte správu\u2026</string>
     <string name="messages_view_no_grades">Bez známok</string>
+    <string name="messages_view_messages">Správy</string>
     <string name="messages_type_message">Správa</string>
     <string name="messages_type_homework">Domáca úloha</string>
     <string name="messages_type_test">Test</string>
@@ -541,6 +542,9 @@
     <string name="settings_prepare_enabled_desc">Zobraziť kartu Príprava na prehľade.</string>
     <string name="settings_experimental_ui">Experimentálne UI</string>
     <string name="settings_experimental_ui_desc">Použiť plávajúci navigačný panel v štýle Essentials s rozmazaným pozadím.</string>
+    <string name="settings_ui_redesign_2027">Redesign UI 2027</string>
+    <string name="settings_expressive_shapes">Expresívne tvary</string>
+    <string name="settings_expressive_shapes_desc">Použiť hravé tvary Material namiesto kruhov pri ikonách Nastavení a Správ.</string>
 
     <string name="grade_details_title">Detaily známky</string>
     <string name="grade_details_score">Stupeň</string>
@@ -628,6 +632,7 @@
     <string name="cloud_view_list">Zoznam</string>
     <string name="cloud_view_gallery">Galéria</string>
     <string name="about_contributors">Prispievatelia</string>
+    <string name="about_app_info">Informácie o aplikácii</string>
     <string name="about_contributions">%1$d príspevkov</string>
 
     <string name="settings_experimental_ai_quiz">AI študijné nástroje</string>

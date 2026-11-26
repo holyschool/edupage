@@ -108,6 +108,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -124,13 +125,13 @@ import com.wiffles.edupage.data.MessagesViewMode
 import com.wiffles.edupage.ui.chat.MarkdownMessage
 import com.wiffles.edupage.ui.core.cards.IconToggleItem
 import com.wiffles.edupage.ui.core.cards.PastelIcon
-import com.wiffles.edupage.ui.core.cards.PastelIcon
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.containers.SectionLabel
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
 import com.wiffles.edupage.ui.theme.Edupage2Theme
+import com.wiffles.edupage.ui.theme.expressiveShapeFor
 import com.wiffles.edupage.ui.util.ThumbnailImage
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import kotlinx.coroutines.launch
@@ -194,6 +195,9 @@ private fun categoryInfo(labelRes: Int): FilterCategory =
     filterCategories.find { it.labelRes == labelRes }
         ?: FilterCategory(R.string.messages_type_notification, Icons.Default.Notifications)
 
+private fun categoryShapeIndex(labelRes: Int): Int =
+    filterCategories.indexOfFirst { it.labelRes == labelRes }.let { if (it < 0) 0 else it }
+
 private val HtmlTagRegex = Regex("<[^>]*>")
 private val HtmlLinkRegex = Regex(
     "<a\\b[^>]*href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</a>",
@@ -236,6 +240,7 @@ fun MessagesScreen(
     val viewMode        by viewModel.viewModeFlow.collectAsState(initial = MessagesViewMode.DEFAULT)
     val priorityMessages by viewModel.priorityFlow.collectAsState(initial = false)
     val newMessagesOnTop by viewModel.newOnTopFlow.collectAsState(initial = false)
+    val expressiveShapes by viewModel.expressiveShapesFlow.collectAsState(initial = false)
     val haptics         = rememberAppHaptics()
     val scope           = rememberCoroutineScope()
     val refreshState    = rememberPullToRefreshState()
@@ -532,9 +537,9 @@ fun MessagesScreen(
                                 unreadOnly,
                                 debouncedQuery,
                             ) {
-                                // "No grades" is the default inbox view; choosing a specific
+                                // "Messages" is the default inbox view; choosing a specific
                                 // category (including Grade) overrides it.
-                                val baseGroups = if (viewMode == MessagesViewMode.NO_GRADES) {
+                                val baseGroups = if (viewMode == MessagesViewMode.MESSAGES) {
                                     state.groups.filter {
                                         typeInfoFor(it.main.type).labelRes != R.string.messages_type_grade
                                     }
@@ -591,6 +596,7 @@ fun MessagesScreen(
                                     viewMode = viewMode,
                                     priority = priorityMessages,
                                     newOnTop = newMessagesOnTop,
+                                    expressiveShapes = expressiveShapes,
                                     listState = messageListState,
                                     onLoadMore = { viewModel.loadMore() },
                                     onItemClick = { group ->
@@ -694,6 +700,7 @@ fun MessagesScreen(
             selectedFilter = selectedFilter,
             unreadOnly = unreadOnly,
             starredOnly = starredOnly,
+            expressiveShapes = expressiveShapes,
             onSelectType = { selectedFilter = it },
             onToggleUnread = { unreadOnly = !unreadOnly },
             onToggleStarred = { starredOnly = !starredOnly },
@@ -745,9 +752,9 @@ private fun MessagesViewModeRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val options = listOf(
-            MessagesViewMode.NO_GRADES to R.string.messages_view_no_grades,
             MessagesViewMode.ALL to R.string.messages_view_all,
             MessagesViewMode.CATEGORIES to R.string.messages_view_categories,
+            MessagesViewMode.MESSAGES to R.string.messages_view_messages,
         )
         options.forEach { (mode, labelRes) ->
             FilterChip(
@@ -877,6 +884,7 @@ private fun FilterSheet(
     selectedFilter: Int?,
     unreadOnly: Boolean,
     starredOnly: Boolean,
+    expressiveShapes: Boolean,
     onSelectType: (Int?) -> Unit,
     onToggleUnread: () -> Unit,
     onToggleStarred: () -> Unit,
@@ -925,11 +933,16 @@ private fun FilterSheet(
                         onSelectType(null)
                     },
                 )
-                filterCategories.forEach { cat ->
+                filterCategories.forEachIndexed { index, cat ->
                     FilterTypeRow(
                         labelRes = cat.labelRes,
                         icon = cat.icon,
                         selected = selectedFilter == cat.labelRes,
+                        iconShape = if (expressiveShapes) {
+                            expressiveShapeFor(index + 1)
+                        } else {
+                            CircleShape
+                        },
                         onClick = {
                             haptics.virtualKey()
                             onSelectType(if (selectedFilter == cat.labelRes) null else cat.labelRes)
@@ -963,6 +976,7 @@ private fun FilterTypeRow(
     icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
+    iconShape: Shape = CircleShape,
 ) {
     val haptics = rememberAppHaptics()
     ListItem(
@@ -982,7 +996,7 @@ private fun FilterTypeRow(
             )
         },
         leadingContent = {
-            PastelIcon(icon = icon, key = stringResource(labelRes))
+            PastelIcon(icon = icon, key = stringResource(labelRes), shape = iconShape)
         },
         trailingContent = {
             if (selected) {
@@ -1014,6 +1028,7 @@ private fun MessagesList(
     viewMode: MessagesViewMode,
     priority: Boolean,
     newOnTop: Boolean,
+    expressiveShapes: Boolean,
     listState: LazyListState,
     onLoadMore: () -> Unit,
     onItemClick: (MessageGroup) -> Unit,
@@ -1108,6 +1123,7 @@ private fun MessagesList(
                                 unreadCount = current.unreadCount,
                                 totalCount = rows.size,
                                 expanded = !isCollapsed,
+                                expressiveShapes = expressiveShapes,
                                 onToggle = {
                                     haptics.virtualKey()
                                     collapsedSections = if (isCollapsed) {
@@ -1125,6 +1141,7 @@ private fun MessagesList(
                             keyPrefix = "card_sec_${current.labelRes}",
                             rows = rows,
                             onItemClick = onItemClick,
+                            expressiveShapes = expressiveShapes,
                         )
                     }
                     idx = j
@@ -1142,6 +1159,7 @@ private fun MessagesList(
                         keyPrefix = "card_grp_$firstId",
                         rows = rows,
                         onItemClick = onItemClick,
+                        expressiveShapes = expressiveShapes,
                     )
                     idx = j
                 }
@@ -1174,6 +1192,7 @@ private fun LazyListScope.messageGroupCards(
     keyPrefix: String,
     rows: List<MessageListItem.Group>,
     onItemClick: (MessageGroup) -> Unit,
+    expressiveShapes: Boolean,
 ) {
     rows.chunked(8).forEachIndexed { chunkIdx, chunk ->
         item(key = "${keyPrefix}_$chunkIdx", contentType = "card") {
@@ -1182,6 +1201,7 @@ private fun LazyListScope.messageGroupCards(
                     MessageItem(
                         group = row.group,
                         isUnread = row.isUnread,
+                        expressiveShapes = expressiveShapes,
                         onClick = { onItemClick(row.group) }
                     )
                 }
@@ -1196,6 +1216,7 @@ private fun MessageSectionHeader(
     unreadCount: Int,
     totalCount: Int,
     expanded: Boolean,
+    expressiveShapes: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1220,6 +1241,15 @@ private fun MessageSectionHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.weight(1f),
         ) {
+            if (expressiveShapes) {
+                PastelIcon(
+                    icon = info.icon,
+                    key = stringResource(info.labelRes),
+                    containerSize = 28.dp,
+                    iconSize = 16.dp,
+                    shape = expressiveShapeFor(categoryShapeIndex(info.labelRes)),
+                )
+            }
             Text(
                 text = stringResource(info.labelRes),
                 style = MaterialTheme.typography.titleMedium,
@@ -1270,7 +1300,12 @@ private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM")
 private val fullTimeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy")
 
 @Composable
-private fun MessageItem(group: MessageGroup, isUnread: Boolean, onClick: () -> Unit) {
+private fun MessageItem(
+    group: MessageGroup,
+    isUnread: Boolean,
+    expressiveShapes: Boolean,
+    onClick: () -> Unit,
+) {
     val event = group.main
     val typeInfo  = typeInfoFor(event.type)
     val typeLabel = stringResource(typeInfo.labelRes)
@@ -1385,6 +1420,11 @@ private fun MessageItem(group: MessageGroup, isUnread: Boolean, onClick: () -> U
                     key = typeLabel,
                     containerSize = 40.dp,
                     iconSize = 20.dp,
+                    shape = if (expressiveShapes) {
+                        expressiveShapeFor(categoryShapeIndex(typeInfo.labelRes))
+                    } else {
+                        CircleShape
+                    },
                 )
             }
         },

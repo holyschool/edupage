@@ -4,6 +4,7 @@ package com.wiffles.edupage.ui.quiz
 
 import com.wiffles.edupage.ui.transitions.BackToHomeTransition
 import com.wiffles.edupage.ui.transitions.rememberBackToHomeState
+import com.wiffles.edupage.ui.transitions.rememberLastNonNull
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -285,7 +286,7 @@ fun AiQuizScreen(
         }
 
         BackToHomeTransition(visible = activeQuiz != null, back = quizBack) {
-            activeQuiz?.let { quiz ->
+            rememberLastNonNull(activeQuiz)?.let { quiz ->
                 QuizRunner(
                     quiz = quiz,
                     attempts = attemptsByQuiz[quiz.id].orEmpty(),

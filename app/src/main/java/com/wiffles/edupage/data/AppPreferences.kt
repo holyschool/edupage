@@ -134,15 +134,20 @@ enum class TimetableViewMode(val key: String) {
 }
 
 enum class MessagesViewMode(val key: String) {
-    CATEGORIES("categories"),
     ALL("all"),
+    CATEGORIES("categories"),
 
     /** Everything except grades, the useful default for a parent/student inbox. */
-    NO_GRADES("no_grades");
+    MESSAGES("messages");
 
     companion object {
-        val DEFAULT = NO_GRADES
-        fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: DEFAULT
+        val DEFAULT = MESSAGES
+
+        fun fromKey(key: String?): MessagesViewMode {
+            // Keep the value users already stored before the mode was renamed.
+            if (key == "no_grades") return MESSAGES
+            return entries.firstOrNull { it.key == key } ?: DEFAULT
+        }
     }
 }
 
@@ -239,6 +244,7 @@ class AppPreferences @Inject constructor(
         private const val KEY_MEALS_ENABLED = "meals_enabled"
         private const val KEY_PREPARE_ENABLED = "prepare_enabled"
         private const val KEY_EXPERIMENTAL_UI = "experimental_ui"
+        private const val KEY_EXPRESSIVE_SHAPES = "expressive_shapes"
         private const val KEY_LIVE_CLASS_NOTIF = "live_class_notif"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
@@ -559,6 +565,11 @@ class AppPreferences @Inject constructor(
         get() = prefs.getBoolean(KEY_EXPERIMENTAL_UI, false)
         set(value) = prefs.edit().putBoolean(KEY_EXPERIMENTAL_UI, value).apply()
 
+    /** Experimental: give Settings and Messages icons playful Material shapes. */
+    var expressiveShapes: Boolean
+        get() = prefs.getBoolean(KEY_EXPRESSIVE_SHAPES, false)
+        set(value) = prefs.edit().putBoolean(KEY_EXPRESSIVE_SHAPES, value).apply()
+
     var liveClassNotif: Boolean
         get() = prefs.getBoolean(KEY_LIVE_CLASS_NOTIF, false)
         set(value) = prefs.edit().putBoolean(KEY_LIVE_CLASS_NOTIF, value).apply()
@@ -689,6 +700,11 @@ class AppPreferences @Inject constructor(
     val experimentalUiFlow: Flow<Boolean> = prefFlow(
         key = KEY_EXPERIMENTAL_UI,
         current = { experimentalUi },
+    )
+
+    val expressiveShapesFlow: Flow<Boolean> = prefFlow(
+        key = KEY_EXPRESSIVE_SHAPES,
+        current = { expressiveShapes },
     )
 
     var compactTimetable: Boolean

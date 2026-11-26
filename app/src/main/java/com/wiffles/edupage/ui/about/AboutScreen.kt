@@ -5,12 +5,10 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,15 +33,14 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,7 +58,6 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -73,9 +69,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.wiffles.edupage.R
+import com.wiffles.edupage.ui.core.cards.IconToggleItem
+import com.wiffles.edupage.ui.core.cards.PastelIcon
+import com.wiffles.edupage.ui.core.cards.SettingsNavigationRow
+import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
+import com.wiffles.edupage.ui.core.containers.SectionLabel
 import com.wiffles.edupage.ui.settings.SettingsViewModel
 import com.wiffles.edupage.ui.util.rememberAppHaptics
-import com.wiffles.edupage.ui.about.WhatsNewCenter
 import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -136,7 +136,19 @@ fun AboutScreen(
         ) {
             Spacer(Modifier.height(4.dp))
 
-            AboutFooter(
+            AboutFooter()
+
+            Spacer(Modifier.height(8.dp))
+
+            AboutUpdatesSection(viewModel = viewModel)
+
+            Spacer(Modifier.height(8.dp))
+
+            AboutAppInfoSection(viewModel = viewModel)
+
+            Spacer(Modifier.height(8.dp))
+
+            AboutLinksSection(
                 onOpenLink = { url ->
                     Log.i(TAG, "opening $url")
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -148,17 +160,7 @@ fun AboutScreen(
                 },
             )
 
-            Spacer(Modifier.height(12.dp))
-
-            AboutUpdatesSection(
-                viewModel = viewModel,
-                onOpenLink = { url ->
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                        .onFailure { Log.w(TAG, "no browser to open $url") }
-                },
-            )
-
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
             ContributorsSection(
                 onOpenLink = { url ->
@@ -173,12 +175,8 @@ fun AboutScreen(
 }
 
 @Composable
-private fun AboutFooter(
-    onOpenLink: (String) -> Unit,
-    onOpenLicenses: () -> Unit,
-) {
+private fun AboutFooter() {
     val avatar = rememberRemoteImage(AUTHOR_AVATAR)
-    val haptics = rememberAppHaptics()
 
     Surface(
         shape = RoundedCornerShape(28.dp),
@@ -186,7 +184,7 @@ private fun AboutFooter(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val cookie = remember { CookieShape() }
@@ -216,7 +214,7 @@ private fun AboutFooter(
             Spacer(Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.about_made_by, "FoxyIsCoding"),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -227,73 +225,7 @@ private fun AboutFooter(
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                 textAlign = TextAlign.Center,
             )
-
-            Spacer(Modifier.height(18.dp))
-
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    FooterAction(
-                        icon = Icons.Rounded.Code,
-                        label = stringResource(R.string.about_action_source),
-                        modifier = Modifier.weight(1f),
-                        onClick = { haptics.virtualKey(); onOpenLink(PROJECT_URL) },
-                    )
-                    VerticalDivider(
-                        modifier = Modifier.height(48.dp).align(Alignment.CenterVertically),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    FooterAction(
-                        icon = Icons.Rounded.BugReport,
-                        label = stringResource(R.string.about_action_issue),
-                        modifier = Modifier.weight(1f),
-                        onClick = { haptics.virtualKey(); onOpenLink(ISSUES_URL) },
-                    )
-                    VerticalDivider(
-                        modifier = Modifier.height(48.dp).align(Alignment.CenterVertically),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    FooterAction(
-                        icon = Icons.Rounded.Description,
-                        label = stringResource(R.string.about_action_licenses),
-                        modifier = Modifier.weight(1f),
-                        onClick = { haptics.virtualKey(); onOpenLicenses() },
-                    )
-                }
-            }
         }
-    }
-}
-
-@Composable
-private fun FooterAction(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 
@@ -360,159 +292,50 @@ private const val CONTRIBUTORS_API =
     "https://api.github.com/repos/holyschool/edupage/contributors?per_page=100"
 
 @Composable
-private fun AboutUpdatesSection(
-    viewModel: SettingsViewModel,
-    onOpenLink: (String) -> Unit,
-) {
+private fun AboutUpdatesSection(viewModel: SettingsViewModel) {
     val haptics = rememberAppHaptics()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsState()
     val prereleaseUpdates by viewModel.prereleaseUpdates.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
-    val lastCheckedMs by viewModel.lastUpdateCheckMs.collectAsState()
     val checking = updateState is SettingsViewModel.UpdateCheckState.Checking
     val version = viewModel.appVersionName().ifBlank { "—" }
-    val lastChecked = remember(lastCheckedMs) {
-        if (lastCheckedMs <= 0) {
-            null
-        } else {
-            java.text.DateFormat.getDateTimeInstance(
-                java.text.DateFormat.MEDIUM,
-                java.text.DateFormat.SHORT,
-            ).format(java.util.Date(lastCheckedMs))
-        }
-    }
-    val buildLabel = if (com.wiffles.edupage.BuildConfig.DEBUG) {
-        stringResource(R.string.about_build_debug)
-    } else {
-        stringResource(R.string.about_build_release)
-    }
-    val channelLabel = if (prereleaseUpdates) {
-        stringResource(R.string.about_update_channel_beta)
-    } else {
-        stringResource(R.string.about_update_channel_stable)
-    }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        UpdateStatusCard(
-            state = updateState,
-            checking = checking,
-            onCheck = {
+    SectionLabel(
+        text = stringResource(R.string.settings_updates_title),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        startPadding = 16.dp,
+        topPadding = 4.dp,
+    )
+    RoundedCardContainer {
+        UpdateStatusRow(state = updateState)
+        IconToggleItem(
+            icon = Icons.Filled.Refresh,
+            title = stringResource(R.string.update_auto_check),
+            description = stringResource(R.string.update_auto_check_desc, version),
+            checked = autoCheckUpdates,
+            onCheckedChange = { viewModel.setAutoCheckUpdates(it) },
+        )
+        IconToggleItem(
+            icon = Icons.Rounded.Science,
+            title = stringResource(R.string.update_include_prerelease),
+            description = stringResource(R.string.update_include_prerelease_desc),
+            checked = prereleaseUpdates,
+            onCheckedChange = { viewModel.setPrereleaseUpdates(it) },
+        )
+        SettingsNavigationRow(
+            title = stringResource(R.string.settings_check_updates),
+            icon = Icons.Filled.Refresh,
+            enabled = !checking,
+            onClick = {
                 haptics.virtualKey()
                 viewModel.checkForUpdates()
             },
         )
-
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceBright,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                AboutMetaRow(label = stringResource(R.string.about_version_label), value = version)
-                AboutMetaRow(label = stringResource(R.string.about_build_channel), value = buildLabel)
-                AboutMetaRow(label = stringResource(R.string.about_update_channel), value = channelLabel)
-                AboutMetaRow(
-                    label = stringResource(R.string.about_last_checked_label),
-                    value = lastChecked ?: stringResource(R.string.about_never_checked),
-                )
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceBright,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_updates_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                AboutToggleRow(
-                    icon = Icons.Filled.Refresh,
-                    title = stringResource(R.string.update_auto_check),
-                    description = stringResource(R.string.update_auto_check_desc, version),
-                    checked = autoCheckUpdates,
-                    onCheckedChange = { viewModel.setAutoCheckUpdates(it) },
-                )
-                AboutToggleRow(
-                    icon = Icons.Rounded.Science,
-                    title = stringResource(R.string.update_include_prerelease),
-                    description = stringResource(R.string.update_include_prerelease_desc),
-                    checked = prereleaseUpdates,
-                    onCheckedChange = { viewModel.setPrereleaseUpdates(it) },
-                )
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceBright,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.about_changelog),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                AboutChangelogRow(
-                    title = stringResource(R.string.whats_new_quiz),
-                    description = stringResource(R.string.whats_new_quiz_desc),
-                )
-                AboutChangelogRow(
-                    title = stringResource(R.string.whats_new_messages),
-                    description = stringResource(R.string.whats_new_messages_desc),
-                )
-                AboutChangelogRow(
-                    title = stringResource(R.string.whats_new_cloud),
-                    description = stringResource(R.string.whats_new_cloud_desc),
-                )
-                AboutActionRow(
-                    icon = Icons.Rounded.Info,
-                    title = stringResource(R.string.whats_new_title),
-                    description = stringResource(R.string.whats_new_retrigger_desc),
-                    onClick = { haptics.virtualKey(); WhatsNewCenter.request() },
-                )
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceBright,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(R.string.about_github),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                AboutActionRow(
-                    icon = Icons.Rounded.Code,
-                    title = stringResource(R.string.about_project),
-                    description = PROJECT_URL,
-                    onClick = { onOpenLink(PROJECT_URL) },
-                )
-                AboutActionRow(
-                    icon = Icons.Rounded.BugReport,
-                    title = stringResource(R.string.about_report_issue),
-                    description = ISSUES_URL,
-                    onClick = { onOpenLink(ISSUES_URL) },
-                )
-            }
-        }
     }
 }
 
 @Composable
-private fun UpdateStatusCard(
-    state: SettingsViewModel.UpdateCheckState,
-    checking: Boolean,
-    onCheck: () -> Unit,
-) {
-    val haptics = rememberAppHaptics()
+private fun UpdateStatusRow(state: SettingsViewModel.UpdateCheckState) {
     val (title, description, icon) = when (state) {
         is SettingsViewModel.UpdateCheckState.Checking -> Triple(
             stringResource(R.string.about_update_checking),
@@ -540,115 +363,128 @@ private fun UpdateStatusCard(
             Icons.Filled.Refresh,
         )
     }
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.size(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                if (description.isNotBlank()) {
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                    )
-                }
+    ListItem(
+        headlineContent = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        supportingContent = description.takeIf { it.isNotBlank() }?.let {
+            {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                )
             }
-            TextButton(
-                enabled = !checking,
-                onClick = { haptics.virtualKey(); onCheck() },
-            ) {
-                Text(stringResource(R.string.settings_check_updates))
-            }
+        },
+        leadingContent = { PastelIcon(icon = icon, key = title) },
+        colors = ListItemDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+    )
+}
+
+@Composable
+private fun AboutAppInfoSection(viewModel: SettingsViewModel) {
+    val prereleaseUpdates by viewModel.prereleaseUpdates.collectAsState()
+    val lastCheckedMs by viewModel.lastUpdateCheckMs.collectAsState()
+    val version = viewModel.appVersionName().ifBlank { "—" }
+    val lastChecked = remember(lastCheckedMs) {
+        if (lastCheckedMs <= 0) {
+            null
+        } else {
+            java.text.DateFormat.getDateTimeInstance(
+                java.text.DateFormat.MEDIUM,
+                java.text.DateFormat.SHORT,
+            ).format(java.util.Date(lastCheckedMs))
         }
     }
-}
+    val buildLabel = if (com.wiffles.edupage.BuildConfig.DEBUG) {
+        stringResource(R.string.about_build_debug)
+    } else {
+        stringResource(R.string.about_build_release)
+    }
+    val channelLabel = if (prereleaseUpdates) {
+        stringResource(R.string.about_update_channel_beta)
+    } else {
+        stringResource(R.string.about_update_channel_stable)
+    }
 
-@Composable
-private fun AboutMetaRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
+    SectionLabel(
+        text = stringResource(R.string.about_app_info),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        startPadding = 16.dp,
+        topPadding = 4.dp,
+    )
+    RoundedCardContainer {
+        AboutInfoRow(stringResource(R.string.about_version_label), version)
+        AboutInfoRow(stringResource(R.string.about_build_channel), buildLabel)
+        AboutInfoRow(stringResource(R.string.about_update_channel), channelLabel)
+        AboutInfoRow(
+            stringResource(R.string.about_last_checked_label),
+            lastChecked ?: stringResource(R.string.about_never_checked),
         )
     }
 }
 
 @Composable
-private fun AboutChangelogRow(title: String, description: String) {
-    Column {
-        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+private fun AboutInfoRow(label: String, value: String) {
+    ListItem(
+        headlineContent = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        trailingContent = {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        colors = ListItemDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+    )
 }
 
 @Composable
-private fun AboutToggleRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    description: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+private fun AboutLinksSection(
+    onOpenLink: (String) -> Unit,
+    onOpenLicenses: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.size(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun AboutActionRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    description: String,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.size(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    SectionLabel(
+        text = stringResource(R.string.about_github),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        startPadding = 16.dp,
+        topPadding = 4.dp,
+    )
+    RoundedCardContainer {
+        SettingsNavigationRow(
+            title = stringResource(R.string.about_project),
+            description = PROJECT_URL,
+            icon = Icons.Rounded.Code,
+            onClick = { onOpenLink(PROJECT_URL) },
+        )
+        SettingsNavigationRow(
+            title = stringResource(R.string.about_report_issue),
+            description = ISSUES_URL,
+            icon = Icons.Rounded.BugReport,
+            onClick = { onOpenLink(ISSUES_URL) },
+        )
+        SettingsNavigationRow(
+            title = stringResource(R.string.about_open_source_licenses),
+            description = stringResource(R.string.about_open_source_licenses_desc),
+            icon = Icons.Rounded.Description,
+            onClick = onOpenLicenses,
+        )
     }
 }
 
@@ -663,24 +499,15 @@ private fun ContributorsSection(onOpenLink: (String) -> Unit) {
 
     if (contributors.isEmpty()) return
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceBright,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(R.string.about_contributors),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(12.dp))
-            contributors.forEachIndexed { index, contributor ->
-                ContributorRow(contributor = contributor, onOpenLink = onOpenLink)
-                if (index < contributors.lastIndex) {
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
+    SectionLabel(
+        text = stringResource(R.string.about_contributors),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        startPadding = 16.dp,
+        topPadding = 4.dp,
+    )
+    RoundedCardContainer {
+        contributors.forEach { contributor ->
+            ContributorRow(contributor = contributor, onOpenLink = onOpenLink)
         }
     }
 }
@@ -689,62 +516,66 @@ private fun ContributorsSection(onOpenLink: (String) -> Unit) {
 private fun ContributorRow(contributor: Contributor, onOpenLink: (String) -> Unit) {
     val haptics = rememberAppHaptics()
     val avatar = rememberRemoteImage(contributor.avatarUrl)
-    Row(
+    ListItem(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
             .clickable {
                 haptics.virtualKey()
                 onOpenLink(contributor.htmlUrl)
-            }
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.size(36.dp),
-        ) {
-            if (avatar != null) {
-                Image(
-                    bitmap = avatar,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().clip(CircleShape),
-                )
-            } else {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Rounded.Person,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-        }
-        Column(modifier = Modifier.weight(1f)) {
+            },
+        headlineContent = {
             Text(
                 text = contributor.login,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        },
+        supportingContent = {
             Text(
                 text = stringResource(R.string.about_contributions, contributor.contributions),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
             )
-        }
-        Icon(
-            imageVector = Icons.Rounded.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-    }
+        },
+        leadingContent = {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.size(36.dp),
+            ) {
+                if (avatar != null) {
+                    Image(
+                        bitmap = avatar,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                    )
+                } else {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        },
+        trailingContent = {
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        colors = ListItemDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+    )
 }
 
 private fun fetchContributors(): List<Contributor> = runCatching {

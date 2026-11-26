@@ -115,6 +115,7 @@ class MessagesViewModel @Inject constructor(
     val viewModeFlow: Flow<MessagesViewMode> = prefs.messagesViewModeFlow
     val priorityFlow: Flow<Boolean> = prefs.messagesPriorityFlow
     val newOnTopFlow: Flow<Boolean> = prefs.messagesNewOnTopFlow
+    val expressiveShapesFlow: Flow<Boolean> = prefs.expressiveShapesFlow
 
     fun setViewMode(mode: MessagesViewMode) {
         prefs.messagesViewMode = mode

@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -40,13 +41,14 @@ fun PastelIcon(
     containerSize: Dp = 40.dp,
     iconSize: Dp = 24.dp,
     contentDescription: String? = null,
+    shape: Shape = CircleShape,
 ) {
     val darkTheme = androidx.compose.foundation.isSystemInDarkTheme()
     val (pastel, vibrant) = pastelPair(key, darkTheme)
     Box(
         modifier = modifier
             .size(containerSize)
-            .background(color = pastel, shape = CircleShape),
+            .background(color = pastel, shape = shape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

@@ -105,6 +105,7 @@
     <string name="messages_load_more">Load more</string>
     <string name="messages_view_categories">Categories</string>
     <string name="messages_view_no_grades">No grades</string>
+    <string name="messages_view_messages">Messages</string>
     <string name="messages_view_all">All</string>
     <string name="messages_compose">Compose</string>
     <string name="messages_send">Send</string>
@@ -361,6 +362,9 @@
     <string name="settings_messages_new_on_top_desc">Mix categories and keep unread messages at the top.</string>
 
     <string name="settings_section_experimental_features">Experimental Features</string>
+    <string name="settings_ui_redesign_2027">UI redesign 2027</string>
+    <string name="settings_expressive_shapes">Expressive shapes</string>
+    <string name="settings_expressive_shapes_desc">Use playful Material shapes instead of circles for Settings and Messages icons.</string>
     <string name="settings_subject_icons">Subject Icons</string>
     <string name="settings_subject_icons_desc">Show a custom icon and color for each subject instead of letters.</string>
     <string name="settings_subject_icons_edit">Edit subject icons</string>
@@ -1042,6 +1046,7 @@
     <string name="about_update_failed">Update check failed</string>
     <string name="about_changelog">What\'s new in this version</string>
     <string name="about_github">GitHub</string>
+    <string name="about_app_info">App info</string>
     <string name="settings_export_success">Data exported</string>
     <string name="settings_export_failed">Export failed</string>
     <string name="homework_title">Homework</string>
