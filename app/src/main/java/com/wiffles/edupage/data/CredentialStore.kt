@@ -26,6 +26,7 @@ class CredentialStore @Inject constructor(
         private const val KEY_PASSWORD  = "password"
         private const val KEY_SUBDOMAIN = "subdomain"
         private const val KEY_SESSION_ID = "session_id"
+        private const val KEY_BACKEND_DEVICE_TOKEN = "backend_device_token"
     }
 
     private val flags by lazy {
@@ -92,6 +93,18 @@ class CredentialStore @Inject constructor(
             if (sessionId != null) putString(KEY_SESSION_ID, sessionId) else remove(KEY_SESSION_ID)
             apply()
         }
+    }
+
+    /** Opaque token issued by the notify backend; scopes pushes to this device. */
+    fun saveBackendDeviceToken(token: String) {
+        prefs.edit().putString(KEY_BACKEND_DEVICE_TOKEN, token).apply()
+    }
+
+    fun loadBackendDeviceToken(): String? =
+        prefs.getString(KEY_BACKEND_DEVICE_TOKEN, null)?.takeIf { it.isNotBlank() }
+
+    fun clearBackendDeviceToken() {
+        prefs.edit().remove(KEY_BACKEND_DEVICE_TOKEN).apply()
     }
 
     fun clear() {

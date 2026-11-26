@@ -98,11 +98,11 @@ class Edupage(timeoutSeconds: Long = 15L) {
     suspend fun computeGradeStats(grades: List<EduGrade>): com.edupage.api.model.grades.GradeStats =
         grades.computeStats()
 
-    suspend fun sendMessage(recipients: List<EduAccount>, body: String, important: Boolean = false, files: List<EduCloudFile> = emptyList()): Int =
-        Messages(session).sendMessage(recipients, body, important, files)
+    suspend fun sendMessage(recipients: List<EduAccount>, body: String, important: Boolean = false, files: List<EduCloudFile> = emptyList(), includeParents: Boolean = false): Int =
+        Messages(session).sendMessage(recipients, body, important, files, includeParents)
 
-    suspend fun sendMessage(recipient: EduAccount, body: String, important: Boolean = false, files: List<EduCloudFile> = emptyList()): Int =
-        sendMessage(listOf(recipient), body, important, files)
+    suspend fun sendMessage(recipient: EduAccount, body: String, important: Boolean = false, files: List<EduCloudFile> = emptyList(), includeParents: Boolean = false): Int =
+        sendMessage(listOf(recipient), body, important, files, includeParents)
 
     suspend fun createPoll(
         recipients: List<EduAccount>,
@@ -111,7 +111,10 @@ class Edupage(timeoutSeconds: Long = 15L) {
         anonymous: Boolean = false,
         singleChoice: Boolean = false,
         files: List<EduCloudFile> = emptyList(),
-    ): Int = Messages(session).createPoll(recipients, question, answers, anonymous, singleChoice, files)
+        includeParents: Boolean = false,
+    ): Int = Messages(session).createPoll(
+        recipients, question, answers, anonymous, singleChoice, files, includeParents,
+    )
 
     suspend fun sendReply(
         recipientUserString: String?,

@@ -119,6 +119,7 @@
     <string name="messages_new_message">New message</string>
     <string name="messages_new_poll">New poll</string>
     <string name="messages_recipients_selected">%1$d recipient(s) selected</string>
+    <string name="messages_send_to_parents">Send to parents</string>
     <string name="messages_uploading">Uploading attachment\u2026</string>
     <string name="messages_type_message">Message</string>
     <string name="messages_type_homework">Homework</string>
@@ -334,12 +335,15 @@
     <string name="widget_timetable_desc">Today\'s timetable at a glance</string>
     <string name="widget_timetable_title">Today · %1$s</string>
     <string name="widget_now">Now</string>
+    <string name="widget_day_today">Today</string>
+    <string name="widget_day_tomorrow">Tomorrow</string>
+    <string name="widget_due_late">Late</string>
     <string name="widget_empty_lessons">No lessons today</string>
     <string name="widget_canteen_desc">Today\'s canteen menu at a glance</string>
     <string name="widget_canteen_title">Meals · %1$s</string>
     <string name="widget_credit">Credit: %1$s</string>
     <string name="widget_empty_meals">No meals today</string>
-    <string name="widget_homework_desc">Pending homework at a glance</string>
+    <string name="widget_homework_desc">Pending homework</string>
     <string name="widget_homework_title">Homework</string>
     <string name="widget_empty_homework">Nothing to do</string>
     <string name="widget_prepare_desc">Prepare-for-tomorrow shortcut</string>
@@ -395,7 +399,7 @@
 
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_notif_label">Notifications</string>
-    <string name="settings_notif_desc_on">Manage background checks and alerts.</string>
+    <string name="settings_notif_desc_on">Instant push notifications are on.</string>
     <string name="settings_notif_desc_off">Notifications are currently disabled.</string>
     <string name="settings_notif_check_interval">Check interval</string>
     <string name="settings_notif_interval_10m">10 min</string>
@@ -888,6 +892,9 @@
     <string name="notif_important_title_sender">Important message from %1$s</string>
     <string name="notif_important_body">Open the app to read it. It will be marked as read.</string>
 
+    <string name="notif_reauth_title">Sign in again to keep notifications</string>
+    <string name="notif_reauth_text">Your EduPage session expired. Open the app to restore push notifications.</string>
+
     <string name="notif_homework_title">New homework</string>
     <string name="notif_homework_title_sender">New homework from %1$s</string>
     <string name="notif_test_title">New test</string>
@@ -1185,6 +1192,7 @@
     <string name="absence_total">Total</string>
     <string name="absence_excused_label">Excused</string>
     <string name="absence_unexcused_label">Unexcused</string>
+    <string name="absence_day_summary">%1$d lessons (%2$d excused, %3$d unexcused)</string>
     <string name="curriculum_error_loading">Could not load curriculum.</string>
     <string name="curriculum_empty">No curriculum plans available.</string>
     <string name="curriculum_taught_topics">Taught and upcoming topics</string>

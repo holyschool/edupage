@@ -10,6 +10,7 @@ import com.wiffles.edupage.R
 object FirebaseNotificationHandler {
 
     const val EXTRA_TIMELINE_ID = "timeline_id"
+    private const val REAUTH_NOTIFICATION_ID = 0x52454155 // "REAU"
 
     fun showNotification(context: Context, data: Map<String, String>, title: String?, body: String?) {
         val rawType = data["type"]
@@ -72,6 +73,28 @@ object FirebaseNotificationHandler {
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(notificationId, builder.build())
+    }
+
+    /**
+     * Shown only when a silent re-auth push could not be satisfied automatically
+     * (offline, 2FA, captcha). The push itself is data-only and never displayed.
+     */
+    fun showReauthNotification(context: Context) {
+        val channel = NotificationType.channelFor("message")
+        val builder = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(NotificationType.iconFor("message"))
+            .setContentTitle(context.getString(R.string.notif_reauth_title))
+            .setContentText(context.getString(R.string.notif_reauth_text))
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText(context.getString(R.string.notif_reauth_text)),
+            )
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(DeepLinkHelper.createOverviewIntent(context))
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(REAUTH_NOTIFICATION_ID, builder.build())
     }
 
     fun createMarkReadPendingIntent(

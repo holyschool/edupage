@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import com.wiffles.edupage.data.AppPreferences
 import com.wiffles.edupage.network.BackendRegistrationManager
 import com.wiffles.edupage.notification.GradeMessageCheckWorker
+import com.wiffles.edupage.notification.NotificationScheduler
 import com.wiffles.edupage.network.UpdateCenter
 import com.wiffles.edupage.ui.widgets.WidgetUpdater
 import com.wiffles.edupage.util.LocaleHelper
@@ -36,6 +37,7 @@ class EdupageApp : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: dagger.Lazy<HiltWorkerFactory>
     @Inject lateinit var appPreferences: AppPreferences
     @Inject lateinit var backendRegistrationManager: BackendRegistrationManager
+    @Inject lateinit var notificationScheduler: NotificationScheduler
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(LocaleHelper.wrap(base))
@@ -69,9 +71,16 @@ class EdupageApp : Application(), Configuration.Provider {
 
             val pushReady = runCatching { com.google.firebase.FirebaseApp.getInstance() }.isSuccess
             if (pushReady) {
-                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                if (appPreferences.notificationsEnabled) {
+                    FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                        applicationScope.launch {
+                            runCatching { backendRegistrationManager.registerIfPossible(token) }
+                        }
+                    }
+                } else {
+                    // Retries a pending disable if the user turned notifications off offline.
                     applicationScope.launch {
-                        runCatching { backendRegistrationManager.registerIfPossible(token) }
+                        runCatching { backendRegistrationManager.unregisterIfPossible() }
                     }
                 }
             } else {
@@ -85,6 +94,9 @@ class EdupageApp : Application(), Configuration.Provider {
                     WorkManager.initialize(this@EdupageApp, workManagerConfiguration)
                 }
             }.onFailure { Log.w(TAG, "WorkManager init failed: ${it.message}") }
+            // Local polling is superseded by instant push; drop any job an older
+            // build may have left scheduled.
+            runCatching { notificationScheduler.cancelGradeMessageCheck() }
             WidgetUpdater.schedulePeriodic(this@EdupageApp)
             if (appPreferences.liveClassNotif) {
                 com.wiffles.edupage.notification.ClassLiveController.start(this@EdupageApp)

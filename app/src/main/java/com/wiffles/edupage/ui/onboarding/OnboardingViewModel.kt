@@ -1,19 +1,22 @@
 package com.wiffles.edupage.ui.onboarding
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.firebase.messaging.FirebaseMessaging
 import com.wiffles.edupage.data.AppLanguage
 import com.wiffles.edupage.data.AppPreferences
-import com.wiffles.edupage.notification.NotificationScheduler
+import com.wiffles.edupage.network.BackendRegistrationManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
     private val appPreferences: AppPreferences,
-    private val notificationScheduler: NotificationScheduler,
+    private val backendRegistrationManager: BackendRegistrationManager,
 ) : ViewModel() {
 
     val isCompleted: Boolean
@@ -71,16 +74,19 @@ class OnboardingViewModel @Inject constructor(
     fun setNotifGradesEnabled(value: Boolean) {
         appPreferences.notifGradesEnabled = value
         _notifGradesEnabled.value = value
+        syncPushRegistration()
     }
 
     fun setNotifMessagesEnabled(value: Boolean) {
         appPreferences.notifMessagesEnabled = value
         _notifMessagesEnabled.value = value
+        syncPushRegistration()
     }
 
     fun setNotifSubstitutionsEnabled(value: Boolean) {
         appPreferences.notifSubstitutionsEnabled = value
         _notifSubstitutionsEnabled.value = value
+        syncPushRegistration()
     }
 
     fun setAppLanguage(value: AppLanguage) {
@@ -91,17 +97,27 @@ class OnboardingViewModel @Inject constructor(
     fun setNotificationsEnabled(value: Boolean) {
         appPreferences.notificationsEnabled = value
         _notificationsEnabled.value = value
-        val anyTypeEnabled = appPreferences.notifGradesEnabled ||
-            appPreferences.notifMessagesEnabled ||
-            appPreferences.notifSubstitutionsEnabled
-        if (value && anyTypeEnabled) {
-            notificationScheduler.scheduleGradeMessageCheck()
-        } else {
-            notificationScheduler.cancelGradeMessageCheck()
-        }
+        syncPushRegistration()
         if (!value) {
             appPreferences.lastNotificationFetchTimestamp = 0L
             appPreferences.lastTimelineId = -1
+        }
+    }
+
+    /**
+     * Registers with the push backend as soon as notifications are enabled. If
+     * onboarding runs before login this is a no-op until LoginViewModel registers
+     * after a successful sign-in.
+     */
+    private fun syncPushRegistration() {
+        if (!appPreferences.notificationsEnabled) {
+            viewModelScope.launch { backendRegistrationManager.unregisterIfPossible() }
+            return
+        }
+        val pushReady = runCatching { com.google.firebase.FirebaseApp.getInstance() }.isSuccess
+        if (!pushReady) return
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+            viewModelScope.launch { backendRegistrationManager.registerIfPossible(token) }
         }
     }
 

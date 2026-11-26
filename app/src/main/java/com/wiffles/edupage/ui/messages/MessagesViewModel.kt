@@ -332,8 +332,12 @@ class MessagesViewModel @Inject constructor(
                 // runCatching keeps an inline failure from cancelling this coroutine before await().
                 val studentsDeferred = async { runCatching { edupage.getStudents() ?: emptyList() } }
                 val teachersDeferred = async { runCatching { edupage.getTeachers() ?: emptyList() } }
-                val all: List<EduAccount> =
-                    studentsDeferred.await().getOrThrow() + teachersDeferred.await().getOrThrow()
+                val students = studentsDeferred.await().getOrThrow()
+                // EduPage's `Student` recipient targets the student *and their parents*;
+                // `StudentOnly` targets just the student. Default to student-only; the
+                // composer's "Include parents" switch opts back into `Student`.
+                students.forEach { it.setStudentOnly(true) }
+                val all: List<EduAccount> = students + teachersDeferred.await().getOrThrow()
                 Log.i(TAG, "loaded ${all.size} recipients")
                 _recipientsState.value = RecipientsState.Ready(all)
             } catch (e: Exception) {
@@ -348,13 +352,19 @@ class MessagesViewModel @Inject constructor(
         }
     }
 
-    fun sendMessage(recipients: List<EduAccount>, body: String, important: Boolean = false, files: List<EduCloudFile> = emptyList()) {
+    fun sendMessage(
+        recipients: List<EduAccount>,
+        body: String,
+        important: Boolean = false,
+        files: List<EduCloudFile> = emptyList(),
+        includeParents: Boolean = false,
+    ) {
         if (recipients.isEmpty() || body.isBlank()) return
         val current = _uiState.value as? MessagesUiState.Success ?: return
         viewModelScope.launch {
             _uiState.value = current.copy(isSending = true, sendError = null)
             try {
-                edupage.sendMessage(recipients, body, important, files)
+                edupage.sendMessage(recipients, body, important, files, includeParents)
                 Log.i(TAG, "message sent, refreshing")
 
                 historyMonthsBack = 1
@@ -508,13 +518,17 @@ class MessagesViewModel @Inject constructor(
         answers: List<String>,
         anonymous: Boolean = false,
         singleChoice: Boolean = false,
+        includeParents: Boolean = false,
     ) {
         if (recipients.isEmpty() || question.isBlank() || answers.isEmpty()) return
         val current = _uiState.value as? MessagesUiState.Success ?: return
         viewModelScope.launch {
             _uiState.value = current.copy(isSending = true, sendError = null)
             try {
-                edupage.createPoll(recipients, question, answers, anonymous, singleChoice)
+                edupage.createPoll(
+                    recipients, question, answers, anonymous, singleChoice,
+                    includeParents = includeParents,
+                )
                 historyMonthsBack = 1
                 fetchAndUpdate(backgroundUpdate = true)
             } catch (e: Exception) {

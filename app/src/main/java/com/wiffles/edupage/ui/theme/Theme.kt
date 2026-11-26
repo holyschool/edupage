@@ -1,7 +1,9 @@
 package com.wiffles.edupage.ui.theme
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.darkColorScheme
@@ -9,6 +11,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.wiffles.edupage.data.AccentColor
@@ -81,20 +84,23 @@ private val DarkColorScheme = darkColorScheme(
 
 private val AmoledBlack = Color(0xFF000000)
 
-@Composable
-fun Edupage2Theme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
-
-    amoled: Boolean = false,
-    accent: AccentColor = AccentColor.DEFAULT,
-    customAccentArgb: Int? = null,
-    content: @Composable () -> Unit
-) {
+/**
+ * Resolves the colour scheme for the given preferences without needing a composition.
+ *
+ * Kept separate from [Edupage2Theme] so the home-screen widgets (which render through Glance, not
+ * Compose UI) can pick up the exact same dynamic colour, accent and AMOLED choices as the app.
+ */
+fun buildEdupageColorScheme(
+    context: Context,
+    darkTheme: Boolean,
+    dynamicColor: Boolean,
+    amoled: Boolean,
+    accent: AccentColor,
+    customAccentArgb: Int?,
+): ColorScheme {
     val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val baseScheme = when {
         dynamicColor && dynamicSupported -> {
-            val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         customAccentArgb != null -> {
@@ -127,7 +133,7 @@ fun Edupage2Theme(
         }
     }
 
-    val colorScheme = if (darkTheme && amoled) {
+    return if (darkTheme && amoled) {
         baseScheme.copy(
             background             = AmoledBlack,
             surface                = AmoledBlack,
@@ -140,6 +146,29 @@ fun Edupage2Theme(
         )
     } else {
         baseScheme
+    }
+}
+
+@Composable
+fun Edupage2Theme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = true,
+
+    amoled: Boolean = false,
+    accent: AccentColor = AccentColor.DEFAULT,
+    customAccentArgb: Int? = null,
+    content: @Composable () -> Unit
+) {
+    val context = LocalContext.current
+    val colorScheme = remember(context, darkTheme, dynamicColor, amoled, accent, customAccentArgb) {
+        buildEdupageColorScheme(
+            context = context,
+            darkTheme = darkTheme,
+            dynamicColor = dynamicColor,
+            amoled = amoled,
+            accent = accent,
+            customAccentArgb = customAccentArgb,
+        )
     }
 
     MaterialExpressiveTheme(

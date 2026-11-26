@@ -50,7 +50,7 @@ class PrepareWidget : GlanceAppWidget() {
                 if (dateIso != null) LocalDate.parse(dateIso) else LocalDate.now().plusDays(1)
             }.getOrDefault(LocalDate.now().plusDays(1))
             val prepared = readWidgetPrepared(context, targetDate).size
-            GlanceTheme {
+            WidgetTheme {
                 WidgetTap(context = context, target = DeepLinkHelper.TARGET_OVERVIEW) {
                     PrepareContent(
                         context = context,
@@ -78,8 +78,8 @@ private fun PrepareContent(
     val done = total >= 0 && prepared >= total
     WidgetCardShell {
         WidgetHeader(
-            iconRes = R.drawable.ic_notif_grade,
-            iconKey = "prepare",
+            iconRes = R.drawable.ic_widget_prepare,
+            tone = WidgetTone.SECONDARY,
             title = context.getString(R.string.widget_prepare_title),
             meta = targetDate.format(DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.getDefault())),
             countText = if (total >= 0) "$prepared/$total" else null,

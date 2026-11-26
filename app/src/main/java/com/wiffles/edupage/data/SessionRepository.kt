@@ -2,6 +2,7 @@ package com.wiffles.edupage.data
 
 import android.util.Log
 import com.edupage.api.Edupage
+import com.wiffles.edupage.network.BackendRegistrationManager
 import com.wiffles.edupage.ui.util.ConnectivityObserver
 import com.wiffles.edupage.ui.util.isNetworkError
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,7 @@ class SessionRepository @Inject constructor(
     private val edupage: Edupage,
     private val credentialStore: CredentialStore,
     private val accountProfileStore: AccountProfileStore,
+    private val backendRegistrationManager: BackendRegistrationManager,
 ) {
 
     companion object {
@@ -143,6 +145,8 @@ class SessionRepository @Inject constructor(
         lastValidatedMs = System.currentTimeMillis()
         Log.i(TAG, "session silently restored for ${saved.username}@${saved.subdomain}")
         _sessionRestored.tryEmit(Unit)
+        // Give the push backend the fresh session, but never block the caller.
+        scope.launch { runCatching { backendRegistrationManager.syncAfterSession() } }
         return SessionHealth.Restored
     }
 }

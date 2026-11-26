@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.FormatStrikethrough
 import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.HowToReg
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -105,6 +106,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.edupage.api.model.EduCloudFile
 import com.edupage.api.model.people.EduAccount
+import com.edupage.api.model.people.EduStudent
 import com.wiffles.edupage.R
 import com.wiffles.edupage.ui.core.buttons.ExpressiveToggleButtonGroup
 import com.wiffles.edupage.ui.core.buttons.ExpressiveToggleOption
@@ -134,8 +136,8 @@ fun ComposeScreen(
     isSending: Boolean,
     sendError: String?,
     onDismiss: () -> Unit,
-    onSend: (List<EduAccount>, String, Boolean, List<EduCloudFile>) -> Unit,
-    onPollSend: (List<EduAccount>, String, List<String>, Boolean, Boolean) -> Unit,
+    onSend: (List<EduAccount>, String, Boolean, List<EduCloudFile>, Boolean) -> Unit,
+    onPollSend: (List<EduAccount>, String, List<String>, Boolean, Boolean, Boolean) -> Unit,
     viewModel: MessagesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -148,6 +150,9 @@ fun ComposeScreen(
 
     var isPollMode by remember { mutableStateOf(false) }
     var isImportant by remember { mutableStateOf(draftStore.isImportant) }
+    // Opt-in: EduPage's `Student` recipient includes the student's parents; the default is
+    // student-only. Reset per message so parents are never included by accident.
+    var includeParents by remember { mutableStateOf(false) }
     var bodyText by remember {
         mutableStateOf(TextFieldValue(appendSignature(draftStore.body, signature)))
     }
@@ -250,6 +255,7 @@ fun ComposeScreen(
                 pollAnswers.filter { it.isNotBlank() },
                 pollAnonymous,
                 pollSingleChoice,
+                includeParents,
             )
         } else {
             onSend(
@@ -257,12 +263,14 @@ fun ComposeScreen(
                 bodyText.text,
                 isImportant,
                 attachments.map { it.cloudFile },
+                includeParents,
             )
         }
         // A draft that actually left the device should not come back the next time.
         draftStore.clear()
         bodyText = TextFieldValue("")
         isImportant = false
+        includeParents = false
         onDismiss()
     }
 
@@ -309,8 +317,11 @@ fun ComposeScreen(
                         isSending = isSending,
                         isPollMode = isPollMode,
                         isImportant = isImportant,
+                        showParentsToggle = selectedRecipients.any { it is EduStudent },
+                        includeParents = includeParents,
                         onAttach = ::pickAttachment,
                         onToggleImportant = { haptics.virtualKey(); isImportant = !isImportant },
+                        onToggleParents = { haptics.virtualKey(); includeParents = !includeParents },
                         onSend = { haptics.click(); doSend() },
                     )
                 },
@@ -478,8 +489,11 @@ private fun ComposeActionBar(
     isSending: Boolean,
     isPollMode: Boolean,
     isImportant: Boolean,
+    showParentsToggle: Boolean,
+    includeParents: Boolean,
     onAttach: () -> Unit,
     onToggleImportant: () -> Unit,
+    onToggleParents: () -> Unit,
     onSend: () -> Unit,
 ) {
     Box(
@@ -540,6 +554,42 @@ private fun ComposeActionBar(
                             Icons.Filled.PriorityHigh,
                             contentDescription = stringResource(R.string.messages_important),
                         )
+                    }
+                }
+                if (showParentsToggle) {
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        onClick = onToggleParents,
+                        shape = RoundedCornerShape(50),
+                        color = if (includeParents) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        contentColor = if (includeParents) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Person,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.messages_send_to_parents),
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.weight(1f))

@@ -298,7 +298,7 @@ class AppPreferences @Inject constructor(
 
         const val DEFAULT_AI_MODEL = "gemini-flash-latest"
 
-        private const val OFFICIAL_BACKEND_URL = "https://edupage.stwupid.tech"
+        private const val OFFICIAL_BACKEND_URL = "https://edu.backend.amythest.org"
         // Injected at build time (see build.gradle.kts); never committed to the repo.
         private val OFFICIAL_BACKEND_KEY = BuildConfig.OFFICIAL_BACKEND_KEY
     }

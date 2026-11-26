@@ -1,9 +1,13 @@
 package com.wiffles.edupage.network
 
 import android.util.Log
+import com.edupage.api.Edupage
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.messaging.FirebaseMessaging
 import com.google.gson.Gson
 import com.wiffles.edupage.data.AppPreferences
 import com.wiffles.edupage.data.CredentialStore
+import com.wiffles.edupage.data.SavedCredentials
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -11,148 +15,285 @@ import javax.inject.Singleton
 import org.json.JSONArray
 import org.json.JSONObject
 
+/**
+ * Owns the device's relationship with the notify backend.
+ *
+ * The password never leaves the phone: registration and session refreshes send
+ * only the EduPage session cookie the app already holds. Everything else
+ * authenticates with the opaque per-device token returned by the backend.
+ */
 @Singleton
 class BackendRegistrationManager @Inject constructor(
     private val backendApi: BackendApi,
     private val credentialStore: CredentialStore,
     private val appPreferences: AppPreferences,
-    private val securityManager: BackendSecurityManager,
+    private val edupage: Edupage,
     private val gson: Gson,
 ) {
     data class ReadSyncResult(val ok: Boolean, val ids: Set<Int>)
+    private data class SessionInfo(val sessionId: String, val gsecHash: String?)
+
     companion object {
         private const val TAG = "BackendRegistration"
     }
 
-    suspend fun registerIfPossible(fcmToken: String): Boolean = withContext(Dispatchers.IO) {
-        val credentials = credentialStore.load() ?: return@withContext false
-        val baseUrl = appPreferences.backendEffectiveUrl.trim()
-        val apiKey = appPreferences.backendEffectiveKey.trim()
-        if (baseUrl.isBlank() || apiKey.isBlank()) return@withContext false
+    private fun configured(): Boolean =
+        appPreferences.backendEffectiveUrl.isNotBlank() &&
+            appPreferences.backendEffectiveKey.isNotBlank()
 
-        val encryptedPassword = securityManager.encryptPassword(credentials.password)
-        val isEncrypted = encryptedPassword != null
-        val finalPassword = encryptedPassword ?: credentials.password
+    private fun deviceSettings(fcmToken: String?): Map<String, Any?> = buildMap {
+        if (!fcmToken.isNullOrBlank()) put("fcmToken", fcmToken)
+        put("platform", "android")
+        put("appVersion", appPreferences.appVersionName)
+        put("notifyGrades", appPreferences.notifGradesEnabled)
+        put("notifyMessages", appPreferences.notifMessagesEnabled)
+        put("notifySubstitutions", appPreferences.notifSubstitutionsEnabled)
+        // Enables silent "re-auth" pushes instead of a visible notification.
+        put("supportsReauth", true)
+    }
 
-        val payload = gson.toJson(
-            mapOf(
-                "subdomain" to credentials.subdomain,
-                "username" to credentials.username,
-                "password" to finalPassword,
-                "isEncrypted" to isEncrypted,
-                "fcmToken" to fcmToken,
-                "platform" to "android",
-                "appVersion" to appPreferences.appVersionName,
-            )
-        )
-        val result = runCatching { backendApi.registerDevice(baseUrl, apiKey, payload) }
-            .getOrElse {
-                Log.w(TAG, "Backend registration failed: ${it.message}")
+    /** The live EduPage session, falling back to the last persisted cookie. */
+    private fun currentSession(credentials: SavedCredentials): SessionInfo? {
+        val host = "${credentials.subdomain}.edupage.org"
+        val sessionId = edupage.session.cookieJar.getSessionId(host)
+            ?: credentials.sessionId
+            ?: return null
+        if (sessionId.isBlank()) return null
+        return SessionInfo(sessionId, edupage.session.gsecHash)
+    }
+
+    /**
+     * Registers this device, or refreshes its settings when a token already
+     * exists. Returns false (without touching the network) when notifications
+     * are disabled, unless [force] is set from an explicit user action.
+     */
+    suspend fun registerIfPossible(fcmToken: String, force: Boolean = false): Boolean =
+        withContext(Dispatchers.IO) {
+            if (!force && !appPreferences.notificationsEnabled) return@withContext false
+            if (!configured()) return@withContext false
+
+            val baseUrl = appPreferences.backendEffectiveUrl.trim()
+            val appKey = appPreferences.backendEffectiveKey.trim()
+            val credentials = credentialStore.load() ?: return@withContext false
+            val session = currentSession(credentials)
+
+            // Fast path: an existing device token refreshes settings without a login.
+            val existingToken = credentialStore.loadBackendDeviceToken()
+            if (existingToken != null) {
+                val payload = gson.toJson(deviceSettings(fcmToken))
+                val result = runCatching { backendApi.updateDevice(baseUrl, existingToken, payload) }
+                    .getOrNull()
+                when {
+                    result?.ok == true -> {
+                        // Keep the server's session copy fresh when we have one.
+                        session?.let { uploadSessionInternal(baseUrl, existingToken, it) }
+                        return@withContext true
+                    }
+                    result != null && result.code != 401 && result.code != 404 -> {
+                        Log.w(TAG, "Backend device update failed (${result.code})")
+                        return@withContext false
+                    }
+                    // Token was rotated or the backend changed: fall through to register.
+                    else -> credentialStore.clearBackendDeviceToken()
+                }
+            }
+
+            if (session == null) {
+                Log.w(TAG, "Backend registration skipped: no EduPage session available")
                 return@withContext false
             }
-        if (!result.ok) {
-            Log.w(TAG, "Backend registration failed (${result.code}): ${result.body}")
-        } else {
+
+            val payload = gson.toJson(
+                buildMap {
+                    put("subdomain", credentials.subdomain)
+                    put("username", credentials.username)
+                    put("sessionId", session.sessionId)
+                    session.gsecHash?.let { put("gsecHash", it) }
+                    putAll(deviceSettings(fcmToken))
+                }
+            )
+            val result = runCatching { backendApi.registerDevice(baseUrl, appKey, payload) }
+                .getOrElse {
+                    Log.w(TAG, "Backend registration failed: ${it.message}")
+                    return@withContext false
+                }
+            if (!result.ok) {
+                Log.w(TAG, "Backend registration failed (${result.code}): ${result.body}")
+                return@withContext false
+            }
+
+            val deviceToken = parseDeviceToken(result.body)
+            if (deviceToken == null) {
+                Log.w(TAG, "Backend registration returned no device token")
+                return@withContext false
+            }
+            credentialStore.saveBackendDeviceToken(deviceToken)
+            credentialStore.updateSessionId(session.sessionId)
             Log.i(TAG, "Backend registration ok")
+            true
         }
-        result.ok
+
+    /**
+     * Called right after a login or silent session restore so the backend gets a
+     * fresh session without waiting for the next app start.
+     */
+    suspend fun syncAfterSession() = withContext(Dispatchers.IO) {
+        if (!appPreferences.notificationsEnabled) return@withContext
+        if (!configured()) return@withContext
+        if (credentialStore.loadBackendDeviceToken() != null) {
+            uploadSession()
+            return@withContext
+        }
+        val token = runCatching { Tasks.await(FirebaseMessaging.getInstance().token) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: return@withContext
+        registerIfPossible(token)
+    }
+
+    /** Uploads the current session for an already-registered device. */
+    suspend fun uploadSession(): Boolean = withContext(Dispatchers.IO) {
+        val credentials = credentialStore.load() ?: return@withContext false
+        val session = currentSession(credentials) ?: return@withContext false
+        val deviceToken = credentialStore.loadBackendDeviceToken() ?: return@withContext false
+        val baseUrl = appPreferences.backendEffectiveUrl.trim()
+        if (baseUrl.isBlank()) return@withContext false
+        uploadSessionInternal(baseUrl, deviceToken, session)
+    }
+
+    /**
+     * Handles a silent "re-auth" push: logs in on the device (the password stays
+     * local) and uploads the fresh session. Returns false when 2FA/captcha/offline
+     * prevent an automatic refresh, so the caller can prompt the user.
+     */
+    suspend fun refreshSessionFromDevice(): Boolean = withContext(Dispatchers.IO) {
+        if (!appPreferences.notificationsEnabled) return@withContext false
+        val credentials = credentialStore.load() ?: return@withContext false
+        val deviceToken = credentialStore.loadBackendDeviceToken() ?: return@withContext false
+        val baseUrl = appPreferences.backendEffectiveUrl.trim()
+        if (baseUrl.isBlank()) return@withContext false
+
+        val twoFactor = runCatching {
+            edupage.login(credentials.username, credentials.password, credentials.subdomain)
+        }.getOrElse {
+            Log.w(TAG, "Re-auth login failed: ${it.message}")
+            return@withContext false
+        }
+        if (twoFactor != null) {
+            Log.w(TAG, "Re-auth requires two-factor; deferring to the user")
+            return@withContext false
+        }
+
+        val session = currentSession(credentials) ?: return@withContext false
+        credentialStore.updateSessionId(session.sessionId)
+        uploadSessionInternal(baseUrl, deviceToken, session)
+    }
+
+    private fun uploadSessionInternal(
+        baseUrl: String,
+        deviceToken: String,
+        session: SessionInfo,
+    ): Boolean {
+        val payload = gson.toJson(
+            buildMap {
+                put("sessionId", session.sessionId)
+                session.gsecHash?.let { put("gsecHash", it) }
+            }
+        )
+        val result = runCatching { backendApi.uploadSession(baseUrl, deviceToken, payload) }
+            .getOrNull()
+        if (result == null || !result.ok) {
+            Log.w(TAG, "Session upload failed (${result?.code ?: "network"})")
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Stops this device from receiving pushes. The token is kept so the device can
+     * still authenticate a later "delete all data"; it is wiped by logout/delete.
+     */
+    suspend fun unregisterIfPossible(): Boolean = withContext(Dispatchers.IO) {
+        val deviceToken = credentialStore.loadBackendDeviceToken() ?: return@withContext true
+        val baseUrl = appPreferences.backendEffectiveUrl.trim()
+        if (baseUrl.isBlank()) {
+            credentialStore.clearBackendDeviceToken()
+            return@withContext true
+        }
+        val result = runCatching { backendApi.unregister(baseUrl, deviceToken) }.getOrNull()
+            ?: return@withContext false
+        if (result.ok) {
+            true
+        } else if (result.code == 401 || result.code == 404) {
+            credentialStore.clearBackendDeviceToken()
+            true
+        } else {
+            Log.w(TAG, "Backend unregister failed (${result.code})")
+            false
+        }
     }
 
     suspend fun fetchReadMessageIds(limit: Int = 1000): ReadSyncResult = withContext(Dispatchers.IO) {
-    val credentials = credentialStore.load() ?: return@withContext ReadSyncResult(false, emptySet())
-    val baseUrl = appPreferences.backendEffectiveUrl.trim()
-        val apiKey = appPreferences.backendEffectiveKey.trim()
-        if (baseUrl.isBlank() || apiKey.isBlank()) return@withContext ReadSyncResult(false, emptySet())
+        val deviceToken = credentialStore.loadBackendDeviceToken()
+            ?: return@withContext ReadSyncResult(false, emptySet())
+        val baseUrl = appPreferences.backendEffectiveUrl.trim()
+        if (baseUrl.isBlank()) return@withContext ReadSyncResult(false, emptySet())
 
-        val payload = gson.toJson(
-            mapOf(
-                "subdomain" to credentials.subdomain,
-                "username" to credentials.username,
-                "password" to credentials.password,
-                "limit" to limit,
-            )
-        )
-        val result = runCatching { backendApi.fetchReadMessages(baseUrl, apiKey, payload) }
+        val payload = gson.toJson(mapOf("limit" to limit))
+        val result = runCatching { backendApi.fetchReadMessages(baseUrl, deviceToken, payload) }
             .getOrElse { return@withContext ReadSyncResult(false, emptySet()) }
         if (!result.ok) return@withContext ReadSyncResult(false, emptySet())
-        return@withContext runCatching {
-            val obj = JSONObject(result.body)
-            val ids = obj.optJSONArray("ids") ?: JSONArray()
-            val out = mutableSetOf<Int>()
-            for (i in 0 until ids.length()) {
-                val v = ids.optInt(i, -1)
-                if (v >= 0) out.add(v)
-            }
-            ReadSyncResult(true, out)
-        }.getOrDefault(ReadSyncResult(false, emptySet()))
+        return@withContext parseIds(result.body)
     }
 
     suspend fun markMessagesRead(ids: Collection<Int>): Boolean = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext true
-        val credentials = credentialStore.load() ?: return@withContext false
+        val deviceToken = credentialStore.loadBackendDeviceToken() ?: return@withContext false
         val baseUrl = appPreferences.backendEffectiveUrl.trim()
-        val apiKey = appPreferences.backendEffectiveKey.trim()
-        if (baseUrl.isBlank() || apiKey.isBlank()) return@withContext false
+        if (baseUrl.isBlank()) return@withContext false
 
-        val payload = gson.toJson(
-            mapOf(
-                "subdomain" to credentials.subdomain,
-                "username" to credentials.username,
-                "password" to credentials.password,
-                "ids" to ids,
-            )
-        )
-        val result = runCatching { backendApi.markMessagesRead(baseUrl, apiKey, payload) }
+        val payload = gson.toJson(mapOf("ids" to ids))
+        val result = runCatching { backendApi.markMessagesRead(baseUrl, deviceToken, payload) }
             .getOrElse { return@withContext false }
         result.ok
     }
 
-    suspend fun syncReadState(ids: Collection<Int>, limit: Int = 1000): ReadSyncResult = withContext(Dispatchers.IO) {
-        val credentials = credentialStore.load() ?: return@withContext ReadSyncResult(false, emptySet())
-        val baseUrl = appPreferences.backendEffectiveUrl.trim()
-        val apiKey = appPreferences.backendEffectiveKey.trim()
-        if (baseUrl.isBlank() || apiKey.isBlank()) return@withContext ReadSyncResult(false, emptySet())
+    suspend fun syncReadState(ids: Collection<Int>, limit: Int = 1000): ReadSyncResult =
+        withContext(Dispatchers.IO) {
+            val deviceToken = credentialStore.loadBackendDeviceToken()
+                ?: return@withContext ReadSyncResult(false, emptySet())
+            val baseUrl = appPreferences.backendEffectiveUrl.trim()
+            if (baseUrl.isBlank()) return@withContext ReadSyncResult(false, emptySet())
 
-        val payload = gson.toJson(
-            mapOf(
-                "subdomain" to credentials.subdomain,
-                "username" to credentials.username,
-                "password" to credentials.password,
-                "limit" to limit,
-                "ids" to ids,
-            )
-        )
-        val result = runCatching { backendApi.syncReadMessages(baseUrl, apiKey, payload) }
-            .getOrElse { return@withContext ReadSyncResult(false, emptySet()) }
-        if (!result.ok) return@withContext ReadSyncResult(false, emptySet())
-        return@withContext runCatching {
-            val obj = JSONObject(result.body)
-            val arr = obj.optJSONArray("ids") ?: JSONArray()
-            val out = mutableSetOf<Int>()
-            for (i in 0 until arr.length()) {
-                val v = arr.optInt(i, -1)
-                if (v >= 0) out.add(v)
-            }
-            ReadSyncResult(true, out)
-        }.getOrDefault(ReadSyncResult(false, emptySet()))
-    }
+            val payload = gson.toJson(mapOf("limit" to limit, "ids" to ids))
+            val result = runCatching { backendApi.syncReadMessages(baseUrl, deviceToken, payload) }
+                .getOrElse { return@withContext ReadSyncResult(false, emptySet()) }
+            if (!result.ok) return@withContext ReadSyncResult(false, emptySet())
+            return@withContext parseIds(result.body)
+        }
 
     suspend fun deleteAllData(): Boolean = withContext(Dispatchers.IO) {
-        val credentials = credentialStore.load() ?: return@withContext false
+        val deviceToken = credentialStore.loadBackendDeviceToken() ?: return@withContext false
         val baseUrl = appPreferences.backendEffectiveUrl.trim()
-        val apiKey = appPreferences.backendEffectiveKey.trim()
-        if (baseUrl.isBlank() || apiKey.isBlank()) return@withContext false
+        if (baseUrl.isBlank()) return@withContext false
 
-        val payload = gson.toJson(
-            mapOf(
-                "subdomain" to credentials.subdomain,
-                "username" to credentials.username,
-                "password" to credentials.password,
-            )
-        )
-        val result = runCatching { backendApi.deleteAllData(baseUrl, apiKey, payload) }
+        val result = runCatching { backendApi.deleteAllData(baseUrl, deviceToken, "{}") }
             .getOrElse { return@withContext false }
+        if (result.ok) credentialStore.clearBackendDeviceToken()
         result.ok
     }
-}
 
+    private fun parseDeviceToken(body: String): String? = runCatching {
+        JSONObject(body).optString("deviceToken").takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    private fun parseIds(body: String): ReadSyncResult = runCatching {
+        val ids = JSONObject(body).optJSONArray("ids") ?: JSONArray()
+        val out = mutableSetOf<Int>()
+        for (i in 0 until ids.length()) {
+            val value = ids.optInt(i, -1)
+            if (value >= 0) out.add(value)
+        }
+        ReadSyncResult(true, out)
+    }.getOrDefault(ReadSyncResult(false, emptySet()))
+}

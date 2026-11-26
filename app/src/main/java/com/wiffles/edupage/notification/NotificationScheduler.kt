@@ -25,9 +25,21 @@ class NotificationScheduler @Inject constructor(
     companion object {
         private const val GRADE_CHECK_WORK_NAME    = "grade_message_check"
         private const val TAG = "NotificationScheduler"
+
+        /**
+         * Push is delivered by the backend. Local WorkManager polling stays in
+         * the codebase for manual/dev runs but is not scheduled while this is false.
+         */
+        const val LOCAL_POLLING_ENABLED = false
     }
 
     fun scheduleGradeMessageCheck() {
+        if (!LOCAL_POLLING_ENABLED) {
+            Log.i(TAG, "Local polling disabled; instant push is handled by the backend")
+            cancelGradeMessageCheck()
+            return
+        }
+
         if (!BatteryOptimizationHelper.isAppWhitelisted(context)) {
             NotificationErrorHandler.handleError(
                 createBatteryOptimizationError("Grade/message check scheduling")

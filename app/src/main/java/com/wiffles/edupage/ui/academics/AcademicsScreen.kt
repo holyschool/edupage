@@ -186,12 +186,13 @@ private fun AbsencesContent(state: AbsencesUiState, onRetry: () -> Unit) {
         is AbsencesUiState.Error -> ErrorState(state.message, onRetry)
         is AbsencesUiState.Success -> {
             val list = state.absences
-            val excused = list.count { it.status == AbsenceStatus.EXCUSED }
-            val unexcused = list.count { it.status == AbsenceStatus.UNEXCUSED }
+            val total = list.sumOf { it.absentLessons }
+            val excused = list.sumOf { it.excusedLessons }
+            val unexcused = list.sumOf { it.unexcusedLessons }
             Column(Modifier.fillMaxSize()) {
                 if (state.isRefreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
                 SummaryRow(
-                    total = list.size,
+                    total = total,
                     excused = excused,
                     unexcused = unexcused,
                     modifier = Modifier.fillMaxWidth().padding(16.dp)
@@ -255,6 +256,19 @@ private fun AbsenceCard(absence: Absence) {
                 absence.date?.let {
                     Text(it.format(mediumDateFmt), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (absence.absentLessons > 0) {
+                    Text(
+                        text = stringResource(
+                            R.string.absence_day_summary,
+                            absence.absentLessons,
+                            absence.excusedLessons,
+                            absence.unexcusedLessons,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
                 }
                 (absence.text ?: absence.excuseReason)?.takeIf { it.isNotBlank() }?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall,

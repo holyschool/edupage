@@ -800,13 +800,15 @@ fun MessagesScreen(
             isSending = (uiState as? MessagesUiState.Success)?.isSending == true,
             sendError = (uiState as? MessagesUiState.Success)?.sendError,
             onDismiss = { showCompose = false; viewModel.clearSendError() },
-            onSend = { recipients, body, important, files ->
-                viewModel.sendMessage(recipients, body, important, files)
+            onSend = { recipients, body, important, files, includeParents ->
+                viewModel.sendMessage(recipients, body, important, files, includeParents)
                 showCompose = false
             },
-            onPollSend = { recipients, question, answers, anonymous, singleChoice ->
+            onPollSend = { recipients, question, answers, anonymous, singleChoice, includeParents ->
                 scope.launch {
-                    viewModel.sendPoll(recipients, question, answers, anonymous, singleChoice)
+                    viewModel.sendPoll(
+                        recipients, question, answers, anonymous, singleChoice, includeParents,
+                    )
                 }
                 showCompose = false
             },

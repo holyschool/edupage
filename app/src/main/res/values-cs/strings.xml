@@ -95,6 +95,7 @@
     <string name="messages_recipient_hint">Příjemci</string>
     <string name="messages_to_hint">Komu</string>
     <string name="messages_search_recipients">Hledat osoby\u2026</string>
+    <string name="messages_send_to_parents">Poslat rodičům</string>
     <string name="messages_search">Hledat</string>
     <string name="messages_search_hint">Hledat ve zprávách</string>
     <string name="messages_no_results">Žádné výsledky</string>
@@ -258,6 +259,18 @@
     <string name="event_today">Dnes</string>
     <string name="event_tomorrow">Zítra</string>
     <string name="event_cancels_lessons">Vyučování odpadá</string>
+    <string name="events_title">Akce</string>
+    <string name="events_upcoming">Nadcházející</string>
+    <string name="events_earlier">Dřívější</string>
+    <string name="events_empty">V tomto období nejsou žádné akce.</string>
+    <string name="events_no_upcoming">Žádné nadcházející akce.</string>
+    <string name="event_detail_cancelled">Tato akce byla zrušena.</string>
+    <string name="event_detail_people_places">Lidé a místa</string>
+    <string name="event_detail_subject">Předmět</string>
+    <string name="event_detail_classes">Třídy</string>
+    <string name="event_detail_teachers">Učitelé</string>
+    <string name="event_detail_rooms">Místnosti</string>
+    <string name="event_detail_groups">Skupiny</string>
     <string name="network_error">Žádné připojení k internetu. Zkontrolujte připojení a zkuste to znovu.</string>
     <string name="offline_no_cache">Toto ještě není uložené pro offline použití. Připojte se jednou k internetu a stáhněte to.</string>
     <string name="offline_no_cache_short">Ještě není uložené pro offline</string>
@@ -641,6 +654,7 @@
     <string name="absence_total">Celkem</string>
     <string name="absence_excused_label">Omluvené</string>
     <string name="absence_unexcused_label">Neomluvené</string>
+    <string name="absence_day_summary">%1$d hodin (%2$d omluvených, %3$d neomluvených)</string>
     <string name="curriculum_error_loading">Nepodařilo se načíst učební plán.</string>
     <string name="curriculum_empty">Žádné učební plány.</string>
     <string name="curriculum_taught_topics">Probraná a plánovaná témata</string>
@@ -883,4 +897,24 @@
     <string name="overview_ai_quiz_desc">Generujte a dělejte kvízy</string>
     <string name="overview_ai_flashcards_desc">Procvičujte s kartičkami</string>
     <string name="overview_ai_chat_desc">Zeptejte se studijního asistenta</string>
+
+    <!-- Home-screen widgets -->
+    <string name="widget_timetable_desc">Dnešní rozvrh na první pohled</string>
+    <string name="widget_timetable_title">Dnes · %1$s</string>
+    <string name="widget_now">Teď</string>
+    <string name="widget_day_today">Dnes</string>
+    <string name="widget_day_tomorrow">Zítra</string>
+    <string name="widget_due_late">Po termínu</string>
+    <string name="widget_empty_lessons">Dnes žádné vyučování</string>
+    <string name="widget_canteen_desc">Dnešní jídelníček na první pohled</string>
+    <string name="widget_canteen_title">Jídlo · %1$s</string>
+    <string name="widget_credit">Kredit: %1$s</string>
+    <string name="widget_empty_meals">Dnes žádná jídla</string>
+    <string name="widget_homework_desc">Nesplněné úkoly</string>
+    <string name="widget_homework_title">Úkoly</string>
+    <string name="widget_empty_homework">Žádné úkoly</string>
+    <string name="widget_prepare_desc">Zkratka pro přípravu na zítřek</string>
+    <string name="widget_prepare_title">Příprava</string>
+    <string name="widget_prepare_tap">Klepnutím načtete rozvrh</string>
+    <string name="widget_prepare_progress">%1$d z %2$d sbalených</string>
 </resources>

@@ -50,10 +50,13 @@ object WidgetUpdater {
     }
 
     fun schedulePeriodic(context: Context) {
-        val request = PeriodicWorkRequestBuilder<WidgetUpdateWorker>(1, TimeUnit.HOURS).build()
+        // 15 minutes is WorkManager's minimum; it keeps the "Now" lesson, the day rollover and a
+        // changed canteen menu reasonably fresh without the cost of a per-minute alarm.
+        val request = PeriodicWorkRequestBuilder<WidgetUpdateWorker>(15, TimeUnit.MINUTES).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "edupage_widget_refresh",
-            ExistingPeriodicWorkPolicy.KEEP,
+            // UPDATE so installs still carrying the old hourly request pick up the new interval.
+            ExistingPeriodicWorkPolicy.UPDATE,
             request,
         )
     }

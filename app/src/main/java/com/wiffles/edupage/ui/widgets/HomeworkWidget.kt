@@ -14,10 +14,6 @@ import androidx.glance.layout.Column
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
 import com.wiffles.edupage.R
 import com.wiffles.edupage.notification.DeepLinkHelper
 import java.time.LocalDate
@@ -28,13 +24,9 @@ class HomeworkWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val items = readWidgetHomework(context)
         provideContent {
-            GlanceTheme {
+            WidgetTheme {
                 WidgetTap(context = context, target = DeepLinkHelper.TARGET_HOMEWORK) {
-                    HomeworkContent(
-                        context = context,
-                        items = items,
-                        tall = LocalSize.current.height.value >= 200,
-                    )
+                    HomeworkContent(context = context, items = items)
                 }
             }
         }
@@ -45,51 +37,57 @@ class HomeworkWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = HomeworkWidget()
 }
 
+private val DueFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
+
 @Composable
 private fun HomeworkContent(
     context: Context,
     items: List<WidgetHomework>,
-    tall: Boolean,
 ) {
+    val size = LocalSize.current
+    val today = LocalDate.now()
+
+    val rowCount = widgetRowCount(size.height.value)
+    val twoLineTitles = size.width.value >= 220f && size.height.value >= 240f
+
     WidgetCardShell {
         WidgetHeader(
-            iconRes = R.drawable.ic_notif_message,
-            iconKey = "homework",
+            iconRes = R.drawable.ic_notif_homework,
+            tone = WidgetTone.TERTIARY,
             title = context.getString(R.string.widget_homework_title),
             meta = context.getString(R.string.widget_homework_desc),
             countText = items.size.takeIf { it > 0 }?.toString(),
         )
-        Spacer(GlanceModifier.height(8.dp))
+        Spacer(GlanceModifier.height(6.dp))
         if (items.isEmpty()) {
             WidgetEmptyHint(text = context.getString(R.string.widget_empty_homework))
         } else {
-            items.take(if (tall) 4 else 2).forEach { item ->
-                Column(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text(
-                        text = item.title,
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurface,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        maxLines = 1,
+            Column(modifier = GlanceModifier.fillMaxWidth()) {
+                items.take(rowCount).forEach { item ->
+                    val due = runCatching { LocalDate.parse(item.date) }.getOrNull()
+                    val isLate = due != null && due.isBefore(today)
+
+                    WidgetItemRow(
+                        title = item.title,
+                        meta = item.subject.takeIf { it.isNotBlank() },
+                        trailing = dueLabel(context, due, today),
+                        accent = accentOrNull(item.colorArgb)
+                            ?: WidgetTone.TERTIARY.solid(GlanceTheme.colors),
+                        trailingEmphasis = isLate,
+                        trailingMonospace = false,
+                        titleMaxLines = if (twoLineTitles) 2 else 1,
                     )
-                    val meta = listOfNotNull(
-                        item.subject.takeIf { it.isNotBlank() },
-                        runCatching {
-                            LocalDate.parse(item.date)
-                                .format(DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()))
-                        }.getOrNull(),
-                    ).joinToString(" · ")
-                    if (meta.isNotBlank()) {
-                        Text(
-                            text = meta,
-                            style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant),
-                            maxLines = 1,
-                        )
-                    }
                 }
             }
         }
     }
 }
 
+/** "Today", "Tomorrow", "Late" or a short date, matching how the app describes deadlines. */
+private fun dueLabel(context: Context, due: LocalDate?, today: LocalDate): String? = when {
+    due == null -> null
+    due.isBefore(today) -> context.getString(R.string.widget_due_late)
+    due == today -> context.getString(R.string.widget_day_today)
+    due == today.plusDays(1) -> context.getString(R.string.widget_day_tomorrow)
+    else -> due.format(DueFormat)
+}

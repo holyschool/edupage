@@ -32,6 +32,7 @@ import com.wiffles.edupage.data.SubjectStyleStore
 import com.wiffles.edupage.data.TimetableCache
 import com.wiffles.edupage.data.TimelineCache
 import com.wiffles.edupage.network.BackendRegistrationManager
+import com.wiffles.edupage.network.BackendSecurityManager
 import com.wiffles.edupage.network.AiConfig
 import com.wiffles.edupage.network.AiProvider
 import com.wiffles.edupage.network.AiAnswerStyle
@@ -50,9 +51,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.wiffles.edupage.ui.widgets.WidgetUpdater
 import javax.inject.Inject
 
 @HiltViewModel
@@ -68,6 +72,7 @@ class SettingsViewModel @Inject constructor(
     private val mealsCache: MealsCache,
     private val subjectStyleStore: SubjectStyleStore,
     private val backendRegistrationManager: BackendRegistrationManager,
+    private val backendSecurityManager: BackendSecurityManager,
     private val dataExporter: DataExporter,
     private val updateChecker: com.wiffles.edupage.network.UpdateChecker,
     private val aiService: AiService,
@@ -658,6 +663,7 @@ class SettingsViewModel @Inject constructor(
     fun setCustomAccentArgb(value: Int?) {
         appPreferences.customAccentArgb = value
         _customAccentArgb.value = value
+        refreshWidgets()
     }
 
     fun setFontScale(value: AppFontScale) {
@@ -668,6 +674,7 @@ class SettingsViewModel @Inject constructor(
     fun setDynamicColor(value: Boolean) {
         appPreferences.dynamicColor = value
         _dynamicColor.value = value
+        refreshWidgets()
     }
 
     fun setForceHighRefreshRate(value: Boolean) {
@@ -810,48 +817,55 @@ class SettingsViewModel @Inject constructor(
     fun setNotifGradesEnabled(value: Boolean) {
         appPreferences.notifGradesEnabled = value
         _notifGradesEnabled.value = value
-        updateWorker()
+        syncPushRegistration()
     }
 
     fun setNotifMessagesEnabled(value: Boolean) {
         appPreferences.notifMessagesEnabled = value
         _notifMessagesEnabled.value = value
-        updateWorker()
+        syncPushRegistration()
     }
 
     fun setNotifSubstitutionsEnabled(value: Boolean) {
         appPreferences.notifSubstitutionsEnabled = value
         _notifSubstitutionsEnabled.value = value
-        updateWorker()
+        syncPushRegistration()
     }
 
     fun setNotifCheckIntervalMinutes(value: Int) {
+        // Only used by the local poller, which is disabled while push is active.
         appPreferences.notifCheckIntervalMinutes = value
         _notifCheckIntervalMinutes.value = value
-        appPreferences.lastNotificationFetchTimestamp = 0L
-        updateWorker()
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {
         appPreferences.notificationsEnabled = enabled
         _notificationsEnabled.value = enabled
-        updateWorker()
+        // Make sure any WorkManager job scheduled by an older build is removed.
+        notificationScheduler.cancelGradeMessageCheck()
+        syncPushRegistration()
         if (!enabled) {
             appPreferences.lastNotificationFetchTimestamp = 0L
             appPreferences.lastTimelineId = -1
         }
     }
 
-    private fun updateWorker() {
-        val enabled = appPreferences.notificationsEnabled
-        val anyTypeEnabled = appPreferences.notifGradesEnabled ||
-                           appPreferences.notifMessagesEnabled ||
-                           appPreferences.notifSubstitutionsEnabled
-
-        if (enabled && anyTypeEnabled) {
-            notificationScheduler.scheduleGradeMessageCheck()
-        } else {
-            notificationScheduler.cancelGradeMessageCheck()
+    /**
+     * Push is server-driven, so the toggle must update the backend immediately:
+     * enabling registers this device, disabling unregisters it.
+     */
+    private fun syncPushRegistration() {
+        if (!appPreferences.notificationsEnabled) {
+            viewModelScope.launch { backendRegistrationManager.unregisterIfPossible() }
+            return
+        }
+        val pushReady = runCatching { com.google.firebase.FirebaseApp.getInstance() }.isSuccess
+        if (!pushReady) {
+            Log.w(TAG, "FCM not configured, cannot register device")
+            return
+        }
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+            viewModelScope.launch { backendRegistrationManager.registerIfPossible(token) }
         }
     }
 
@@ -859,12 +873,14 @@ class SettingsViewModel @Inject constructor(
         if (value == _darkMode.value) return
         appPreferences.darkMode = value
         _darkMode.value = value
+        refreshWidgets()
     }
 
     fun setUseAmoled(value: Boolean) {
         if (value == _useAmoled.value) return
         appPreferences.useAmoled = value
         _useAmoled.value = value
+        refreshWidgets()
     }
 
     fun setAccentColor(value: AccentColor) {
@@ -878,6 +894,12 @@ class SettingsViewModel @Inject constructor(
             appPreferences.customAccentArgb = null
             _customAccentArgb.value = null
         }
+        refreshWidgets()
+    }
+
+    /** Home-screen widgets resolve their own palette from preferences, so repaint them on change. */
+    private fun refreshWidgets() {
+        viewModelScope.launch { runCatching { WidgetUpdater.refreshAll(context) } }
     }
 
     fun setAppLanguage(value: AppLanguage) {
@@ -890,19 +912,42 @@ class SettingsViewModel @Inject constructor(
     fun setBackendBaseUrl(value: String) {
         appPreferences.backendCustomUrl = value
         _backendCustomUrl.value = value
+        onBackendConfigChanged()
     }
 
     fun setBackendApiKey(value: String) {
         appPreferences.backendCustomKey = value
         _backendCustomKey.value = value
+        onBackendConfigChanged()
     }
 
     fun setBackendMode(value: BackendMode) {
         appPreferences.backendMode = value
         _backendMode.value = value
+        onBackendConfigChanged()
+    }
+
+    /** A different server means the old device token and RSA key are meaningless. */
+    private var backendConfigJob: Job? = null
+    private fun onBackendConfigChanged() {
+        credentialStore.clearBackendDeviceToken()
+        backendSecurityManager.clearCache()
+        // The URL/key fields save on every keystroke; wait for a pause before
+        // hitting the new server.
+        backendConfigJob?.cancel()
+        backendConfigJob = viewModelScope.launch {
+            delay(800)
+            syncPushRegistration()
+        }
     }
 
     fun registerDevice() {
+        // Explicitly connecting this device implies push is wanted.
+        if (!appPreferences.notificationsEnabled) {
+            appPreferences.notificationsEnabled = true
+            _notificationsEnabled.value = true
+            notificationScheduler.cancelGradeMessageCheck()
+        }
         val pushReady = runCatching { com.google.firebase.FirebaseApp.getInstance() }.isSuccess
         if (!pushReady) {
             Log.w(TAG, "FCM not configured, cannot register device")
@@ -910,7 +955,7 @@ class SettingsViewModel @Inject constructor(
         }
         FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             viewModelScope.launch {
-                val ok = backendRegistrationManager.registerIfPossible(token)
+                val ok = backendRegistrationManager.registerIfPossible(token, force = true)
                 _backendRegisterStatus.emit(ok)
             }
         }
@@ -938,13 +983,15 @@ class SettingsViewModel @Inject constructor(
         notificationScheduler.cancelGradeMessageCheck()
         com.wiffles.edupage.notification.ClassLiveController.stop(context)
         viewModelScope.launch {
+            // Unregister before dropping the token so the server stops pushing.
+            backendRegistrationManager.unregisterIfPossible()
+            credentialStore.clear()
             timetableCache.clear()
             gradesCache.clear()
             timelineCache.clear()
             mealsCache.clear()
             appPreferences.lastDataWarmMs = 0L
         }
-        credentialStore.clear()
         edupage.session.cookieJar.clear()
         edupage.session.isLoggedIn = false
         edupage.session.data = null

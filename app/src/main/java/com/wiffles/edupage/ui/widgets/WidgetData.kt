@@ -31,6 +31,7 @@ data class WidgetHomework(
     val title: String,
     val subject: String,
     val date: String,
+    val colorArgb: Int? = null,
 )
 
 private val gson = Gson()
@@ -97,6 +98,7 @@ private data class WidgetHomeworkItem(
     val date: String = "",
     val subject: String = "",
     val done: Boolean = false,
+    val colorArgb: Int? = null,
 )
 
 /**
@@ -282,7 +284,7 @@ fun readWidgetHomework(context: Context, limit: Int = 5): List<WidgetHomework> {
             .filter { !it.done }
             .sortedBy { it.date }
             .take(limit)
-            .map { WidgetHomework(it.title.ifBlank { "Untitled" }, it.subject, it.date) }
+            .map { WidgetHomework(it.title.ifBlank { "Untitled" }, it.subject, it.date, it.colorArgb) }
     } catch (_: Exception) {
         emptyList()
     }

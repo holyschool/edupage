@@ -16,5 +16,8 @@ data class Absence(
     val lessonInfo: String?,
     val text: String?,
     val excuseReason: String?,
+    val absentLessons: Int = 1,
+    val excusedLessons: Int = 0,
+    val unexcusedLessons: Int = 0,
 )
 

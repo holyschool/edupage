@@ -5,6 +5,7 @@ import com.edupage.api.Eqap
 import com.edupage.api.exceptions.NotLoggedInException
 import com.edupage.api.model.EduCloudFile
 import com.edupage.api.model.people.EduAccount
+import com.edupage.api.model.people.EduStudent
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -35,6 +36,15 @@ internal class Messages(private val session: EdupageSession) {
         runCatching { changes[0].asJsonObject?.get("timelineid")?.asInt }.getOrNull() ?: -1
     }
 
+    /**
+     * Recipient selection string for the timeline form.
+     *
+     * Students default to `StudentOnly-<id>` (the student alone); [includeParents] switches
+     * them to `Student-<id>`, which EduPage delivers to the student and their parents.
+     */
+    private fun recipientSelection(account: EduAccount, includeParents: Boolean): String =
+        if (account is EduStudent) account.recipientId(includeParents) else account.getId()
+
     private fun buildAttachements(files: List<EduCloudFile>): String {
         if (files.isEmpty()) return "{}"
         val obj = JsonObject()
@@ -53,12 +63,15 @@ internal class Messages(private val session: EdupageSession) {
         body: String,
         important: Boolean = false,
         files: List<EduCloudFile> = emptyList(),
+        includeParents: Boolean = false,
     ): Int {
         if (!session.isLoggedIn) throw NotLoggedInException()
         if (recipients.isEmpty() || body.isBlank()) return -1
 
         val form = linkedMapOf(
-            "selectedUser" to recipients.joinToString(";") { it.getId() },
+            "selectedUser" to recipients.joinToString(";") {
+                recipientSelection(it, includeParents)
+            },
             "text" to body,
             "attachements" to buildAttachements(files),
             "receipt" to (if (important) "1" else "0"),
@@ -72,7 +85,8 @@ internal class Messages(private val session: EdupageSession) {
         body: String,
         important: Boolean = false,
         files: List<EduCloudFile> = emptyList(),
-    ): Int = sendMessage(listOf(recipient), body, important, files)
+        includeParents: Boolean = false,
+    ): Int = sendMessage(listOf(recipient), body, important, files, includeParents)
 
     suspend fun sendReply(
         recipientUserString: String?,
@@ -128,6 +142,7 @@ internal class Messages(private val session: EdupageSession) {
         anonymous: Boolean = false,
         singleChoice: Boolean = false,
         files: List<EduCloudFile> = emptyList(),
+        includeParents: Boolean = false,
     ): Int {
         if (!session.isLoggedIn) throw NotLoggedInException()
         if (recipients.isEmpty() || question.isBlank() || answers.isEmpty()) return -1
@@ -145,7 +160,9 @@ internal class Messages(private val session: EdupageSession) {
         }
 
         val form = linkedMapOf(
-            "selectedUser" to recipients.joinToString(";") { it.getId() },
+            "selectedUser" to recipients.joinToString(";") {
+                recipientSelection(it, includeParents)
+            },
             "text" to question,
             "attachements" to buildAttachements(files),
             "receipt" to "0",
