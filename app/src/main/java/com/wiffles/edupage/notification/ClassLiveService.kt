@@ -10,7 +10,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.wiffles.edupage.ui.widgets.readWidgetLessons
+import com.wiffles.edupage.ui.widgets.readWidgetLessonsWithEvents
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
@@ -105,7 +105,7 @@ class ClassLiveService : Service() {
     }
 
     private fun updateNotification(): Boolean {
-        val lessons = readWidgetLessons(this, LocalDate.now())
+        val lessons = readWidgetLessonsWithEvents(this, LocalDate.now())
             .filter { !it.cancelled && it.start != null && it.end != null }
         if (lessons.isEmpty()) {
             Log.i(TAG, "no lessons today, stopping")

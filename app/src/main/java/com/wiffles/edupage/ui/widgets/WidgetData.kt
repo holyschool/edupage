@@ -50,6 +50,20 @@ private data class WidgetCachedLesson(
     val isEvent: Boolean,
 )
 
+/** The subset of `events_cache.json` needed to resolve event placeholders. */
+private data class WidgetCachedEvent(
+    val name: String? = null,
+    val dateIso: String? = null,
+    val period: Int? = null,
+    val periods: Int? = null,
+    val cancelled: Boolean = false,
+)
+
+private data class WidgetEventsFile(
+    val fetchedAtMs: Long = 0L,
+    val events: List<WidgetCachedEvent> = emptyList(),
+)
+
 private data class WidgetTimetableEntry(
     val fetchedAtMs: Long = 0L,
     val lessons: List<WidgetCachedLesson> = emptyList(),
@@ -94,6 +108,93 @@ private data class WidgetHomeworkItem(
  */
 fun readWidgetLessons(context: Context, date: LocalDate = LocalDate.now()): List<WidgetLesson> =
     readCachedLessons(context, date).orEmpty().map { it.toWidgetLesson() }
+
+/**
+ * Lessons for [date] with EduPage's "Event" placeholders resolved to the school event that owns
+ * them, mirroring the timetable's day plan. The live-class notification uses this so an event
+ * shows its real name instead of a bare "?".
+ */
+fun readWidgetLessonsWithEvents(
+    context: Context,
+    date: LocalDate = LocalDate.now(),
+): List<WidgetLesson> {
+    val cached = readCachedLessons(context, date).orEmpty()
+    if (cached.isEmpty()) return emptyList()
+    val events = readCachedEvents(context, date)
+    if (events.isEmpty()) return cached.map { it.toWidgetLesson() }
+
+    val placeholders = cached.filter { it.isEvent && it.subjectName.isNullOrBlank() }
+    if (placeholders.isEmpty()) return cached.map { it.toWidgetLesson() }
+
+    data class EventSpan(val name: String, val rows: List<WidgetCachedLesson>)
+
+    val spans = events.mapNotNull { event ->
+        val first = event.period ?: return@mapNotNull null
+        val length = (event.periods ?: 1).coerceAtLeast(1)
+        val rows = placeholders.filter { p ->
+            val period = p.period
+            period != null && period >= first && period < first + length
+        }
+        if (rows.isEmpty()) null else EventSpan(
+            name = event.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null,
+            rows = rows,
+        )
+    }
+    if (spans.isEmpty()) return cached.map { it.toWidgetLesson() }
+
+    val consumed = mutableSetOf<WidgetCachedLesson>()
+    val merged = mutableListOf<WidgetCachedLesson>()
+    cached.forEach { lesson ->
+        if (lesson in consumed) return@forEach
+        val placeholder = lesson.isEvent && lesson.subjectName.isNullOrBlank()
+        val span = if (placeholder) spans.firstOrNull { lesson in it.rows } else null
+        when {
+            span != null -> {
+                consumed += span.rows
+                val ordered = span.rows.sortedBy { it.period ?: Int.MAX_VALUE }
+                val first = ordered.first()
+                val last = ordered.last()
+                merged += first.copy(
+                    subjectName = span.name,
+                    subjectShortName = null,
+                    teacherNames = null,
+                    classroomNames = null,
+                    curriculum = span.name,
+                    endTimeHour = last.endTimeHour ?: first.endTimeHour,
+                    endTimeMinute = last.endTimeMinute ?: first.endTimeMinute,
+                )
+            }
+            // A placeholder the events cache cannot explain would otherwise read as "?".
+            placeholder && !lesson.hasUsefulLabel() -> Unit
+            else -> merged += lesson
+        }
+    }
+    return merged.map { it.toWidgetLesson() }
+}
+
+private fun readCachedEvents(context: Context, date: LocalDate): List<WidgetCachedEvent> {
+    return try {
+        val file = File(context.filesDir, "events_cache.json")
+        if (!file.exists()) return emptyList()
+        val type = object : TypeToken<WidgetEventsFile>() {}.type
+        val parsed: WidgetEventsFile = gson.fromJson(file.readText(), type) ?: return emptyList()
+        parsed.events.filter {
+            it.dateIso == date.toString() && !it.cancelled && it.period != null
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+private val WIDGET_RAW_ID = Regex("^-?\\d+$")
+
+/** Whether a bare event placeholder still carries a usable label of its own. */
+private fun WidgetCachedLesson.hasUsefulLabel(): Boolean {
+    val label = curriculum?.trim().orEmpty()
+    return label.isNotEmpty() &&
+        !label.equals("event", ignoreCase = true) &&
+        !WIDGET_RAW_ID.matches(label)
+}
 
 /**
  * The day whose cached timetable should be shown, together with its lessons. Prefers [today], then

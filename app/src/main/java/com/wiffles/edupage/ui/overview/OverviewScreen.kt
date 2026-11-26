@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.Style
@@ -119,6 +120,7 @@ import com.wiffles.edupage.ui.prepare.PrepareUiState
 import com.wiffles.edupage.ui.prepare.PrepareViewModel
 import com.wiffles.edupage.ui.prepare.PrepareWidgetCard
 import com.wiffles.edupage.ui.core.containers.SectionLabel
+import com.wiffles.edupage.ui.timetable.planDayRows
 import com.wiffles.edupage.ui.theme.Edupage2Theme
 import com.wiffles.edupage.ui.theme.ExpressiveCardShape
 import com.wiffles.edupage.ui.util.rememberAppHaptics
@@ -558,7 +560,13 @@ private fun TimetableCardContent(
     showSeconds: Boolean,
     redesign: Boolean,
 ) {
-    val lessons = state.lessons
+    val plan = remember(state.lessons, dayEvents) {
+        // Reuse the timetable's day plan so EduPage's "Event" placeholders become the event's
+        // own row instead of a "?" subject. Events without a period stay as banners.
+        planDayRows(state.lessons, dayEvents)
+    }
+    val lessons = plan.rows
+    val bannerEvents = plan.bannerEvents
     val title = when {
         !state.isNextDay -> stringResource(R.string.overview_today_schedule)
         state.date == LocalDate.now().plusDays(1) -> stringResource(R.string.overview_tomorrow_schedule)
@@ -607,7 +615,7 @@ private fun TimetableCardContent(
         Spacer(Modifier.height(10.dp))
 
         // A trip or school event explains an empty or shortened day, so surface it in the card.
-        dayEvents.forEach { event ->
+        bannerEvents.forEach { event ->
             DayEventBanner(event)
             Spacer(Modifier.height(8.dp))
         }
@@ -633,19 +641,21 @@ private fun TimetableCardContent(
         else null
 
         if (!state.isNextDay && currentLesson == null) {
-            val next = nextLesson
-            val start = next?.startTime
-            if (next != null && start != null) {
-                val secondsTo = Duration.between(currentTime, start).toSeconds()
-                if (secondsTo in 0..(180 * 60)) {
-                    NextBellBar(
-                        label = stringResource(
-                            R.string.overview_next_starts_in,
-                            getDisplayName(next),
-                            formatTimeLeft(secondsTo, showSeconds)
-                        )
-                    )
+            val upcoming = lessons
+                .mapNotNull { lesson -> lesson.startTime?.let { start -> lesson to start } }
+                .filter { (lesson, start) ->
+                    !lesson.isCancelled &&
+                        start > currentTime &&
+                        Duration.between(currentTime, start).toSeconds() in 0..(180 * 60)
                 }
+                .take(3)
+                .map { it.first }
+            if (upcoming.isNotEmpty()) {
+                NextStartsGroup(
+                    lessons = upcoming,
+                    currentTime = currentTime,
+                    showSeconds = showSeconds,
+                )
             }
         }
 
@@ -1907,29 +1917,62 @@ private fun gradeColor(grade: Double): Color = when {
 }
 
 @Composable
-private fun NextBellBar(label: String) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+private fun NextStartsGroup(
+    lessons: List<Lesson>,
+    currentTime: LocalTime,
+    showSeconds: Boolean,
+) {
+    // One connected list group (Material 3 Expressive button-group shapes) instead of a single
+    // pill: the next lesson is emphasised, the following ones join it as segments.
+    Column(
         modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Notifications,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+        lessons.forEachIndexed { index, lesson ->
+            val start = lesson.startTime ?: return@forEachIndexed
+            val secondsTo = Duration.between(currentTime, start).toSeconds()
+            val first = index == 0
+            Surface(
+                shape = buttonGroupShape(
+                    index = index,
+                    count = lessons.size,
+                    outerRadius = 20.dp,
+                    innerRadius = 12.dp,
+                ),
+                color = if (first) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Icon(
+                        imageVector = if (first) Icons.Rounded.Notifications else Icons.Rounded.Schedule,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = if (first) MaterialTheme.colorScheme.onPrimaryContainer
+                               else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.overview_next_starts_in,
+                            getDisplayName(lesson),
+                            formatTimeLeft(secondsTo, showSeconds),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (first) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (first) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
