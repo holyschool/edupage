@@ -2527,7 +2527,7 @@ private fun BackendSettingsBottomSheet(
                         }
                     },
                     colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceBright,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ),
                 )
             }

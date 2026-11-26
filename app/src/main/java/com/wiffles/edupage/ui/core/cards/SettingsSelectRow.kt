@@ -56,6 +56,7 @@ fun <T> SettingsSelectRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
             )
         },
@@ -63,8 +64,8 @@ fun <T> SettingsSelectRow(
             val selectedLabel = options.find { it.first == selectedOption }?.second.orEmpty()
             Text(
                 text = currentDesc ?: selectedLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f * contentAlpha),
             )
         },
         leadingContent = icon?.let {
@@ -80,7 +81,7 @@ fun <T> SettingsSelectRow(
             )
         },
         colors = ListItemDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceBright,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
     )
 

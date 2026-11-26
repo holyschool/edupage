@@ -403,7 +403,7 @@ private fun DevInfoRow(title: String, value: String) {
             )
         },
         colors = ListItemDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceBright
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         )
     )
 }

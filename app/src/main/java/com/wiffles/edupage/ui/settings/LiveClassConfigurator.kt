@@ -281,7 +281,7 @@ private fun DraggableFieldList(
                 color = if (dragging) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
-                    MaterialTheme.colorScheme.surfaceBright
+                    MaterialTheme.colorScheme.surfaceContainer
                 },
                 modifier = Modifier
                     .fillMaxWidth()
