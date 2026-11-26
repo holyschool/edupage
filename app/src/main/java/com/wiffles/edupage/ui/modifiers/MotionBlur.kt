@@ -253,7 +253,9 @@ fun OverlayTransition(
                     val scale = if (closing) 1f - (1f - p) * 0.05f else 1f
                     scaleX = scale
                     scaleY = scale
-                    alpha = p
+                    // The pop is a slide, not a fade: keep the panel fully opaque so the
+                    // predictive-back preview hands off without the page washing out.
+                    alpha = if (closing) 1f else p
                 }
                 .then(if (motionBlur) Modifier.transitionMotionBlur(progress.value) else Modifier),
         ) {

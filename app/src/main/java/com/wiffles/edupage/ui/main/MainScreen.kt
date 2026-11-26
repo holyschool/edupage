@@ -68,7 +68,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -92,8 +91,9 @@ import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
 import com.wiffles.edupage.ui.messages.MessagesScreen
 import com.wiffles.edupage.ui.modifiers.OverlayTransition
-import com.wiffles.edupage.ui.modifiers.backdropBlurDuringBack
-import com.wiffles.edupage.ui.modifiers.predictiveBackEssentials
+import com.wiffles.edupage.ui.modifiers.coveredBackdrop
+import com.wiffles.edupage.ui.modifiers.predictiveBackPlayer
+import com.wiffles.edupage.ui.modifiers.progressiveBottomBlur
 import com.wiffles.edupage.ui.modifiers.rememberPredictiveBackVisualState
 import com.wiffles.edupage.ui.overview.OverviewScreen
 import com.wiffles.edupage.ui.meals.MealsScreen
@@ -140,6 +140,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     val defaultTabPref by shellVm.defaultTab.collectAsState()
     val experimentalUi by shellVm.experimentalUi.collectAsState()
     val bottomBarBlurEnabled by shellVm.bottomBarBlurEnabled.collectAsState()
+    val bottomBlurAvailable = com.wiffles.edupage.ui.modifiers.rememberProgressiveBlurAvailable()
     val prepareEnabled by shellVm.prepareEnabled.collectAsState()
     val tabs = tabList(mealsEnabled)
     val pagerState = rememberPagerState(initialPage = defaultTabPref.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))) { tabs.size }
@@ -440,32 +441,20 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 state = pagerState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .predictiveBackEssentials(
-                        progress = {
-                            (1f - overlayContentProgress) *
-                                predictiveBack.progressProvider()
+                    // PixelPlayerOSS' depth cue: while a panel covers the pager it becomes a
+                    // rounded, dimmed card, then returns to normal as the panel leaves.
+                    .coveredBackdrop(
+                        reveal = {
+                            overlayContentProgress *
+                                (1f - predictiveBack.progressProvider())
                         },
-                        swipeEdge = { predictiveBack.swipeEdgeProvider() },
-                        blurEnabled = experimentalUi && bottomBarBlurEnabled,
                     )
-                    .graphicsLayer {
-                        val back = predictiveBack.progressProvider()
-                        // While an overlay is open the pager recedes underneath it and returns
-                        // to full size as the panel follows the back gesture.
-                        val underlay = (overlayContentProgress * (1f - back)).coerceIn(0f, 1f)
-                        val scale = 1f - 0.08f * underlay
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = -0.12f * size.width * underlay
-                        alpha = 1f - 0.45f * underlay
-                    }
-                    // Frost the page that the open panel reveals, so the receding card sits on a
-                    // soft backdrop instead of sharp content. Honours the Predictive back blur
-                    // toggle and only runs while the panel is still (partly) covering it.
-                    .backdropBlurDuringBack(
-                        progress = {
-                            overlayContentProgress * predictiveBack.progressProvider()
-                        },
+                    .then(
+                        if (experimentalUi && bottomBarBlurEnabled && bottomBlurAvailable) {
+                            Modifier.progressiveBottomBlur()
+                        } else {
+                            Modifier
+                        }
                     ),
                 userScrollEnabled = !showAbout &&
                     !(tabs.getOrNull(pagerState.currentPage)?.labelRes == R.string.tab_timetable && timetableWeekMode),
@@ -534,16 +523,16 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 )
             }
 
-            // The overlay stack follows the back gesture with Essentials' scale/fade. The pager
-            // underneath already carries the progressive bottom blur, so the panel itself does not
-            // keep a frosted edge while it is open.
+            // The overlay stack follows the back gesture with PixelPlayerOSS' slide-and-scale. The
+            // pager underneath already provides the rounded, dimmed depth cue.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .predictiveBackEssentials(
-                        progress = { predictiveBack.progressProvider() },
+                    .predictiveBackPlayer(
+                        progress = {
+                            predictiveBack.progressProvider()
+                        },
                         swipeEdge = { predictiveBack.swipeEdgeProvider() },
-                        blurEnabled = false,
                     ),
             ) {
             OverlayTransition(

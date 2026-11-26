@@ -21,8 +21,6 @@
     <string name="settings_blur_bottom_sheet_desc">Frost the screen behind modal sheets. Needs Android 12 or newer.</string>
     <string name="settings_blur_bottom_bar">Bottom navigation bar</string>
     <string name="settings_blur_bottom_bar_desc">Blur the content that scrolls under the floating bar.</string>
-    <string name="settings_blur_settings_panel">Settings panel</string>
-    <string name="settings_blur_settings_panel_desc">Blur the settings hub behind an open submenu.</string>
     <string name="settings_blur_motion">Motion blur</string>
     <string name="settings_blur_transitions">Transitions</string>
     <string name="settings_blur_back">Predictive back</string>

@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
@@ -125,77 +127,57 @@ fun rememberPredictiveBackVisualState(
 }
 
 /**
- * Predictive-back preview: the back-preview showcase's floating card, with the tilt turned almost
- * all the way down.
+ * Predictive-back preview copied from PixelPlayerOSS's Settings navigation, with the fade and
+ * blur left out.
  *
- * The exiting surface is the pre-commit state. It is pushed toward the edge the gesture started
- * from, never closer than 8 dp to that screen edge (`((width / 20) - 8dp)` at full progress),
- * shrinks a little and gains a small rounded card shape plus a soft shadow. The 3D rotation is
- * kept at [maxRotationY] (a couple of degrees) so the depth cue comes from the pivot, corners and
- * shadow rather than a strong tilt. [progress] must be the interpolated preview progress; see
- * [predictiveBackPreviewProgress].
+ * The exiting page slides toward the edge the gesture started from while scaling down to 92%,
+ * pivoting on its centre. It never changes opacity, so the card stays solid all the way out. The
+ * page behind it uses [coveredBackdrop] for PixelPlayerOSS' rounded, dimmed depth cue.
  *
- * [blurEnabled] is disabled for overlay panels, which are not meant to keep a frosted bottom edge
- * while they sit open; the pager underneath already provides that look. The content *behind* the
- * gesture is handled separately by [backdropBlurDuringBack].
+ * [progress] must be the interpolated preview progress; see [predictiveBackPreviewProgress].
  */
-fun Modifier.predictiveBackEssentials(
+fun Modifier.predictiveBackPlayer(
     progress: () -> Float,
     swipeEdge: () -> Int? = { null },
-    blurEnabled: Boolean = true,
-    blurHeight: Dp = 130.dp,
-    blurRadius: Dp = 40.dp,
-    maxScaleReduction: Float = 0.10f,
-    maxAlphaReduction: Float = 0.3f,
-    maxRotationY: Float = 2.5f,
-    cameraDistanceFactor: Float = 16f,
-    cornerRadius: Dp = 28.dp,
-    shadowElevation: Dp = 18.dp,
+    maxScaleReduction: Float = 0.08f,
+    slideFraction: Float = 0.5f,
 ): Modifier = composed {
-    val blurAvailable = rememberProgressiveBlurAvailable()
-    val scaled = graphicsLayer {
+    graphicsLayer {
         val p = progress().coerceIn(0f, 1f)
         val scale = 1f - maxScaleReduction * p
         scaleX = scale
         scaleY = scale
-        alpha = 1f - maxAlphaReduction * p
+        transformOrigin = TransformOrigin.Center
 
-        // Near-flat 3D card. The pivot sits on the edge the gesture came from, so the far side
-        // of the surface tips very slightly in depth instead of the whole screen rotating.
-        cameraDistance = cameraDistanceFactor * density
-        val edge = swipeEdge()
-        val direction = when (edge) {
-            0    -> 1f
+        // PixelPlayerOSS' pop slides the outgoing page to the right. Follow the gesture edge so a
+        // right-edge swipe mirrors it, and fall back to the right when the edge is unknown.
+        val direction = when (swipeEdge()) {
             1    -> -1f
-            else -> 0f
+            else -> 1f
         }
-        if (direction != 0f) {
-            transformOrigin = TransformOrigin(
-                pivotFractionX = if (edge == 0) 1f else 0f,
-                pivotFractionY = 0.5f,
-            )
-            rotationY = direction * maxRotationY * p
-        }
-
-        // The furthest the surface can travel toward the gesture edge while keeping the spec's
-        // 8 dp gap. Left-edge swipes carry it right, right-edge swipes carry it left.
-        val maxShift = (size.width / 20f - 8.dp.toPx()).coerceAtLeast(0f)
-        translationX = direction * maxShift * p
-
-        // The card treatment only exists while the gesture is in flight.
-        shape = RoundedCornerShape(cornerRadius * p)
-        clip = true
-        this.shadowElevation = shadowElevation.toPx() * p
+        translationX = direction * size.width * slideFraction * p
     }
+}
 
-    if (blurEnabled && blurAvailable) {
-        scaled.progressiveBottomBlur(
-            enabled = true,
-            height = blurHeight,
-            radius = blurRadius,
-            overlay = true,
-        )
-    } else {
-        scaled
+/**
+ * PixelPlayerOSS' depth cue for the page underneath a pushed screen: it becomes a 32 dp rounded
+ * card and is dimmed while another page covers it. [reveal] is 0 when the page is current and 1
+ * when it is fully covered.
+ */
+fun Modifier.coveredBackdrop(
+    reveal: () -> Float,
+    cornerRadius: Dp = 32.dp,
+    dim: Float = 0.4f,
+): Modifier = composed {
+    graphicsLayer {
+        val r = reveal().coerceIn(0f, 1f)
+        shape = RoundedCornerShape(cornerRadius * r)
+        clip = true
+    }.drawWithContent {
+        drawContent()
+        val r = reveal().coerceIn(0f, 1f)
+        if (r > 0.001f) {
+            drawRect(Color.Black.copy(alpha = dim * r))
+        }
     }
 }

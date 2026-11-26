@@ -12,13 +12,10 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.blur.BlurRadiusSpec
 import androidx.compose.ui.graphics.blur.BlurStop
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -111,31 +108,4 @@ object SheetBlurGate {
     /** Blur radius in dp applied behind the sheet window. */
     @Volatile
     var radiusDp: Float = 28f
-}
-
-/**
- * Frosts the surface *behind* a predictive-back gesture as the panel in front of it recedes.
- *
- * The caller supplies the gesture-driven amount, usually the preview progress multiplied by how
- * much of the panel is still covering the background. It honours the Predictive back blur toggle
- * in Blur options and is a no-op below Android 12.
- */
-fun Modifier.backdropBlurDuringBack(
-    progress: () -> Float,
-    maxRadius: Dp = 22.dp,
-): Modifier = composed {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@composed this
-    graphicsLayer {
-        if (!MotionBlurGate.forTransitions()) {
-            renderEffect = null
-            return@graphicsLayer
-        }
-        val p = progress().coerceIn(0f, 1f)
-        val radius = (maxRadius * p).toPx()
-        renderEffect = if (radius > 0.5f) {
-            BlurEffect(radius, radius, TileMode.Decal)
-        } else {
-            null
-        }
-    }
 }

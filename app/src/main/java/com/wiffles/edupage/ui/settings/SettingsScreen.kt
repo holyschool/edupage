@@ -120,11 +120,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -161,7 +156,8 @@ import com.wiffles.edupage.ui.update.UpdateAvailableSheet
 import com.wiffles.edupage.ui.update.UpdateCheckSheet
 import com.wiffles.edupage.ui.update.UpdateCheckPhase
 import com.wiffles.edupage.ui.modifiers.MotionBlurGate
-import com.wiffles.edupage.ui.modifiers.predictiveBackEssentials
+import com.wiffles.edupage.ui.modifiers.coveredBackdrop
+import com.wiffles.edupage.ui.modifiers.predictiveBackPlayer
 import com.wiffles.edupage.ui.modifiers.predictiveBackPreviewProgress
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
 import com.wiffles.edupage.ui.subjects.SubjectIconEditorSheet
@@ -191,41 +187,21 @@ private fun parentSection(section: SettingsSection?): SettingsSection? = when (s
     else -> null
 }
 
-// Predictive back, Essentials' "fade hold" style: the cards behind the submenu pick up a
-// progressive blur that holds for the rest of the drag, while the panel itself just fades
-// out in place. No sliding, scaling, zoom or rounded 3D reveal.
-private const val UNDERLAY_BLUR_DP = 10f
-private const val UNDERLAY_DIM = 0.18f
-
-/** The blur reaches full strength at this fraction of the drag, then holds. */
-private const val BLUR_HOLD_POINT = 0.45f
-
-/** Post-release progress: the gesture animator leads while dragging, otherwise the panel itself. */
-private fun commitFactorOf(reveal: Float, commitValue: Float, gestureActive: Boolean): Float =
-    if (gestureActive) commitValue else reveal
-
-/** Smooth ramp that saturates at [BLUR_HOLD_POINT], so the blur is held for the rest of the drag. */
-private fun holdRamp(x: Float): Float {
-    val t = (x / BLUR_HOLD_POINT).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
-
-/** 0..1 strength of the hub's progressive blur + dim while the panel is being dismissed. */
-private fun underlayBlurFactor(
+// Predictive back copied from PixelPlayerOSS' Settings navigation, minus the fade and blur: the
+// submenu slides and scales away toward the gesture edge while the hub behind it drops the
+// rounded, dimmed "covered" treatment. No alpha fade, no blur.
+/**
+ * 0 when the submenu is fully open, 1 when it is gone. Follows the finger during the gesture and
+ * is carried the rest of the way by the release animation.
+ */
+private fun panelExitProgress(
     reveal: Float,
     commitValue: Float,
     gestureActive: Boolean,
-    committing: Boolean,
 ): Float {
-    if (!gestureActive && !committing) return 0f
-    val commitFactor = commitFactorOf(reveal, commitValue, gestureActive)
-    return holdRamp(reveal) * (1f - commitFactor)
-}
-
-/** 0..1 fade of the outgoing submenu, driven purely by the gesture progress. */
-private fun dismissFade(reveal: Float): Float {
     val t = reveal.coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
+    val eased = t * t * (3f - 2f * t)
+    return if (gestureActive) eased + (1f - eased) * commitValue else eased
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -268,7 +244,6 @@ fun SettingsScreen(
     // 0 for a left-edge back swipe, 1 for a right-edge one; carries the panel toward that edge.
     var swipeEdge by remember { mutableStateOf<Int?>(null) }
     val updateCheckState by viewModel.updateState.collectAsState()
-    val settingsPanelBlur by viewModel.settingsPanelBlurEnabled.collectAsState()
 
     LaunchedEffect(updateCheckState) {
         when (val state = updateCheckState) {
@@ -439,41 +414,13 @@ fun SettingsScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    // Computed at draw time so the predictive gesture does not recompose
-                    // the whole settings tree on every frame.
-                    val strength = underlayBlurFactor(
-                        reveal = detailOffset.value,
-                        commitValue = commit.value,
-                        gestureActive = gestureActive,
-                        committing = committing,
-                    )
-                    // Essentials' card blur: the hub softly blurs behind the panel and holds,
-                    // then clears as the panel leaves.
-                    if (settingsPanelBlur && strength > 0.001f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        val radius = (UNDERLAY_BLUR_DP * strength).dp.toPx()
-                        renderEffect = if (radius > 0.5f) {
-                            BlurEffect(radius, radius, TileMode.Decal)
-                        } else {
-                            null
-                        }
-                    } else {
-                        renderEffect = null
-                    }
-                }
-                .drawWithContent {
-                    drawContent()
-                    val strength = underlayBlurFactor(
-                        reveal = detailOffset.value,
-                        commitValue = commit.value,
-                        gestureActive = gestureActive,
-                        committing = committing,
-                    )
-                    if (strength > 0.001f) {
-                        val dim = UNDERLAY_DIM * strength
-                        if (dim > 0.005f) drawRect(Color.Black.copy(alpha = dim))
-                    }
-                },
+                // PixelPlayerOSS' depth cue: the hub becomes a rounded, dimmed card while a
+                // submenu covers it, and returns to normal as the submenu leaves.
+                .coveredBackdrop(
+                    reveal = {
+                        1f - panelExitProgress(detailOffset.value, commit.value, gestureActive)
+                    },
+                ),
         ) {
             SettingsHub(
                 bottomPadding = bottomPadding,
@@ -505,33 +452,20 @@ fun SettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .predictiveBackEssentials(
-                        // Essentials' scale/fade. The panel supplies its own full alpha fade
-                        // below, so the modifier only animates the scale here. The gesture
+                    .predictiveBackPlayer(
+                        // PixelPlayerOSS' slide-and-scale, without the fade. The gesture
                         // progress is interpolated for the preview inside the modifier.
                         progress = {
-                            val dragged = dismissFade(detailOffset.value)
-                            val raw = if (gestureActive) {
-                                dragged + (1f - dragged) * commit.value
-                            } else {
-                                dragged
-                            }
-                            predictiveBackPreviewProgress(raw)
+                            predictiveBackPreviewProgress(
+                                panelExitProgress(
+                                    reveal = detailOffset.value,
+                                    commitValue = commit.value,
+                                    gestureActive = gestureActive,
+                                )
+                            )
                         },
                         swipeEdge = { swipeEdge },
-                        blurEnabled = false,
-                        maxAlphaReduction = 0f,
-                    )
-                    .graphicsLayer {
-                        // Full alpha fade on top of the 3D card move.
-                        val dragged = dismissFade(detailOffset.value)
-                        val fade = if (gestureActive) {
-                            dragged + (1f - dragged) * commit.value
-                        } else {
-                            dragged
-                        }
-                        alpha = (1f - fade).coerceIn(0f, 1f)
-                    }
+                    ),
             ) {
                 SettingsDetail(
                     section = openSection!!,
@@ -1530,7 +1464,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.blurOptionsDetail(
         fun SheetRows() {
             val bottomSheetBlur by viewModel.bottomSheetBlurEnabled.collectAsState()
             val bottomBarBlur by viewModel.bottomBarBlurEnabled.collectAsState()
-            val settingsPanelBlur by viewModel.settingsPanelBlurEnabled.collectAsState()
 
             IconToggleItem(
                 icon = Icons.Rounded.Layers,
@@ -1545,13 +1478,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.blurOptionsDetail(
                 description = stringResource(R.string.settings_blur_bottom_bar_desc),
                 checked = bottomBarBlur,
                 onCheckedChange = { viewModel.setBottomBarBlurEnabled(it) },
-            )
-            IconToggleItem(
-                icon = Icons.Rounded.Tune,
-                title = stringResource(R.string.settings_blur_settings_panel),
-                description = stringResource(R.string.settings_blur_settings_panel_desc),
-                checked = settingsPanelBlur,
-                onCheckedChange = { viewModel.setSettingsPanelBlurEnabled(it) },
             )
         }
         RoundedCardContainer { SheetRows() }
