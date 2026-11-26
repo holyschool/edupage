@@ -979,7 +979,7 @@ private fun FormatChip(
 
 /*
  * EduPage messages are plain text, so the toolbar simulates rich text with Unicode:
- * Mathematical Alphanumeric glyphs for bold/italic and combining marks for strike/underline.
+ * Mathematical Sans-Serif glyphs for bold/italic and combining marks for strike/underline.
  * The text stays copy-pasteable, though some fonts may not have the mathematical glyphs.
  */
 
@@ -1118,6 +1118,15 @@ private fun protectedRanges(text: String): List<IntRange> =
 
 /** Maps a Mathematical Alphanumeric code point back to its plain ASCII base. */
 private fun baseCodePoint(cp: Int): Int = when {
+    // Sans-serif variants produced by the composer.
+    cp in 0x1D5D4..0x1D5ED -> 'A'.code + (cp - 0x1D5D4) // sans bold A-Z
+    cp in 0x1D5EE..0x1D607 -> 'a'.code + (cp - 0x1D5EE) // sans bold a-z
+    cp in 0x1D7EC..0x1D7F5 -> '0'.code + (cp - 0x1D7EC) // sans bold 0-9
+    cp in 0x1D608..0x1D621 -> 'A'.code + (cp - 0x1D608) // sans italic A-Z
+    cp in 0x1D622..0x1D63B -> 'a'.code + (cp - 0x1D622) // sans italic a-z
+    cp in 0x1D63C..0x1D655 -> 'A'.code + (cp - 0x1D63C) // sans bold italic A-Z
+    cp in 0x1D656..0x1D66F -> 'a'.code + (cp - 0x1D656) // sans bold italic a-z
+    // Older serif variants still normalize, so toggling them off keeps working.
     cp in 0x1D400..0x1D419 -> 'A'.code + (cp - 0x1D400) // bold A-Z
     cp in 0x1D41A..0x1D433 -> 'a'.code + (cp - 0x1D41A) // bold a-z
     cp in 0x1D7CE..0x1D7D7 -> '0'.code + (cp - 0x1D7CE) // bold 0-9
@@ -1131,18 +1140,18 @@ private fun baseCodePoint(cp: Int): Int = when {
 
 private fun styledCodePoint(base: Int, bold: Boolean, italic: Boolean): Int = when {
     base in 'A'.code..'Z'.code -> when {
-        bold && italic -> 0x1D468 + (base - 'A'.code)
-        bold -> 0x1D400 + (base - 'A'.code)
-        italic -> 0x1D434 + (base - 'A'.code)
+        bold && italic -> 0x1D63C + (base - 'A'.code) // sans bold italic A-Z
+        bold -> 0x1D5D4 + (base - 'A'.code) // sans bold A-Z
+        italic -> 0x1D608 + (base - 'A'.code) // sans italic A-Z
         else -> base
     }
     base in 'a'.code..'z'.code -> when {
-        bold && italic -> 0x1D482 + (base - 'a'.code)
-        bold -> 0x1D41A + (base - 'a'.code)
-        italic -> if (base == 'h'.code) 0x210E else 0x1D44E + (base - 'a'.code)
+        bold && italic -> 0x1D656 + (base - 'a'.code) // sans bold italic a-z
+        bold -> 0x1D5EE + (base - 'a'.code) // sans bold a-z
+        italic -> 0x1D622 + (base - 'a'.code) // sans italic a-z
         else -> base
     }
-    base in '0'.code..'9'.code -> if (bold) 0x1D7CE + (base - '0'.code) else base
+    base in '0'.code..'9'.code -> if (bold) 0x1D7EC + (base - '0'.code) else base // sans bold 0-9
     else -> base
 }
 
@@ -1173,18 +1182,27 @@ private fun isAllStyled(text: String, bold: Boolean): Boolean {
 }
 
 private fun isBoldCodePoint(cp: Int): Boolean =
-    cp in 0x1D400..0x1D419 ||
-        cp in 0x1D41A..0x1D433 ||
-        cp in 0x1D7CE..0x1D7D7 ||
-        cp in 0x1D468..0x1D481 ||
-        cp in 0x1D482..0x1D49B
+    cp in 0x1D5D4..0x1D5ED || // sans bold A-Z
+        cp in 0x1D5EE..0x1D607 || // sans bold a-z
+        cp in 0x1D7EC..0x1D7F5 || // sans bold 0-9
+        cp in 0x1D63C..0x1D655 || // sans bold italic A-Z
+        cp in 0x1D656..0x1D66F || // sans bold italic a-z
+        cp in 0x1D400..0x1D419 || // serif bold A-Z
+        cp in 0x1D41A..0x1D433 || // serif bold a-z
+        cp in 0x1D7CE..0x1D7D7 || // serif bold 0-9
+        cp in 0x1D468..0x1D481 || // serif bold italic A-Z
+        cp in 0x1D482..0x1D49B    // serif bold italic a-z
 
 private fun isItalicCodePoint(cp: Int): Boolean =
-    cp in 0x1D434..0x1D44D ||
-        cp in 0x1D44E..0x1D467 ||
+    cp in 0x1D608..0x1D621 || // sans italic A-Z
+        cp in 0x1D622..0x1D63B || // sans italic a-z
+        cp in 0x1D63C..0x1D655 || // sans bold italic A-Z
+        cp in 0x1D656..0x1D66F || // sans bold italic a-z
+        cp in 0x1D434..0x1D44D || // serif italic A-Z
+        cp in 0x1D44E..0x1D467 || // serif italic a-z
         cp == 0x210E ||
-        cp in 0x1D468..0x1D481 ||
-        cp in 0x1D482..0x1D49B
+        cp in 0x1D468..0x1D481 || // serif bold italic A-Z
+        cp in 0x1D482..0x1D49B    // serif bold italic a-z
 
 private fun isCombiningMark(cp: Int): Boolean {
     val type = Character.getType(cp)
