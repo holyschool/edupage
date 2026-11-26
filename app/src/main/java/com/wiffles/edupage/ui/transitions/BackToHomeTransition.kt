@@ -1,39 +1,44 @@
 package com.wiffles.edupage.ui.transitions
 
+import android.view.animation.PathInterpolator
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.ExperimentalTransitionApi
-import androidx.compose.animation.core.SeekableTransitionState
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.launch
 
-/** Raw system predictive-back progress for a single page. */
+/**
+ * Raw predictive-back gesture state. Kept separate from the transition so a single gesture can be
+ * shared by multiple visible overlays (only the topmost should commit).
+ */
 class BackToHomeState internal constructor(
     val progress: State<Float>,
     val active: State<Boolean>,
+    val touchY: State<Float>,
+    val swipeEdge: State<Int>,
 )
 
 /**
- * Registers one system back gesture. [onBack] runs only when the gesture is committed; a cancelled
- * gesture leaves the page untouched.
+ * Registers the system predictive back gesture. [onBack] is invoked only when the gesture commits.
+ * A cancelled gesture leaves the page in place.
  */
 @Composable
 fun rememberBackToHomeState(
@@ -42,6 +47,8 @@ fun rememberBackToHomeState(
 ): BackToHomeState {
     val progress = remember { mutableFloatStateOf(0f) }
     val active = remember { mutableStateOf(false) }
+    val touchY = remember { mutableFloatStateOf(0f) }
+    val swipeEdge = remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
     val latestOnBack = rememberUpdatedState(onBack)
 
     PredictiveBackHandler(enabled = enabled) { events ->
@@ -49,102 +56,111 @@ fun rememberBackToHomeState(
             events.collect { event ->
                 active.value = true
                 progress.value = event.progress
+                touchY.value = event.touchY
+                swipeEdge.value = event.swipeEdge
             }
             active.value = false
             latestOnBack.value()
         } catch (_: CancellationException) {
             active.value = false
+        } finally {
+            progress.value = 0f
         }
     }
 
-    return remember { BackToHomeState(progress, active) }
+    return remember { BackToHomeState(progress, active, touchY, swipeEdge) }
 }
 
+// Matches Android design guidance for predictive back (standard decelerate).
+private val GestureDecelerate = PathInterpolator(0f, 0f, 0f, 1f)
+
+private fun decelerate(progress: Float): Float = GestureDecelerate.getInterpolation(progress.coerceIn(0f, 1f))
+
 /**
- * The stock full-screen predictive-back motion: the outgoing page shrinks into a rounded card and
- * fades through by the commit threshold while the incoming page scales down into place. The
- * transition is seeked straight from the gesture, so it follows the finger instead of replaying a
- * separate animation on release.
+ * Stock back-to-home style transition for a full-screen page/overlay.
+ *
+ * During the gesture the page shrinks to 90%, moves toward the swipe edge, and shifts vertically
+ * toward the touch point, revealing the page behind it - the same motion the system uses for
+ * back-to-home. Commit animates the card fully away; cancel snaps it back.
  */
-@OptIn(ExperimentalTransitionApi::class)
 @Composable
 fun BackToHomeTransition(
     visible: Boolean,
     back: BackToHomeState,
     content: @Composable () -> Unit,
 ) {
-    val transitionState = remember { SeekableTransitionState(visible) }
-    val transition = rememberTransition(transitionState, label = "backToHomePage")
+    var rendered by remember { mutableStateOf(visible) }
+    if (visible) rendered = true
 
-    LaunchedEffect(visible) {
-        if (!back.active.value && transitionState.currentState != visible) {
-            transitionState.animateTo(visible)
-        }
-    }
+    // 0f = fully shown, 1f = full gesture preview, >1f = continuing off screen on commit.
+    val dismiss = remember { Animatable(if (visible) 0f else 2f) }
 
-    LaunchedEffect(back.progress.value) {
+    // Follow the finger during a predictive gesture.
+    LaunchedEffect(back.active.value, back.progress.value) {
         if (back.active.value) {
-            // Standard decelerate: most of the movement happens at the start of the gesture.
-            transitionState.seekTo(BackPreviewEasing.transform(back.progress.value), false)
+            val target = decelerate(back.progress.value)
+            if (dismiss.value != target) dismiss.snapTo(target)
         }
     }
 
-    // A cancelled gesture leaves the transition seeked part way. Return the fraction to zero,
-    // then snap back to the page that was never dismissed.
-    LaunchedEffect(back.active.value, visible) {
-        if (!back.active.value && transitionState.currentState == visible &&
-            transitionState.fraction != 0f
-        ) {
-            val fraction = transitionState.fraction
-            val totalDuration = transition.totalDurationNanos / 1_000_000
-            animate(
-                initialValue = fraction,
-                targetValue = 0f,
-                animationSpec = tween((fraction * totalDuration).toInt()),
-            ) { value, _ ->
-                launch {
-                    if (value > 0f) {
-                        transitionState.seekTo(value)
-                    } else {
-                        transitionState.snapTo(visible)
+    // Animate cancel/commit/appear once the gesture ends or visibility changes.
+    LaunchedEffect(visible, back.active.value) {
+        if (back.active.value) return@LaunchedEffect
+        if (visible) {
+            if (dismiss.value >= 1.99f) {
+                dismiss.snapTo(0f)
+            } else if (dismiss.value != 0f) {
+                dismiss.animateTo(0f, animationSpec = tween(220))
+            }
+        } else {
+            if (dismiss.value < 2f) {
+                dismiss.animateTo(2f, animationSpec = tween(220))
+            }
+            rendered = false
+        }
+    }
+
+    val progress by remember { derivedStateOf { dismiss.value } }
+
+    if (rendered) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val raw = progress.coerceIn(0f, 2f)
+                    if (raw <= 0f) {
+                        clip = false
+                        return@graphicsLayer
                     }
-                }
-            }
-        }
-    }
 
-    transition.AnimatedContent(
-        transitionSpec = {
-            if (targetState) {
-                enterTransition() togetherWith exitTransition()
-            } else {
-                popEnterTransition() togetherWith popExitTransition()
-            }
-        },
-    ) { showing ->
-        if (showing) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val receding = transitionState.currentState && !transitionState.targetState
-                        val appearing = !transitionState.currentState && transitionState.targetState
-                        val progress = when {
-                            receding -> transitionState.fraction
-                            appearing -> 1f - transitionState.fraction
-                            else -> 0f
-                        }
-                        if (progress > 0f) {
-                            compositingStrategy = CompositingStrategy.Offscreen
-                            shape = RoundedCornerShape(32.dp * progress)
-                            clip = true
-                        } else {
-                            clip = false
-                        }
-                    },
-            ) {
-                content()
-            }
+                    val width = size.width
+                    val height = size.height
+                    val maxXShift = width / 20f - 8.dp.toPx()
+                    val maxYShift = height / 20f - 8.dp.toPx()
+                    val direction = if (back.swipeEdge.value == BackEventCompat.EDGE_RIGHT) -1f else 1f
+
+                    // 0..1 follows the predictive gesture; 1..2 continues the card fully off screen on commit.
+                    val preview = raw.coerceAtMost(1f)
+                    val commit = ((raw - 1f) / 1f).coerceIn(0f, 1f)
+
+                    translationX = direction * (maxXShift * preview + width * commit)
+
+                    val touchY = back.touchY.value.takeIf { it > 0f } ?: (height / 2f)
+                    val yRatio = ((touchY / height) - 0.5f).coerceIn(-0.5f, 0.5f)
+                    val previewY = (maxYShift * yRatio * 2f * preview).coerceIn(-maxYShift, maxYShift)
+                    // Keep vertical position stable as the card exits; don't fling it to a corner.
+                    translationY = previewY
+
+                    val scale = 1f - 0.1f * preview - 0.05f * commit
+                    scaleX = scale
+                    scaleY = scale
+
+                    compositingStrategy = CompositingStrategy.Offscreen
+                    shape = RoundedCornerShape(28.dp * preview)
+                    clip = true
+                },
+        ) {
+            content()
         }
     }
 }
