@@ -607,6 +607,9 @@
     <string name="quiz_correct">Correct</string>
     <string name="quiz_incorrect">Incorrect</string>
     <string name="quiz_best">Best %1$d/%2$d</string>
+    <string name="quiz_stat_quizzes">Quizzes</string>
+    <string name="quiz_stat_questions">Questions</string>
+    <string name="quiz_stat_sessions">Sessions</string>
     <string name="quiz_questions_count">%1$d questions</string>
     <string name="quiz_cancel">Cancel</string>
     <string name="quiz_back">Back</string>
@@ -690,10 +693,13 @@
     <string name="flash_again">Study again</string>
     <string name="flash_back">Back</string>
     <string name="flash_known">Known</string>
+    <string name="flash_stat_decks">Decks</string>
+    <string name="flash_stat_cards">Cards</string>
     <string name="flash_clear_materials">Remove</string>
 
     <string name="chat_title">AI Study Chat</string>
     <string name="chat_empty">Ask anything about your schoolwork — explanations, summaries, practice questions and more.</string>
+    <string name="chat_suggestions_title">Try asking</string>
     <string name="chat_hint">Ask a question…</string>
     <string name="chat_send">Send</string>
     <string name="chat_clear">Clear conversation</string>

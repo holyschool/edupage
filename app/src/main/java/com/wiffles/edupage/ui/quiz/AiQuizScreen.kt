@@ -104,10 +104,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.wiffles.edupage.R
@@ -122,7 +124,11 @@ import com.wiffles.edupage.data.StudyMaterial
 import com.wiffles.edupage.network.OpenAnswerItem
 import com.wiffles.edupage.network.OpenGrade
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
+import com.wiffles.edupage.ui.core.buttons.buttonGroupShape
+import com.wiffles.edupage.ui.core.cards.PastelIcon
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
+import com.wiffles.edupage.ui.theme.ExpressiveCardShape
+import com.wiffles.edupage.ui.theme.expressiveShapeFor
 import com.wiffles.edupage.ui.util.ConnectivityObserver
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import kotlinx.coroutines.launch
@@ -255,29 +261,41 @@ fun AiQuizScreen(
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            items(visibleQuizzes, key = { it.id }) { quiz ->
-                                QuizRow(
-                                    quiz = quiz,
-                                    attemptsForQuiz = attemptsByQuiz[quiz.id].orEmpty(),
-                                    regenerating = regenerating,
-                                    online = isOnline,
-                                    onStart = { haptics.virtualKey(); activeQuiz = quiz },
-                                    onRefresh = {
-                                        haptics.virtualKey()
-                                        viewModel.regenerate(quiz, focusWeak = false) { created -> activeQuiz = created }
-                                    },
-                                    onPracticeMistakes = {
-                                        haptics.virtualKey()
-                                        viewModel.regenerate(quiz, focusWeak = true) { created -> activeQuiz = created }
-                                    },
-                                    onSetSubject = {
-                                        haptics.virtualKey()
-                                        subjectEditTarget = quiz
-                                    },
-                                    onDelete = { viewModel.delete(quiz.id) },
+                            item(key = "quiz_overview") {
+                                QuizOverview(
+                                    quizzes = quizzes,
+                                    sessionsCount = sessionsCount,
                                 )
+                            }
+                            item(key = "quiz_list") {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    visibleQuizzes.forEachIndexed { index, quiz ->
+                                        QuizRow(
+                                            quiz = quiz,
+                                            index = index,
+                                            count = visibleQuizzes.size,
+                                            attemptsForQuiz = attemptsByQuiz[quiz.id].orEmpty(),
+                                            regenerating = regenerating,
+                                            online = isOnline,
+                                            onStart = { haptics.virtualKey(); activeQuiz = quiz },
+                                            onRefresh = {
+                                                haptics.virtualKey()
+                                                viewModel.regenerate(quiz, focusWeak = false) { created -> activeQuiz = created }
+                                            },
+                                            onPracticeMistakes = {
+                                                haptics.virtualKey()
+                                                viewModel.regenerate(quiz, focusWeak = true) { created -> activeQuiz = created }
+                                            },
+                                            onSetSubject = {
+                                                haptics.virtualKey()
+                                                subjectEditTarget = quiz
+                                            },
+                                            onDelete = { viewModel.delete(quiz.id) },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -354,6 +372,77 @@ fun AiQuizScreen(
                 subjectEditTarget = null
             },
         )
+    }
+}
+
+/** Headline numbers for the quiz shelf: how many sets, questions and sessions you have. */
+@Composable
+private fun QuizOverview(quizzes: List<AiQuiz>, sessionsCount: Int) {
+    val questionTotal = quizzes.sumOf { it.questions.size }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        QuizStatTile(
+            value = quizzes.size,
+            label = stringResource(R.string.quiz_stat_quizzes),
+            icon = Icons.Rounded.Quiz,
+            index = 0,
+            modifier = Modifier.weight(1f),
+        )
+        QuizStatTile(
+            value = questionTotal,
+            label = stringResource(R.string.quiz_stat_questions),
+            icon = Icons.Rounded.Psychology,
+            index = 1,
+            modifier = Modifier.weight(1f),
+        )
+        QuizStatTile(
+            value = sessionsCount,
+            label = stringResource(R.string.quiz_stat_sessions),
+            icon = Icons.Rounded.History,
+            index = 2,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun QuizStatTile(
+    value: Int,
+    label: String,
+    icon: ImageVector,
+    index: Int,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PastelIcon(
+                icon = icon,
+                key = label,
+                containerSize = 36.dp,
+                iconSize = 19.dp,
+                shape = expressiveShapeFor(index),
+            )
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -521,14 +610,18 @@ private fun SubjectEditDialog(
 @Composable
 private fun EmptyState(modifier: Modifier, onNew: () -> Unit) {
     Box(modifier, contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-            Icon(
-                Icons.Rounded.Psychology,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(48.dp),
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(32.dp),
+        ) {
+            PastelIcon(
+                icon = Icons.Rounded.Psychology,
+                key = "ai_quiz",
+                containerSize = 96.dp,
+                iconSize = 48.dp,
+                shape = expressiveShapeFor(14),
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(20.dp))
             Text(
                 text = stringResource(R.string.quiz_empty),
                 style = MaterialTheme.typography.bodyLarge,
@@ -536,10 +629,14 @@ private fun EmptyState(modifier: Modifier, onNew: () -> Unit) {
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(20.dp))
-            Button(onClick = onNew, shape = RoundedCornerShape(20.dp)) {
+            Button(
+                onClick = onNew,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.height(52.dp),
+            ) {
                 Icon(Icons.Rounded.Add, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.quiz_new))
+                Text(stringResource(R.string.quiz_new), fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -548,6 +645,8 @@ private fun EmptyState(modifier: Modifier, onNew: () -> Unit) {
 @Composable
 private fun QuizRow(
     quiz: AiQuiz,
+    index: Int,
+    count: Int,
     attemptsForQuiz: List<QuizAttempt>,
     regenerating: Boolean,
     online: Boolean,
@@ -563,23 +662,32 @@ private fun QuizRow(
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = buttonGroupShape(index = index, count = count, outerRadius = 28.dp, innerRadius = 12.dp),
         color = MaterialTheme.colorScheme.surfaceBright,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onStart)
+                .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(13.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f).clickable(onClick = onStart),
-            ) {
+            PastelIcon(
+                icon = if (quiz.isGrammar) Icons.Rounded.School else Icons.Rounded.Quiz,
+                key = quiz.subjectTag?.takeIf { it.isNotBlank() } ?: quiz.topic,
+                containerSize = 46.dp,
+                iconSize = 23.dp,
+                shape = expressiveShapeFor(index + if (quiz.isGrammar) 3 else 0),
+            )
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = quiz.topic,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -619,10 +727,12 @@ private fun QuizRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (quiz.bestScore >= 0 && quiz.bestTotal > 0) {
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.quiz_best, quiz.bestScore, quiz.bestTotal),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
@@ -1778,6 +1888,24 @@ private fun ResultScreen(
 
             ProgressGraphCard(attempts = attempts)
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                QuizResultStat(
+                    value = score,
+                    label = stringResource(R.string.quiz_correct),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                QuizResultStat(
+                    value = wrongCount,
+                    label = stringResource(R.string.quiz_incorrect),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
             ReviewCard(questions = questions, responses = responses)
 
             ExplainCard(
@@ -1799,6 +1927,40 @@ private fun ResultScreen(
 }
 
 @Composable
+private fun QuizResultStat(
+    value: Int,
+    label: String,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 16.dp, horizontal = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = color,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ProgressGraphCard(attempts: List<QuizAttempt>) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeader(
@@ -1807,7 +1969,7 @@ private fun ProgressGraphCard(attempts: List<QuizAttempt>) {
         )
         Surface(
             color = MaterialTheme.colorScheme.surfaceBright,
-            shape = RoundedCornerShape(20.dp),
+            shape = ExpressiveCardShape,
             modifier = Modifier.fillMaxWidth(),
         ) {
             if (attempts.size < 2) {
@@ -1925,7 +2087,12 @@ private fun ReviewCard(questions: List<QuizQuestion>, responses: List<QuizRespon
             }
             Surface(
                 color = MaterialTheme.colorScheme.surfaceBright,
-                shape = RoundedCornerShape(16.dp),
+                shape = buttonGroupShape(
+                    index = index,
+                    count = questions.size,
+                    outerRadius = 22.dp,
+                    innerRadius = 10.dp,
+                ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -1936,11 +2103,12 @@ private fun ReviewCard(questions: List<QuizQuestion>, responses: List<QuizRespon
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = if (isCorrect) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel,
-                            contentDescription = null,
-                            tint = if (isCorrect) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(20.dp),
+                        PastelIcon(
+                            icon = if (isCorrect) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel,
+                            key = if (isCorrect) "review_correct" else "review_wrong",
+                            containerSize = 28.dp,
+                            iconSize = 17.dp,
+                            shape = expressiveShapeFor(if (isCorrect) 4 else 7),
                         )
                         Text(
                             text = "${index + 1}. ${question.question}",
@@ -2009,7 +2177,7 @@ private fun ExplainCard(
         }
         Surface(
             color = MaterialTheme.colorScheme.surfaceBright,
-            shape = RoundedCornerShape(16.dp),
+            shape = ExpressiveCardShape,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(

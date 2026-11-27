@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -54,6 +55,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -123,6 +125,11 @@ import com.wiffles.edupage.data.ChatAttachment
 import com.wiffles.edupage.data.ChatMessage
 import com.wiffles.edupage.data.ChatSession
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
+import com.wiffles.edupage.ui.core.buttons.buttonGroupShape
+import com.wiffles.edupage.ui.core.cards.PastelIcon
+import com.wiffles.edupage.ui.theme.ExpressiveCardShape
+import com.wiffles.edupage.ui.theme.expressiveMessageShapeFor
+import com.wiffles.edupage.ui.theme.expressiveShapeFor
 import com.wiffles.edupage.ui.util.ConnectivityObserver
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import kotlinx.coroutines.Dispatchers
@@ -217,7 +224,7 @@ fun AiChatScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primary,
-                                shape = CircleShape,
+                                shape = expressiveMessageShapeFor(0),
                                 modifier = Modifier.size(36.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -415,58 +422,63 @@ private fun ChatEmptyState(onSuggestion: (String) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = CircleShape,
-            modifier = Modifier.size(88.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Rounded.Psychology,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(44.dp),
-                )
-            }
-        }
+        PastelIcon(
+            icon = Icons.Rounded.Psychology,
+            key = "ai_chat",
+            containerSize = 104.dp,
+            iconSize = 52.dp,
+            shape = expressiveShapeFor(12),
+        )
         Spacer(Modifier.height(20.dp))
         Text(
             text = stringResource(R.string.chat_empty),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 8.dp),
         )
         Spacer(Modifier.height(24.dp))
+        Text(
+            text = stringResource(R.string.chat_suggestions_title),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
         listOf(
             R.string.chat_suggestion_1,
             R.string.chat_suggestion_2,
             R.string.chat_suggestion_3,
-        ).forEach { res ->
+        ).forEachIndexed { index, res ->
             Surface(
                 onClick = { onSuggestion(context.getString(res)) },
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(24.dp),
+                shape = ExpressiveCardShape,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    PastelIcon(
+                        icon = Icons.AutoMirrored.Rounded.Send,
+                        key = "chat_suggestion_$index",
+                        containerSize = 38.dp,
+                        iconSize = 18.dp,
+                        shape = expressiveShapeFor(index),
+                    )
                     Text(
                         text = stringResource(res),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -494,15 +506,15 @@ private fun MessageBubble(
         if (!isUser) {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
-                shape = CircleShape,
-                modifier = Modifier.size(30.dp),
+                shape = expressiveMessageShapeFor(0),
+                modifier = Modifier.size(32.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Rounded.Psychology,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
@@ -753,22 +765,22 @@ private fun StatusBubble(label: String, icon: androidx.compose.ui.graphics.vecto
     Row(modifier = Modifier.fillMaxWidth()) {
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
-            shape = CircleShape,
-            modifier = Modifier.size(30.dp),
+            shape = expressiveMessageShapeFor(1),
+            modifier = Modifier.size(32.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }
         Spacer(Modifier.width(8.dp))
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 6.dp),
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomEnd = 22.dp, bottomStart = 8.dp),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -820,7 +832,7 @@ private fun ChatComposer(
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(28.dp),
+                shape = ExpressiveCardShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column {
@@ -1073,22 +1085,23 @@ private fun shareAttachments(context: Context, attachments: List<ChatAttachment>
 private fun QuizHandoffCard(onStart: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
-        shape = RoundedCornerShape(16.dp),
+        shape = ExpressiveCardShape,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    Icons.Rounded.Quiz,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(22.dp),
+                PastelIcon(
+                    icon = Icons.Rounded.Quiz,
+                    key = "chat_quiz_handoff",
+                    containerSize = 40.dp,
+                    iconSize = 21.dp,
+                    shape = expressiveShapeFor(5),
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -1106,7 +1119,7 @@ private fun QuizHandoffCard(onStart: () -> Unit) {
             }
             Button(
                 onClick = onStart,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1160,9 +1173,11 @@ private fun ChatSessionsSheet(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(sessions, key = { it.id }) { session ->
+                    itemsIndexed(sessions, key = { _, session -> session.id }) { index, session ->
                         SessionRowItem(
                             session = session,
+                            index = index,
+                            count = sessions.size,
                             selected = session.id == currentId,
                             onSelect = { onSelect(session.id) },
                             onEdit = { onEdit(session) },
@@ -1178,6 +1193,8 @@ private fun ChatSessionsSheet(
 @Composable
 private fun SessionRowItem(
     session: ChatSession,
+    index: Int,
+    count: Int,
     selected: Boolean,
     onSelect: () -> Unit,
     onEdit: () -> Unit,
@@ -1190,15 +1207,23 @@ private fun SessionRowItem(
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        shape = RoundedCornerShape(16.dp),
+        shape = buttonGroupShape(index = index, count = count, outerRadius = 18.dp, innerRadius = 10.dp),
         modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            PastelIcon(
+                icon = Icons.Rounded.History,
+                key = session.id,
+                containerSize = 36.dp,
+                iconSize = 18.dp,
+                shape = expressiveShapeFor(index),
+            )
             Column(Modifier.weight(1f)) {
                 Text(
                     text = session.title.ifBlank { stringResource(R.string.chat_session_untitled) },

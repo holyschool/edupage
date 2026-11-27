@@ -889,10 +889,13 @@
     <string name="flash_again">Procvičit znovu</string>
     <string name="flash_back">Zpět</string>
     <string name="flash_known">Znáte</string>
+    <string name="flash_stat_decks">Balíčky</string>
+    <string name="flash_stat_cards">Kartičky</string>
     <string name="flash_clear_materials">Odebrat</string>
 
     <string name="chat_title">AI studijní chat</string>
     <string name="chat_empty">Zeptejte se na cokoli ohledně školní práce — vysvětlení, shrnutí, cvičné otázky a další.</string>
+    <string name="chat_suggestions_title">Zkuste se zeptat</string>
     <string name="chat_hint">Položte otázku…</string>
     <string name="chat_send">Odeslat</string>
     <string name="chat_clear">Vymazat konverzaci</string>
@@ -1070,6 +1073,9 @@
     <string name="quiz_correct">Správně</string>
     <string name="quiz_incorrect">Špatně</string>
     <string name="quiz_best">Nejlepší %1$d/%2$d</string>
+    <string name="quiz_stat_quizzes">Kvízy</string>
+    <string name="quiz_stat_questions">Otázky</string>
+    <string name="quiz_stat_sessions">Relace</string>
     <string name="quiz_questions_count">%1$d otázek</string>
     <string name="quiz_cancel">Zrušit</string>
     <string name="quiz_back">Zpět</string>
