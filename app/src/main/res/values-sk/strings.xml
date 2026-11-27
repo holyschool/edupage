@@ -262,10 +262,9 @@
     <string name="widget_editor_empty">Na prehľade nie sú žiadne widgety. Pridajte ich nižšie.</string>
     <string name="widget_editor_scale">Veľkosť</string>
     <string name="widget_editor_preview">Náhľad</string>
+    <string name="widget_editor_drag">Podržaním presuniete</string>
     <string name="widget_editor_scale_down">Menší</string>
     <string name="widget_editor_scale_up">Väčší</string>
-    <string name="widget_editor_move_up">Posunúť nahor</string>
-    <string name="widget_editor_move_down">Posunúť nadol</string>
     <string name="widget_editor_remove">Odobrať widget</string>
     <string name="widget_prepare">Príprava</string>
     <string name="widget_timetable">Rozvrh</string>
@@ -276,6 +275,7 @@
     <string name="widget_meals">Jedlo</string>
     <string name="widget_quick_actions">Rýchle akcie</string>
     <string name="widget_ai_study">AI štúdium</string>
+    <string name="widget_upcoming">Nadchádzajúce testy a akcie</string>
     <string name="overview_refresh">Obnoviť</string>
     <string name="overview_settings">Nastavenia</string>
     <string name="overview_lessons_more">+%d ďalších hodín</string>
@@ -283,6 +283,8 @@
     <string name="overview_retry">Skúsiť znova</string>
     <string name="overview_events">Akcie</string>
     <string name="overview_events_none">Žiadne najbližšie akcie.</string>
+    <string name="overview_upcoming_title">Nadchádzajúce</string>
+    <string name="overview_upcoming_none">Nič sa neblíži.</string>
     <string name="overview_events_more">+%1$d ďalších</string>
     <string name="overview_error_events">Akcie sa nepodarilo načítať</string>
     <string name="event_all_day">Celý deň</string>

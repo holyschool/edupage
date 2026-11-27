@@ -352,6 +352,12 @@ fun OverviewScreen(
                                         onFlashcards = onAiFlashcards,
                                         onChat       = onAiChat,
                                     )
+
+                                    OverviewWidget.UPCOMING -> UpcomingCard(
+                                        state = eventsState,
+                                        onOpenEvents = onOpenEvents,
+                                        onEventClick = onOpenEvent,
+                                    )
                                 }
                             }
                         }
@@ -459,7 +465,7 @@ private fun CookieBadge(
 }
 
 @Composable
-private fun TimetableCard(
+internal fun TimetableCard(
     state: TimetableOverviewState,
     eventsState: EventsOverviewState,
     currentTime: LocalTime,
@@ -547,7 +553,7 @@ private fun RetryButton(onRetry: () -> Unit) {
 }
 
 @Composable
-private fun ErrorMessageBanner(text: String) {
+internal fun ErrorMessageBanner(text: String) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.errorContainer,
@@ -1101,7 +1107,7 @@ private fun lessonShortName(lesson: Lesson): String {
 }
 
 @Composable
-private fun GradesCard(
+internal fun GradesCard(
     state: GradesOverviewState,
     onGoToGrades: (() -> Unit)?,
     haptics: com.wiffles.edupage.ui.util.AppHaptics,
@@ -1300,7 +1306,7 @@ private fun GradeRow(grade: EduGrade) {
 }
 
 @Composable
-private fun HomeworkCard(
+internal fun HomeworkCard(
     items: List<com.wiffles.edupage.data.HomeworkItem>,
     onHomework: (() -> Unit)?,
     haptics: com.wiffles.edupage.ui.util.AppHaptics,
@@ -1433,7 +1439,7 @@ private fun formatOverviewDate(iso: String): String {
 }
 
 @Composable
-private fun MessagesCard(
+internal fun MessagesCard(
     state: MessagesOverviewState,
     onGoToMessages: (() -> Unit)?,
     haptics: com.wiffles.edupage.ui.util.AppHaptics,
@@ -1610,7 +1616,7 @@ private fun MessageRow(event: TimelineEvent) {
 }
 
 @Composable
-private fun MealsCard(
+internal fun MealsCard(
     state: MealsOverviewState,
     onGoToMeals: (() -> Unit)?,
     haptics: com.wiffles.edupage.ui.util.AppHaptics,
@@ -1785,7 +1791,7 @@ private fun MealCardRowSkeleton() {
 }
 
 @Composable
-private fun AiStudyCard(
+internal fun AiStudyCard(
     onQuiz: (() -> Unit)?,
     onFlashcards: (() -> Unit)?,
     onChat: (() -> Unit)?,
@@ -1827,7 +1833,7 @@ private fun AiStudyCard(
 }
 
 @Composable
-private fun ScaledOverviewWidget(scale: Float, content: @Composable () -> Unit) {
+internal fun ScaledOverviewWidget(scale: Float, content: @Composable () -> Unit) {
     if (scale == 1f) {
         content()
         return
@@ -1844,7 +1850,7 @@ private fun ScaledOverviewWidget(scale: Float, content: @Composable () -> Unit) 
 }
 
 @Composable
-private fun QuickActionsCard(
+internal fun QuickActionsCard(
     onCompose:   (() -> Unit)?,
     onTimetable: (() -> Unit)?,
     onGrades:    (() -> Unit)?,
@@ -1913,7 +1919,7 @@ private const val EVENTS_VISIBLE_COUNT      = 4
  * so they show instantly and offline.
  */
 @Composable
-private fun EventsCard(
+internal fun EventsCard(
     state: EventsOverviewState,
     onRetry: () -> Unit,
     onOpenEvents: (() -> Unit)? = null,
@@ -1975,7 +1981,7 @@ private fun EventsCard(
 
 
 @Composable
-private fun OverviewCard(content: @Composable () -> Unit) {
+internal fun OverviewCard(content: @Composable () -> Unit) {
     RoundedCardContainer(modifier = Modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -1990,7 +1996,7 @@ private fun OverviewCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun CardSectionHeader(title: String, icon: ImageVector) {
+internal fun CardSectionHeader(title: String, icon: ImageVector) {
     SectionLabel(
         text = title,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

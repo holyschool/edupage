@@ -87,13 +87,21 @@ sealed interface EventsOverviewState {
     object OfflineNoCache : EventsOverviewState
 
     data class Success(
-        /** Not-yet-over events, soonest first; tests/exams stay out (they live in assignments). */
+        /** Not-yet-over events, soonest first; tests/exams stay out of this list. */
         val upcoming: List<EduEvent>,
-        /** Every known event, used to badge the day the timetable card is showing. */
+        /** Every known non-exam event, used to badge the day the timetable card is showing. */
         val all: List<EduEvent>,
+        /** Upcoming tests/exams, which the calendar widget shows beside school events. */
+        val exams: List<EduEvent> = emptyList(),
     ) : EventsOverviewState {
         /** Events covering [date], including multi-day ones already under way. */
         fun on(date: LocalDate): List<EduEvent> = all.filter { it.covers(date) }
+
+        /** Everything the calendar widget lists, exams included, soonest first. */
+        val calendarItems: List<EduEvent>
+            get() = (upcoming + exams)
+                .distinctBy { it.id }
+                .sortedWith(compareBy({ it.date }, { it.startTime ?: "" }, { it.name }))
     }
 }
 
@@ -162,6 +170,15 @@ class OverviewViewModel @Inject constructor(
         if (from < 0) return
         val to = (from + delta).coerceIn(0, layout.lastIndex)
         if (to == from) return
+        val item = layout.removeAt(from)
+        layout.add(to, item)
+        prefs.overviewWidgetLayout = layout
+    }
+
+    /** Moves the widget at [from] to [to]; used by hold-to-drag reordering in the editor. */
+    fun reorderWidgets(from: Int, to: Int) {
+        val layout = widgetLayout.value.toMutableList()
+        if (from !in layout.indices || to !in layout.indices || from == to) return
         val item = layout.removeAt(from)
         layout.add(to, item)
         prefs.overviewWidgetLayout = layout
@@ -676,7 +693,17 @@ class OverviewViewModel @Inject constructor(
         val upcoming = relevant
             .filter { !(it.endDate ?: it.date).isBefore(today) }
             .sortedWith(compareBy({ it.date }, { it.startTime ?: "" }, { it.name }))
-        return EventsOverviewState.Success(upcoming = upcoming, all = relevant)
+        // Exams are filtered out of the events board (they live in assignments), but the
+        // calendar widget deliberately brings them back alongside trips and holidays.
+        val examUpcoming = events
+            .filter { it.kind == EduEventKind.EXAM && !it.cancelled }
+            .filter { !(it.endDate ?: it.date).isBefore(today) }
+            .sortedWith(compareBy({ it.date }, { it.startTime ?: "" }, { it.name }))
+        return EventsOverviewState.Success(
+            upcoming = upcoming,
+            all = relevant,
+            exams = examUpcoming,
+        )
     }
 
     private fun nextSchoolDay(from: LocalDate): LocalDate {

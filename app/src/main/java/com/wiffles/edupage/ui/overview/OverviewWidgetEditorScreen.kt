@@ -2,6 +2,7 @@ package com.wiffles.edupage.ui.overview
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -25,22 +27,19 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Grade
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -51,32 +50,42 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.wiffles.edupage.R
+import com.wiffles.edupage.data.HomeworkItem
 import com.wiffles.edupage.data.OverviewWidget
 import com.wiffles.edupage.data.OverviewWidgetConfig
+import com.wiffles.edupage.ui.core.buttons.buttonGroupShape
 import com.wiffles.edupage.ui.core.cards.PastelIcon
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
+import com.wiffles.edupage.ui.prepare.PrepareUiState
+import com.wiffles.edupage.ui.prepare.PrepareViewModel
+import com.wiffles.edupage.ui.prepare.PrepareWidgetCard
 import com.wiffles.edupage.ui.theme.expressiveShapeFor
 import com.wiffles.edupage.ui.util.rememberAppHaptics
+import java.time.LocalTime
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Full-screen editor for the Overview page. Every enabled card can be moved, scaled, removed,
- * and any card that was removed can be added back from the bottom sheet. The layout is persisted
- * by [OverviewViewModel] in the same format the Overview itself reads.
+ * Full-screen editor for the Overview page. Every enabled card can be dragged (hold to grab),
+ * scaled and removed, and any card that was removed can be added back from the bottom sheet.
+ * The preview is the actual widget with live data, not a stand-in.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,8 +94,32 @@ fun OverviewWidgetEditorScreen(
     viewModel: OverviewViewModel = hiltViewModel(),
 ) {
     val layout by viewModel.widgetLayout.collectAsState()
+    val timetableState by viewModel.timetableState.collectAsState()
+    val gradesState by viewModel.gradesState.collectAsState()
+    val messagesState by viewModel.messagesState.collectAsState()
+    val mealsState by viewModel.mealsState.collectAsState()
+    val eventsState by viewModel.eventsState.collectAsState()
+    val homeworkItems by viewModel.homeworkItems.collectAsState()
+    val timetableRedesign by viewModel.overviewTimetableRedesign.collectAsState()
+    val currentTime by viewModel.currentTime.collectAsState()
+    val showSeconds by viewModel.showSeconds.collectAsState()
+    val prepareViewModel: PrepareViewModel = hiltViewModel()
+    val prepareState by prepareViewModel.uiState.collectAsState()
+    val preparedMap by prepareViewModel.preparedMap.collectAsState()
+    val prepareSuccess = prepareState as? PrepareUiState.Success
+    val prepareTotal = prepareSuccess?.lessons?.size
+    val prepareDone = prepareSuccess?.let { s ->
+        (preparedMap[s.date.toString()]?.size ?: 0).coerceAtMost(s.lessons.size)
+    } ?: 0
+
     val haptics = rememberAppHaptics()
     var showAddSheet by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    // Key of the card currently held down, plus how far it has travelled from its slot.
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var lastSwapAtMs by remember { mutableLongStateOf(0L) }
+    val currentLayout by rememberUpdatedState(layout)
 
     val unused = remember(layout) {
         OverviewWidget.entries.filter { widget -> layout.none { it.widget == widget } }
@@ -143,11 +176,14 @@ fun OverviewWidgetEditorScreen(
         },
     ) { paddingValues ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            // A 2 dp gap keeps the rounded inner corners visible: adjacent cards read as one
+            // connected segmented control instead of separate stacked surfaces.
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (layout.isEmpty()) {
                 item(key = "empty") {
@@ -163,18 +199,13 @@ fun OverviewWidgetEditorScreen(
                 items = layout,
                 key = { _, config -> config.widget.key },
             ) { index, config ->
+                val key = config.widget.key
+                val isDragging = draggingKey == key
                 WidgetEditorCard(
                     config = config,
-                    canMoveUp = index > 0,
-                    canMoveDown = index < layout.lastIndex,
-                    onMoveUp = {
-                        haptics.virtualKey()
-                        viewModel.moveWidget(config.widget, -1)
-                    },
-                    onMoveDown = {
-                        haptics.virtualKey()
-                        viewModel.moveWidget(config.widget, 1)
-                    },
+                    index = index,
+                    count = layout.size,
+                    dragging = isDragging,
                     onScaleDown = {
                         haptics.tick()
                         viewModel.setWidgetScale(
@@ -193,109 +224,211 @@ fun OverviewWidgetEditorScreen(
                         haptics.virtualKey()
                         viewModel.setWidgetEnabled(config.widget, false)
                     },
+                    modifier = Modifier
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = if (isDragging) dragOffset else 0f
+                            if (isDragging) {
+                                shadowElevation = 14.dp.toPx()
+                                scaleX = 1.015f
+                                scaleY = 1.015f
+                            }
+                        },
+                    dragModifier = Modifier.pointerInput(key) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                haptics.confirm()
+                                draggingKey = key
+                                dragOffset = 0f
+                            },
+                            onDragEnd = {
+                                draggingKey = null
+                                dragOffset = 0f
+                            },
+                            onDragCancel = {
+                                draggingKey = null
+                                dragOffset = 0f
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragOffset += amount.y
+                                val from = currentLayout.indexOfFirst { it.widget.key == key }
+                                if (from < 0) return@detectDragGesturesAfterLongPress
+                                val info = listState.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.key == key } ?: return@detectDragGesturesAfterLongPress
+                                val visualCenter = info.offset + info.size / 2f + dragOffset
+                                val targetInfo = listState.layoutInfo.visibleItemsInfo
+                                    .filter { candidate ->
+                                        currentLayout.any { it.widget.key == candidate.key }
+                                    }
+                                    .minByOrNull { candidate ->
+                                        abs(candidate.offset + candidate.size / 2f - visualCenter)
+                                    } ?: return@detectDragGesturesAfterLongPress
+                                val to = currentLayout.indexOfFirst { it.widget.key == targetInfo.key }
+                                if (to < 0 || to == from) return@detectDragGesturesAfterLongPress
+                                // Let the list settle between swaps: layout info is a frame
+                                // behind the preference flow, and back-to-back moves would
+                                // use stale offsets.
+                                val now = System.currentTimeMillis()
+                                if (now - lastSwapAtMs < 90L) return@detectDragGesturesAfterLongPress
+                                lastSwapAtMs = now
+                                // Keep the card under the finger: the new natural slot is
+                                // offset from the old one, so fold that delta into the drag.
+                                dragOffset += info.offset - targetInfo.offset
+                                haptics.tick()
+                                viewModel.reorderWidgets(from, to)
+                            },
+                        )
+                    },
+                    preview = {
+                        WidgetLivePreview(
+                            config = config,
+                            timetableState = timetableState,
+                            eventsState = eventsState,
+                            gradesState = gradesState,
+                            messagesState = messagesState,
+                            mealsState = mealsState,
+                            homeworkItems = homeworkItems,
+                            prepareTotal = prepareTotal,
+                            prepareDone = prepareDone,
+                            timetableRedesign = timetableRedesign,
+                            currentTime = currentTime,
+                            showSeconds = showSeconds,
+                        )
+                    },
                 )
             }
 
             item(key = "add") {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                AddWidgetButton(
                     onClick = {
                         haptics.virtualKey()
                         showAddSheet = true
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null)
-                        Text(
-                            text = stringResource(R.string.widget_editor_add),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
+                )
             }
         }
     }
 
     if (showAddSheet) {
-        AppBottomSheet(onDismissRequest = { showAddSheet = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+        AddWidgetSheet(
+            unused = unused,
+            onAdd = { widget ->
+                haptics.virtualKey()
+                viewModel.setWidgetEnabled(widget, true)
+            },
+            onDismiss = { showAddSheet = false },
+        )
+    }
+}
+
+@Composable
+private fun AddWidgetButton(onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = null)
+            Text(
+                text = stringResource(R.string.widget_editor_add),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddWidgetSheet(
+    unused: List<OverviewWidget>,
+    onAdd: (OverviewWidget) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AppBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.widget_editor_add_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            if (unused.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.widget_editor_add_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    text = stringResource(R.string.widget_editor_no_unused),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
-                if (unused.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.widget_editor_no_unused),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Column {
-                            unused.forEachIndexed { index, widget ->
-                                if (index > 0) {
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    unused.forEachIndexed { index, widget ->
+                        Surface(
+                            shape = buttonGroupShape(
+                                index = index,
+                                count = unused.size,
+                                outerRadius = 20.dp,
+                                innerRadius = 6.dp,
+                            ),
+                            color = MaterialTheme.colorScheme.surfaceBright,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onAdd(widget) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                PastelIcon(
+                                    icon = widgetIcon(widget),
+                                    key = "add-${widget.key}",
+                                    containerSize = 38.dp,
+                                    iconSize = 19.dp,
+                                    shape = expressiveShapeFor(index),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = widgetLabel(widget),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.widget_editor_add_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                ListItem(
-                                    headlineContent = { Text(widgetLabel(widget)) },
-                                    supportingContent = {
-                                        Text(stringResource(R.string.widget_editor_add_desc))
-                                    },
-                                    leadingContent = {
-                                        Icon(
-                                            imageVector = widgetIcon(widget),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    },
-                                    trailingContent = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    },
-                                    modifier = Modifier.clickable {
-                                        haptics.virtualKey()
-                                        viewModel.setWidgetEnabled(widget, true)
-                                    },
-                                    colors = ListItemDefaults.colors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceBright,
-                                    ),
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
                     }
                 }
-                FilledTonalIconButton(
-                    onClick = { showAddSheet = false },
-                    modifier = Modifier.align(Alignment.End),
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.messages_detail_close))
-                }
+            }
+            FilledTonalIconButton(
+                onClick = onDismiss,
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
             }
         }
     }
@@ -304,53 +437,72 @@ fun OverviewWidgetEditorScreen(
 @Composable
 private fun WidgetEditorCard(
     config: OverviewWidgetConfig,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
+    index: Int,
+    count: Int,
+    dragging: Boolean,
     onScaleDown: () -> Unit,
     onScaleUp: () -> Unit,
     onRemove: () -> Unit,
+    preview: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Long-press drag detector; lives on the header so the live preview stays tappable. */
+    dragModifier: Modifier = Modifier,
 ) {
     val widget = config.widget
+    val shape = if (dragging) {
+        // While held the card lifts out of the group with a fully rounded silhouette.
+        RoundedCornerShape(26.dp)
+    } else {
+        buttonGroupShape(
+            index = index,
+            count = count,
+            outerRadius = 26.dp,
+            innerRadius = 6.dp,
+        )
+    }
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = if (dragging) {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    modifier = Modifier.size(40.dp),
+                // The whole header is the drag handle: long-press anywhere on the title row
+                // (not just the little grip) to lift the card and reorder it.
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(dragModifier)
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = widgetIcon(widget),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = widgetLabel(widget),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onMoveUp, enabled = canMoveUp) {
-                    Icon(
-                        Icons.Rounded.KeyboardArrowUp,
-                        contentDescription = stringResource(R.string.widget_editor_move_up),
+                    PastelIcon(
+                        icon = widgetIcon(widget),
+                        key = "editor-${widget.key}",
+                        containerSize = 40.dp,
+                        iconSize = 21.dp,
+                        shape = expressiveShapeFor(widget.ordinal),
                     )
-                }
-                IconButton(onClick = onMoveDown, enabled = canMoveDown) {
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = widgetLabel(widget),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
                     Icon(
-                        Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.widget_editor_move_down),
+                        imageVector = Icons.Rounded.DragHandle,
+                        contentDescription = stringResource(R.string.widget_editor_drag),
+                        tint = if (dragging) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp),
                     )
                 }
                 IconButton(onClick = onRemove) {
@@ -406,151 +558,100 @@ private fun WidgetEditorCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 52.dp, top = 6.dp),
             )
-            WidgetPreview(
-                widget = widget,
-                scale = config.safeScale,
-                modifier = Modifier.padding(top = 6.dp),
-            )
+            Box(modifier = Modifier.padding(top = 6.dp)) {
+                preview()
+            }
         }
     }
-}
-
-private enum class WidgetPreviewStyle { LIST, TILES, STAT }
-
-private fun previewStyle(widget: OverviewWidget): WidgetPreviewStyle = when (widget) {
-    OverviewWidget.GRADES, OverviewWidget.QUICK_ACTIONS -> WidgetPreviewStyle.TILES
-    OverviewWidget.MEALS, OverviewWidget.AI_STUDY -> WidgetPreviewStyle.STAT
-    else -> WidgetPreviewStyle.LIST
 }
 
 /**
- * A lightweight stand-in for the real card on the overview. It uses the same palette and
- * expressive silhouettes, and it grows with the configured scale so resizing is visible here
- * instead of only after going back.
+ * The actual widget, fed with the overview's live state, so the editor shows exactly what the
+ * card will look like after closing it — including its configured scale.
  */
 @Composable
-private fun WidgetPreview(
-    widget: OverviewWidget,
-    scale: Float,
-    modifier: Modifier = Modifier,
+private fun WidgetLivePreview(
+    config: OverviewWidgetConfig,
+    timetableState: TimetableOverviewState,
+    eventsState: EventsOverviewState,
+    gradesState: GradesOverviewState,
+    messagesState: MessagesOverviewState,
+    mealsState: MealsOverviewState,
+    homeworkItems: List<HomeworkItem>,
+    prepareTotal: Int?,
+    prepareDone: Int,
+    timetableRedesign: Boolean,
+    currentTime: LocalTime,
+    showSeconds: Boolean,
 ) {
-    val s = scale.coerceIn(OverviewWidgetConfig.MIN_SCALE, OverviewWidgetConfig.MAX_SCALE)
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceBright,
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy((7 * s).dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                PastelIcon(
-                    icon = widgetIcon(widget),
-                    key = "preview-${widget.key}",
-                    containerSize = (30 * s).dp,
-                    iconSize = (16 * s).dp,
-                    shape = expressiveShapeFor(widget.ordinal),
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    MiniBar(0.55f, (8 * s).dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f))
-                    MiniBar(0.33f, (6 * s).dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.24f))
-                }
-            }
-            when (previewStyle(widget)) {
-                WidgetPreviewStyle.LIST -> Column(
-                    verticalArrangement = Arrangement.spacedBy((5 * s).dp),
-                ) {
-                    repeat(3) { row ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size((7 * s).dp)
-                                    .clip(RoundedCornerShape(percent = 50))
-                                    .background(
-                                        if (row == 0) {
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
-                                        },
-                                    ),
-                            )
-                            MiniBar(
-                                fraction = 1f,
-                                height = (7 * s).dp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f),
-                                modifier = Modifier.width(((58 + row * 14) * s).dp),
-                            )
-                            Spacer(Modifier.weight(1f))
-                            MiniBar(
-                                fraction = 1f,
-                                height = (7 * s).dp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                modifier = Modifier.width((30 * s).dp),
-                            )
-                        }
-                    }
-                }
-                WidgetPreviewStyle.TILES -> Row(
-                    horizontalArrangement = Arrangement.spacedBy((7 * s).dp),
-                ) {
-                    repeat(4) { index ->
-                        Box(
-                            modifier = Modifier
-                                .size((30 * s).dp)
-                                .background(
-                                    color = MaterialTheme.colorScheme
-                                        .primaryContainer.copy(alpha = 0.55f),
-                                    shape = expressiveShapeFor(index + widget.ordinal),
-                                ),
-                        )
-                    }
-                }
-                WidgetPreviewStyle.STAT -> Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    MiniBar(
-                        fraction = 1f,
-                        height = (12 * s).dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
-                        modifier = Modifier.weight(1f),
-                    )
-                    MiniBar(
-                        fraction = 1f,
-                        height = (18 * s).dp,
-                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.30f),
-                        modifier = Modifier.width((42 * s).dp),
-                    )
-                }
-            }
+    val haptics = rememberAppHaptics()
+    ScaledOverviewWidget(config.safeScale) {
+        when (config.widget) {
+            OverviewWidget.PREPARE -> PrepareWidgetCard(
+                totalCount = prepareTotal,
+                preparedCount = prepareDone,
+                onClick = {},
+            )
+            OverviewWidget.TIMETABLE -> TimetableCard(
+                state = timetableState,
+                eventsState = eventsState,
+                currentTime = currentTime,
+                onGoToTimetable = null,
+                haptics = haptics,
+                showSeconds = showSeconds,
+                onRetry = {},
+                redesign = timetableRedesign,
+            )
+            OverviewWidget.GRADES -> GradesCard(
+                state = gradesState,
+                onGoToGrades = null,
+                haptics = haptics,
+                onRetry = {},
+            )
+            OverviewWidget.HOMEWORK -> HomeworkCard(
+                items = homeworkItems,
+                onHomework = null,
+                haptics = haptics,
+            )
+            OverviewWidget.MESSAGES -> MessagesCard(
+                state = messagesState,
+                onGoToMessages = null,
+                haptics = haptics,
+                onRetry = {},
+            )
+            OverviewWidget.EVENTS -> EventsCard(
+                state = eventsState,
+                onRetry = {},
+                onOpenEvents = null,
+                onEventClick = null,
+            )
+            OverviewWidget.UPCOMING -> UpcomingCard(
+                state = eventsState,
+                onOpenEvents = null,
+                onEventClick = null,
+            )
+            OverviewWidget.MEALS -> MealsCard(
+                state = mealsState,
+                onGoToMeals = null,
+                haptics = haptics,
+                onRetry = {},
+            )
+            OverviewWidget.QUICK_ACTIONS -> QuickActionsCard(
+                onCompose = {},
+                onTimetable = {},
+                onGrades = {},
+                onMeals = {},
+                onHomework = {},
+                onEvents = {},
+                haptics = haptics,
+            )
+            OverviewWidget.AI_STUDY -> AiStudyCard(
+                onQuiz = {},
+                onFlashcards = {},
+                onChat = {},
+            )
         }
     }
-}
-
-@Composable
-private fun MiniBar(
-    fraction: Float,
-    height: Dp,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth(fraction)
-            .height(height)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(color),
-    )
 }
 
 @Composable
@@ -562,6 +663,7 @@ private fun widgetLabel(widget: OverviewWidget): String = stringResource(
         OverviewWidget.HOMEWORK -> R.string.widget_homework
         OverviewWidget.MESSAGES -> R.string.widget_messages
         OverviewWidget.EVENTS -> R.string.widget_events
+        OverviewWidget.UPCOMING -> R.string.widget_upcoming
         OverviewWidget.MEALS -> R.string.widget_meals
         OverviewWidget.QUICK_ACTIONS -> R.string.widget_quick_actions
         OverviewWidget.AI_STUDY -> R.string.widget_ai_study
@@ -575,6 +677,7 @@ private fun widgetIcon(widget: OverviewWidget): ImageVector = when (widget) {
     OverviewWidget.HOMEWORK -> Icons.AutoMirrored.Rounded.Assignment
     OverviewWidget.MESSAGES -> Icons.Rounded.Email
     OverviewWidget.EVENTS -> Icons.Default.Event
+    OverviewWidget.UPCOMING -> Icons.Rounded.CalendarMonth
     OverviewWidget.MEALS -> Icons.Rounded.Restaurant
     OverviewWidget.QUICK_ACTIONS -> Icons.Rounded.Bolt
     OverviewWidget.AI_STUDY -> Icons.Rounded.AutoAwesome

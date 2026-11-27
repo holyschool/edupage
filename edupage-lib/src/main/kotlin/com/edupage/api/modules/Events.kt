@@ -255,7 +255,10 @@ private val SPORT_TYPES = setOf("sport", "sportevent")
 
 private val MEETING_TYPES = setOf("parentsevening", "meeting", "bmeeting", "signin", "konzultace")
 
-private val EXAM_TYPES = setOf("exam", "sexam", "oexam", "rexam", "pexam", "bexam", "testing", "testme")
+private val EXAM_TYPES = setOf(
+    "exam", "sexam", "oexam", "rexam", "pexam", "bexam",
+    "test", "etest", "etestprint", "testing", "testme", "testpridelenie",
+)
 
 private val SAFETY_TYPES = setOf("other_safety", "safety")
 

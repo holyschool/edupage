@@ -12,7 +12,10 @@ enum class OverviewWidget(val key: String) {
     EVENTS("events"),
     MEALS("meals"),
     QUICK_ACTIONS("quick_actions"),
-    AI_STUDY("ai_study");
+    AI_STUDY("ai_study"),
+
+    /** Calendar strip of upcoming exams and school events. Optional, never on by default. */
+    UPCOMING("upcoming");
 
     companion object {
         fun fromKey(key: String?): OverviewWidget? = entries.firstOrNull { it.key == key }
@@ -39,8 +42,11 @@ data class OverviewWidgetConfig(
  * `key:scale,key:scale,…`, which stays readable and tolerant of hand-edited backups.
  */
 object OverviewWidgetLayout {
+    /** Every widget except [OverviewWidget.UPCOMING], which the user opts into explicitly. */
     val DEFAULT: List<OverviewWidgetConfig> =
-        OverviewWidget.entries.map { OverviewWidgetConfig(it) }
+        OverviewWidget.entries
+            .filter { it != OverviewWidget.UPCOMING }
+            .map { OverviewWidgetConfig(it) }
 
     fun decode(raw: String?): List<OverviewWidgetConfig> {
         // A null preference means "never edited": start from the default order. Once the user
