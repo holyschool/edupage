@@ -36,12 +36,17 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +59,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +76,7 @@ import com.wiffles.edupage.R
 import com.wiffles.edupage.data.HomeworkItem
 import com.wiffles.edupage.data.OverviewWidget
 import com.wiffles.edupage.data.OverviewWidgetConfig
+import com.wiffles.edupage.data.UpcomingLayout
 import com.wiffles.edupage.ui.core.buttons.buttonGroupShape
 import com.wiffles.edupage.ui.core.cards.PastelIcon
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
@@ -78,6 +85,10 @@ import com.wiffles.edupage.ui.prepare.PrepareViewModel
 import com.wiffles.edupage.ui.prepare.PrepareWidgetCard
 import com.wiffles.edupage.ui.theme.expressiveShapeFor
 import com.wiffles.edupage.ui.util.rememberAppHaptics
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.time.LocalTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -115,11 +126,42 @@ fun OverviewWidgetEditorScreen(
     val haptics = rememberAppHaptics()
     var showAddSheet by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     // Key of the card currently held down, plus how far it has travelled from its slot.
     var draggingKey by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
+    var dragCenter by remember { mutableFloatStateOf(0f) }
+    var autoScrollJob by remember { mutableStateOf<Job?>(null) }
     var lastSwapAtMs by remember { mutableLongStateOf(0L) }
     val currentLayout by rememberUpdatedState(layout)
+
+    /** Scrolls the list while the dragged card rests near an edge of the viewport. */
+    fun startAutoScroll() {
+        autoScrollJob?.cancel()
+        autoScrollJob = scope.launch {
+            while (isActive) {
+                val viewport = listState.layoutInfo
+                val topEdge = viewport.viewportStartOffset + 140f
+                val bottomEdge = viewport.viewportEndOffset - 140f
+                val scroll = when {
+                    dragCenter < topEdge -> -((topEdge - dragCenter) / 5f).coerceIn(0.5f, 14f)
+                    dragCenter > bottomEdge -> ((dragCenter - bottomEdge) / 5f).coerceIn(0.5f, 14f)
+                    else -> 0f
+                }
+                if (scroll != 0f) {
+                    // Offset the drag by the scrolled distance so the lifted card stays
+                    // under the finger while the list moves beneath it.
+                    dragOffset += listState.dispatchRawDelta(scroll)
+                }
+                delay(16)
+            }
+        }
+    }
+
+    fun stopAutoScroll() {
+        autoScrollJob?.cancel()
+        autoScrollJob = null
+    }
 
     val unused = remember(layout) {
         OverviewWidget.entries.filter { widget -> layout.none { it.widget == widget } }
@@ -127,6 +169,19 @@ fun OverviewWidgetEditorScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = {
+                    haptics.virtualKey()
+                    showAddSheet = true
+                },
+                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                text = { Text(stringResource(R.string.widget_editor_add)) },
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        },
+        floatingActionButtonPosition = FabPosition.End,
         topBar = {
             TopAppBar(
                 title = {
@@ -180,7 +235,8 @@ fun OverviewWidgetEditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            // Extra bottom room so the floating "add" button never covers the last card.
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 104.dp),
             // A 2 dp gap keeps the rounded inner corners visible: adjacent cards read as one
             // connected segmented control instead of separate stacked surfaces.
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -224,6 +280,14 @@ fun OverviewWidgetEditorScreen(
                         haptics.virtualKey()
                         viewModel.setWidgetEnabled(config.widget, false)
                     },
+                    onUpcomingLayoutChange = if (config.widget == OverviewWidget.UPCOMING) {
+                        { option ->
+                            haptics.tick()
+                            viewModel.setWidgetVariant(config.widget, option.key)
+                        }
+                    } else {
+                        null
+                    },
                     modifier = Modifier
                         .zIndex(if (isDragging) 1f else 0f)
                         .graphicsLayer {
@@ -240,12 +304,18 @@ fun OverviewWidgetEditorScreen(
                                 haptics.confirm()
                                 draggingKey = key
                                 dragOffset = 0f
+                                val info = listState.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.key == key }
+                                dragCenter = info?.let { it.offset + it.size / 2f } ?: 0f
+                                startAutoScroll()
                             },
                             onDragEnd = {
+                                stopAutoScroll()
                                 draggingKey = null
                                 dragOffset = 0f
                             },
                             onDragCancel = {
+                                stopAutoScroll()
                                 draggingKey = null
                                 dragOffset = 0f
                             },
@@ -257,6 +327,7 @@ fun OverviewWidgetEditorScreen(
                                 val info = listState.layoutInfo.visibleItemsInfo
                                     .firstOrNull { it.key == key } ?: return@detectDragGesturesAfterLongPress
                                 val visualCenter = info.offset + info.size / 2f + dragOffset
+                                dragCenter = visualCenter
                                 val targetInfo = listState.layoutInfo.visibleItemsInfo
                                     .filter { candidate ->
                                         currentLayout.any { it.widget.key == candidate.key }
@@ -298,15 +369,6 @@ fun OverviewWidgetEditorScreen(
                     },
                 )
             }
-
-            item(key = "add") {
-                AddWidgetButton(
-                    onClick = {
-                        haptics.virtualKey()
-                        showAddSheet = true
-                    },
-                )
-            }
         }
     }
 
@@ -319,32 +381,6 @@ fun OverviewWidgetEditorScreen(
             },
             onDismiss = { showAddSheet = false },
         )
-    }
-}
-
-@Composable
-private fun AddWidgetButton(onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = null)
-            Text(
-                text = stringResource(R.string.widget_editor_add),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
     }
 }
 
@@ -447,6 +483,8 @@ private fun WidgetEditorCard(
     modifier: Modifier = Modifier,
     /** Long-press drag detector; lives on the header so the live preview stays tappable. */
     dragModifier: Modifier = Modifier,
+    /** Non-null only for widgets with a layout choice, e.g. the Upcoming strip vs grid. */
+    onUpcomingLayoutChange: ((UpcomingLayout) -> Unit)? = null,
 ) {
     val widget = config.widget
     val shape = if (dragging) {
@@ -552,6 +590,46 @@ private fun WidgetEditorCard(
                 }
             }
 
+            if (onUpcomingLayoutChange != null) {
+                Row(
+                    modifier = Modifier.padding(start = 52.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.widget_editor_layout),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SingleChoiceSegmentedButtonRow {
+                        UpcomingLayout.entries.forEachIndexed { index, option ->
+                            SegmentedButton(
+                                selected = config.upcomingLayout == option,
+                                onClick = { onUpcomingLayoutChange(option) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = UpcomingLayout.entries.size,
+                                ),
+                                colors = SegmentedButtonDefaults.colors(
+                                    inactiveContainerColor = MaterialTheme.colorScheme.surfaceBright,
+                                ),
+                                label = {
+                                    Text(
+                                        text = stringResource(
+                                            when (option) {
+                                                UpcomingLayout.STRIP -> R.string.widget_upcoming_strip
+                                                UpcomingLayout.GRID -> R.string.widget_upcoming_grid
+                                            }
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
             Text(
                 text = stringResource(R.string.widget_editor_preview),
                 style = MaterialTheme.typography.labelMedium,
@@ -627,6 +705,7 @@ private fun WidgetLivePreview(
             )
             OverviewWidget.UPCOMING -> UpcomingCard(
                 state = eventsState,
+                layout = config.upcomingLayout,
                 onOpenEvents = null,
                 onEventClick = null,
             )

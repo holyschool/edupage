@@ -164,17 +164,6 @@ class OverviewViewModel @Inject constructor(
     val widgetLayout: StateFlow<List<OverviewWidgetConfig>> = prefs.overviewWidgetLayoutFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, prefs.overviewWidgetLayout)
 
-    fun moveWidget(widget: OverviewWidget, delta: Int) {
-        val layout = widgetLayout.value.toMutableList()
-        val from = layout.indexOfFirst { it.widget == widget }
-        if (from < 0) return
-        val to = (from + delta).coerceIn(0, layout.lastIndex)
-        if (to == from) return
-        val item = layout.removeAt(from)
-        layout.add(to, item)
-        prefs.overviewWidgetLayout = layout
-    }
-
     /** Moves the widget at [from] to [to]; used by hold-to-drag reordering in the editor. */
     fun reorderWidgets(from: Int, to: Int) {
         val layout = widgetLayout.value.toMutableList()
@@ -187,6 +176,14 @@ class OverviewViewModel @Inject constructor(
     fun setWidgetScale(widget: OverviewWidget, scale: Float) {
         val layout = widgetLayout.value.map {
             if (it.widget == widget) it.copy(scale = scale) else it
+        }
+        prefs.overviewWidgetLayout = layout
+    }
+
+    /** Stores a per-widget option (e.g. the Upcoming widget's strip vs two-week grid). */
+    fun setWidgetVariant(widget: OverviewWidget, variant: String?) {
+        val layout = widgetLayout.value.map {
+            if (it.widget == widget) it.copy(variant = variant) else it
         }
         prefs.overviewWidgetLayout = layout
     }

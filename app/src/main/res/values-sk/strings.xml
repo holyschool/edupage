@@ -262,6 +262,7 @@
     <string name="widget_editor_empty">Na prehľade nie sú žiadne widgety. Pridajte ich nižšie.</string>
     <string name="widget_editor_scale">Veľkosť</string>
     <string name="widget_editor_preview">Náhľad</string>
+    <string name="widget_editor_layout">Rozloženie</string>
     <string name="widget_editor_drag">Podržaním presuniete</string>
     <string name="widget_editor_scale_down">Menší</string>
     <string name="widget_editor_scale_up">Väčší</string>
@@ -276,6 +277,8 @@
     <string name="widget_quick_actions">Rýchle akcie</string>
     <string name="widget_ai_study">AI štúdium</string>
     <string name="widget_upcoming">Nadchádzajúce testy a akcie</string>
+    <string name="widget_upcoming_strip">Pás</string>
+    <string name="widget_upcoming_grid">2 týždne</string>
     <string name="overview_refresh">Obnoviť</string>
     <string name="overview_settings">Nastavenia</string>
     <string name="overview_lessons_more">+%d ďalších hodín</string>
@@ -285,6 +288,7 @@
     <string name="overview_events_none">Žiadne najbližšie akcie.</string>
     <string name="overview_upcoming_title">Nadchádzajúce</string>
     <string name="overview_upcoming_none">Nič sa neblíži.</string>
+    <string name="upcoming_day_none">V tento deň žiadne akcie.</string>
     <string name="overview_events_more">+%1$d ďalších</string>
     <string name="overview_error_events">Akcie sa nepodarilo načítať</string>
     <string name="event_all_day">Celý deň</string>
@@ -298,6 +302,8 @@
     <string name="events_earlier">Skoršie</string>
     <string name="events_empty">V tomto období nie sú žiadne akcie.</string>
     <string name="events_no_upcoming">Žiadne nadchádzajúce akcie.</string>
+    <string name="events_next_up">Najbližšie</string>
+    <string name="events_no_earlier">Žiadne skoršie akcie.</string>
     <string name="event_detail_cancelled">Táto akcia bola zrušená.</string>
     <string name="event_detail_people_places">Ľudia a miesta</string>
     <string name="event_detail_subject">Predmet</string>

@@ -355,6 +355,7 @@ fun OverviewScreen(
 
                                     OverviewWidget.UPCOMING -> UpcomingCard(
                                         state = eventsState,
+                                        layout = config.upcomingLayout,
                                         onOpenEvents = onOpenEvents,
                                         onEventClick = onOpenEvent,
                                     )

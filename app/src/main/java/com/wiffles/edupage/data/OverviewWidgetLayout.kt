@@ -22,13 +22,33 @@ enum class OverviewWidget(val key: String) {
     }
 }
 
-/** One Overview widget plus the user's preferred visual scale. */
+/** How the Upcoming widget renders: a horizontally scrolled strip or a fixed two-week grid. */
+enum class UpcomingLayout(val key: String) {
+    STRIP("strip"),
+    GRID("grid");
+
+    companion object {
+        fun fromKey(key: String?): UpcomingLayout =
+            entries.firstOrNull { it.key == key } ?: STRIP
+    }
+}
+
+/** One Overview widget plus the user's preferred visual scale and per-widget options. */
 data class OverviewWidgetConfig(
     val widget: OverviewWidget,
     val scale: Float = 1f,
+    /**
+     * Widget-specific option, stored as a short key so the layout stays forward-compatible.
+     * Null means "use the widget's default". See [UpcomingLayout] for the Upcoming widget.
+     */
+    val variant: String? = null,
 ) {
     val safeScale: Float
         get() = scale.coerceIn(MIN_SCALE, MAX_SCALE)
+
+    /** Only meaningful for [OverviewWidget.UPCOMING]. */
+    val upcomingLayout: UpcomingLayout
+        get() = UpcomingLayout.fromKey(variant)
 
     companion object {
         const val MIN_SCALE = 0.85f
@@ -39,7 +59,8 @@ data class OverviewWidgetConfig(
 
 /**
  * Serialises the Overview widget order/scale into one preference string. The format is
- * `key:scale,key:scale,…`, which stays readable and tolerant of hand-edited backups.
+ * `key:scale[:variant],…`, which stays readable and tolerant of hand-edited backups; the
+ * optional third field keeps layouts written by older versions readable.
  */
 object OverviewWidgetLayout {
     /** Every widget except [OverviewWidget.UPCOMING], which the user opts into explicitly. */
@@ -55,10 +76,11 @@ object OverviewWidgetLayout {
         if (raw == null) return DEFAULT
         if (raw.isBlank()) return emptyList()
         val parsed = raw.split(",").mapNotNull { part ->
-            val bits = part.split(":", limit = 2)
+            val bits = part.split(":", limit = 3)
             val widget = OverviewWidget.fromKey(bits.getOrNull(0)?.trim()) ?: return@mapNotNull null
             val scale = bits.getOrNull(1)?.trim()?.toFloatOrNull() ?: 1f
-            OverviewWidgetConfig(widget, scale)
+            val variant = bits.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+            OverviewWidgetConfig(widget, scale, variant)
         }.distinctBy { it.widget }
         return parsed.ifEmpty { DEFAULT }
     }
@@ -66,6 +88,8 @@ object OverviewWidgetLayout {
     fun encode(layout: List<OverviewWidgetConfig>): String =
         layout.joinToString(",") { config ->
             val scale = String.format(Locale.US, "%.2f", config.safeScale)
-            "${config.widget.key}:$scale"
+            val base = "${config.widget.key}:$scale"
+            val variant = config.variant?.takeIf { it.isNotBlank() }
+            if (variant == null) base else "$base:$variant"
         }
 }
