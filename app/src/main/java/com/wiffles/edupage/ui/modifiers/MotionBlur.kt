@@ -208,10 +208,17 @@ fun OverlayTransition(
     visible: Boolean,
     back: BackToHomeState,
     modifier: Modifier = Modifier,
+    /** Adds a subtle fade/scale/rise when the page first opens. */
+    animateAppear: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
-        BackToHomeTransition(visible = visible, back = back, content = content)
+        BackToHomeTransition(
+            visible = visible,
+            back = back,
+            animateAppear = animateAppear,
+            content = content,
+        )
     }
 }
 

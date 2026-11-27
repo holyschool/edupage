@@ -4,6 +4,8 @@ import android.view.animation.PathInterpolator
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -104,6 +106,8 @@ fun <T : Any> rememberLastNonNull(value: T?): T? {
 fun BackToHomeTransition(
     visible: Boolean,
     back: BackToHomeState,
+    /** Plays a short fade/scale/rise the first time the page appears (not on back-cancel). */
+    animateAppear: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     var rendered by remember { mutableStateOf(visible) }
@@ -111,6 +115,14 @@ fun BackToHomeTransition(
 
     // 0f = fully shown, 1f = full gesture preview, >1f = continuing off screen on commit.
     val dismiss = remember { Animatable(if (visible) 0f else 2f) }
+
+    // Lives outside the `rendered` branch and starts at 0, so the first frame of an appearing
+    // page never flashes at full opacity and a later re-open animates again from scratch.
+    val appear by animateFloatAsState(
+        targetValue = if (!animateAppear || rendered) 1f else 0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "overlayAppear",
+    )
 
     // Follow the finger during a predictive gesture.
     LaunchedEffect(back.active.value, back.progress.value) {
@@ -152,9 +164,19 @@ fun BackToHomeTransition(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    // Minimal appear: gently fade in while rising a few dp and settling
+                    // from 98% scale. Reads as a soft page arrival, not a full zoom.
+                    val appearProgress = appear
+                    alpha = appearProgress
+                    val appearScale = 0.98f + 0.02f * appearProgress
+                    val appearY = (1f - appearProgress) * 12.dp.toPx()
+
                     val raw = if (visible && progress >= 1.99f) 0f else progress.coerceIn(0f, 2f)
                     if (raw <= 0f) {
                         clip = false
+                        scaleX = appearScale
+                        scaleY = appearScale
+                        translationY = appearY
                         return@graphicsLayer
                     }
 
@@ -175,9 +197,9 @@ fun BackToHomeTransition(
                     val previewY = if (maxYShift == 0f) 0f
                     else (maxYShift * yRatio * 2f * preview).coerceIn(-maxYShift, maxYShift)
                     // Keep vertical position stable as the card exits; don't fling it to a corner.
-                    translationY = previewY
+                    translationY = previewY + appearY
 
-                    val scale = 1f - 0.1f * preview - 0.05f * commit
+                    val scale = (1f - 0.1f * preview - 0.05f * commit) * appearScale
                     scaleX = scale
                     scaleY = scale
 

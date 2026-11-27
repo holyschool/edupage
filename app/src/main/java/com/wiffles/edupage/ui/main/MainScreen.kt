@@ -518,6 +518,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = settingsVisible,
+                animateAppear = true,
             ) {
                 SettingsScreen(
                     bottomPadding = overlayPadding.value,
