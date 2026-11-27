@@ -131,6 +131,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
+import java.text.Normalizer
 
 /**
  * Full-screen composer for messages and polls, rebuilt around the Essentials' expressive
@@ -1833,7 +1834,25 @@ private fun restyle(text: String, bold: Boolean, italic: Boolean): String {
         if (protected.any { i in it }) {
             out.appendCodePoint(cp)
         } else {
-            out.appendCodePoint(styledCodePoint(baseCodePoint(cp), bold, italic))
+            // Mathematical alphanumerics have no accented variants, so decompose "á" into
+            // "a" + combining acute before styling the base. Czech/Slovak text then keeps
+            // both its accents and its bold weight.
+            val decomposed = Normalizer.normalize(
+                String(Character.toChars(cp)),
+                Normalizer.Form.NFD,
+            )
+            var cursor = 0
+            var first = true
+            while (cursor < decomposed.length) {
+                val part = decomposed.codePointAt(cursor)
+                if (first) {
+                    out.appendCodePoint(styledCodePoint(baseCodePoint(part), bold, italic))
+                    first = false
+                } else {
+                    out.appendCodePoint(part)
+                }
+                cursor += Character.charCount(part)
+            }
         }
         i += Character.charCount(cp)
     }

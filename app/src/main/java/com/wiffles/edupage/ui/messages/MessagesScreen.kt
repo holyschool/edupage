@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
@@ -2212,11 +2213,14 @@ private fun DetailSheetContent(
                 ?: event.title?.unescapeHtml()?.takeIf { it.isNotBlank() }
             if (body != null) {
                 Spacer(Modifier.height(6.dp))
-                MarkdownMessage(
-                    text = body,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    preserveLineBreaks = true,
-                )
+                // Long-press to select/copy the text of a message, like the web client.
+                SelectionContainer {
+                    MarkdownMessage(
+                        text = body,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        preserveLineBreaks = true,
+                    )
+                }
             }
 
             if (event.attachments.isNotEmpty()) {
@@ -2512,11 +2516,13 @@ private fun ReplyItem(
                 }
             }
             Spacer(Modifier.height(4.dp))
-            MarkdownMessage(
-                text = (reply.text ?: reply.title ?: "").unescapeHtml(),
-                color = MaterialTheme.colorScheme.onSurface,
-                preserveLineBreaks = true,
-            )
+            SelectionContainer {
+                MarkdownMessage(
+                    text = (reply.text ?: reply.title ?: "").unescapeHtml(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    preserveLineBreaks = true,
+                )
+            }
             if (reply.attachments.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 AttachmentsCard(attachments = reply.attachments, onOpen = onOpenAttachment)
