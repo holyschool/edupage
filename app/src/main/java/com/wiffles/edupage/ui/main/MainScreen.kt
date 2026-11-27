@@ -592,6 +592,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showEvents,
+                animateAppear = true,
             ) {
                 EventsScreen(
                     state = eventsState,
@@ -615,6 +616,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showAiQuiz,
+                animateAppear = true,
             ) {
                 com.wiffles.edupage.ui.quiz.AiQuizScreen(
                     onBack = { showAiQuiz = false; pendingQuizId = null },
@@ -625,6 +627,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showAiFlashcards,
+                animateAppear = true,
             ) {
                 com.wiffles.edupage.ui.flashcards.AiFlashcardsScreen(
                     onBack = { showAiFlashcards = false }
@@ -634,6 +637,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showAiChat,
+                animateAppear = true,
             ) {
                 com.wiffles.edupage.ui.chat.AiChatScreen(
                     onBack = { showAiChat = false },

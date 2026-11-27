@@ -136,11 +136,13 @@ fun AboutScreen(
         ) {
             Spacer(Modifier.height(4.dp))
 
-            AboutFooter()
+            // Update status leads the page: it is a passive row that always reports whether a
+            // newer release exists, so the answer is visible without tapping anything.
+            AboutUpdatesSection(viewModel = viewModel)
 
             Spacer(Modifier.height(8.dp))
 
-            AboutUpdatesSection(viewModel = viewModel)
+            AboutFooter()
 
             Spacer(Modifier.height(8.dp))
 
@@ -296,9 +298,18 @@ private fun AboutUpdatesSection(viewModel: SettingsViewModel) {
     val haptics = rememberAppHaptics()
     val autoCheckUpdates by viewModel.autoCheckUpdates.collectAsState()
     val prereleaseUpdates by viewModel.prereleaseUpdates.collectAsState()
-    val updateState by viewModel.updateState.collectAsState()
+    val updateState by viewModel.aboutUpdateState.collectAsState()
     val checking = updateState is SettingsViewModel.UpdateCheckState.Checking
     val version = viewModel.appVersionName().ifBlank { "—" }
+
+    // Resolve an idle state automatically so the first row always says yes (update available)
+    // or no (up to date) instead of sitting on a generic "Check for updates" label. Re-runs when
+    // the release channel changes, because that invalidates the previous answer.
+    LaunchedEffect(prereleaseUpdates) {
+        if (viewModel.aboutUpdateState.value is SettingsViewModel.UpdateCheckState.Idle) {
+            viewModel.checkForUpdatesSilently()
+        }
+    }
 
     SectionLabel(
         text = stringResource(R.string.settings_updates_title),
@@ -328,7 +339,7 @@ private fun AboutUpdatesSection(viewModel: SettingsViewModel) {
             enabled = !checking,
             onClick = {
                 haptics.virtualKey()
-                viewModel.checkForUpdates()
+                viewModel.checkForUpdatesSilently()
             },
         )
     }

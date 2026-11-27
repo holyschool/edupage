@@ -91,6 +91,14 @@ class SettingsViewModel @Inject constructor(
     private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
     val updateState: StateFlow<UpdateCheckState> = _updateState.asStateFlow()
 
+    /**
+     * Passive result used by the About page. Kept separate from [updateState] so a check made
+     * there never opens the Settings update sheet or posts a global "update available" prompt;
+     * the About row simply reports yes/no.
+     */
+    private val _aboutUpdateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
+    val aboutUpdateState: StateFlow<UpdateCheckState> = _aboutUpdateState.asStateFlow()
+
     private val _lastUpdateCheckMs = MutableStateFlow(appPreferences.lastUpdateCheckMs)
     val lastUpdateCheckMs: StateFlow<Long> = _lastUpdateCheckMs.asStateFlow()
 
@@ -98,22 +106,36 @@ class SettingsViewModel @Inject constructor(
         if (_updateState.value is UpdateCheckState.Checking) return
         viewModelScope.launch {
             _updateState.value = UpdateCheckState.Checking
-            val current = runCatching {
-                context.packageManager.getPackageInfo(context.packageName, 0).versionName
-            }.getOrNull().orEmpty()
-            val result = runCatching {
-                updateChecker.check(current, appPreferences.prereleaseUpdates)
-            }
-            _updateState.value = result.fold(
-                onSuccess = { info ->
-                    if (info != null) UpdateCheckState.Available(info) else UpdateCheckState.UpToDate
-                },
-                onFailure = { UpdateCheckState.Failed(it.message) },
-            )
-            val now = System.currentTimeMillis()
-            appPreferences.lastUpdateCheckMs = now
-            _lastUpdateCheckMs.value = now
+            _updateState.value = runUpdateCheck()
         }
+    }
+
+    /** Same lookup as [checkForUpdates], but only feeds the passive About status row. */
+    fun checkForUpdatesSilently() {
+        if (_aboutUpdateState.value is UpdateCheckState.Checking) return
+        viewModelScope.launch {
+            _aboutUpdateState.value = UpdateCheckState.Checking
+            _aboutUpdateState.value = runUpdateCheck()
+        }
+    }
+
+    private suspend fun runUpdateCheck(): UpdateCheckState {
+        val current = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty()
+        val result = runCatching {
+            updateChecker.check(current, appPreferences.prereleaseUpdates)
+        }
+        val state = result.fold(
+            onSuccess = { info ->
+                if (info != null) UpdateCheckState.Available(info) else UpdateCheckState.UpToDate
+            },
+            onFailure = { UpdateCheckState.Failed(it.message) },
+        )
+        val now = System.currentTimeMillis()
+        appPreferences.lastUpdateCheckMs = now
+        _lastUpdateCheckMs.value = now
+        return state
     }
 
     fun consumeUpdateState() {
@@ -804,6 +826,8 @@ class SettingsViewModel @Inject constructor(
     fun setPrereleaseUpdates(value: Boolean) {
         appPreferences.prereleaseUpdates = value
         _prereleaseUpdates.value = value
+        // A different channel means the passive About result is stale.
+        _aboutUpdateState.value = UpdateCheckState.Idle
     }
 
     fun skipUpdate(versionName: String) {
