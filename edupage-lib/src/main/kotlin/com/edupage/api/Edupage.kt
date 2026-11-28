@@ -174,8 +174,31 @@ class Edupage(timeoutSeconds: Long = 15L) {
     suspend fun getChat(chatId: Int): com.edupage.api.model.chats.ChatWindow =
         Chats(session).getChat(chatId)
 
-    suspend fun sendChatMessage(chatId: Int, text: String): com.edupage.api.model.chats.ChatSendResult =
-        Chats(session).sendMessage(chatId, text)
+    suspend fun sendChatMessage(
+        chatId: Int,
+        text: String,
+        attachments: List<com.edupage.api.model.chats.ChatAttachment> = emptyList(),
+    ): com.edupage.api.model.chats.ChatSendResult =
+        Chats(session).sendMessage(chatId, text, attachments)
+
+    /** Uploads one file so it can be attached to a chat message. */
+    suspend fun uploadChatAttachment(
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String? = null,
+    ): com.edupage.api.model.chats.ChatAttachment =
+        Chats(session).uploadAttachment(bytes, fileName, mimeType)
+
+    /** Downloads one chat attachment through the logged-in session. */
+    suspend fun downloadChatAttachment(src: String): ByteArray? =
+        Chats(session).downloadAttachment(src)
+
+    /** Finds or creates a direct/group conversation for the given participant tokens. */
+    suspend fun createChat(
+        participantIds: List<String>,
+        name: String? = null,
+    ): com.edupage.api.model.chats.Chat =
+        Chats(session).createChat(participantIds, name)
 
     /** Profile picture URL of a group chat, if it has one. */
     suspend fun getChatGroupPicture(chatId: Int): String? =

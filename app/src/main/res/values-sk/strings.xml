@@ -249,6 +249,7 @@
     <string name="overview_action_grades">Známky</string>
     <string name="overview_action_events">Akcie</string>
     <string name="overview_action_dms">Priame správy</string>
+    <string name="overview_action_curriculum">Učebný plán</string>
     <string name="dms_title">Priame správy</string>
     <string name="dms_error">Konverzácie sa nepodarilo načítať</string>
     <string name="dms_empty">Zatiaľ žiadne konverzácie</string>
@@ -258,6 +259,21 @@
     <string name="dms_direct">Priama správa</string>
     <string name="dms_group">Skupinový chat</string>
     <string name="dms_send_failed">Správu sa nepodarilo odoslať</string>
+    <string name="dms_new_chat">Nová správa</string>
+    <string name="dms_pick_people">Vyberte jednu osobu pre priamu správu alebo viac pre skupinu.</string>
+    <string name="dms_group_name">Názov skupiny (voliteľné)</string>
+    <string name="dms_search_people">Hľadať ľudí</string>
+    <string name="dms_create">Vytvoriť</string>
+    <string name="dms_create_failed">Konverzáciu sa nepodarilo začať</string>
+    <string name="dms_people_empty">Nikto nenájdený</string>
+    <string name="dms_teacher">Učiteľ</string>
+    <string name="dms_student">Študent</string>
+    <string name="dms_remove_person">Odobrať</string>
+    <string name="dms_remove_attachment">Odobrať prílohu</string>
+    <string name="dms_attach">Pripojiť súbor</string>
+    <string name="dms_download">Stiahnuť</string>
+    <string name="dms_download_failed">Prílohu sa nepodarilo stiahnuť</string>
+    <string name="dms_no_app">Tento súbor nevie otvoriť žiadna aplikácia.</string>
     <string name="overview_see_all">Zobraziť všetko</string>
     <string name="settings_widgets_section">Widgety prehľadu</string>
     <string name="settings_widget_editor">Upraviť widgety prehľadu</string>
@@ -443,8 +459,8 @@
     <string name="settings_my_homework_desc">Pridať miestne domáce úlohy</string>
     <string name="settings_assignments">Úlohy</string>
     <string name="settings_assignments_desc">Zoznam úloh, testov a projektov</string>
-    <string name="settings_academics">Štúdium</string>
-    <string name="settings_academics_desc">Absencie a učebný plán</string>
+    <string name="settings_absences">Absencie</string>
+    <string name="settings_absences_desc">Ospravedlnenia a dochádzka</string>
     <string name="settings_cloud">Cloud</string>
     <string name="settings_cloud_desc">Súbory z EduPage cloudu</string>
     <string name="settings_export_data">Exportovať dáta</string>
@@ -729,6 +745,7 @@
     <string name="curriculum_download_failed">Súbor sa nepodarilo stiahnuť.</string>
     <string name="curriculum_no_app">Súbor nevie otvoriť žiadna aplikácia.</string>
     <string name="curriculum_unknown_subject">Neznámy predmet</string>
+    <string name="curriculum_cached">Zobrazená uložená kópia</string>
     <string name="curriculum_progress">Prebrané %1$d z %2$d tém</string>
 
     <string name="cloud_title">Cloud</string>

@@ -209,7 +209,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     var showDeveloperOptions by remember { mutableStateOf(false) }
     var showHomework by remember { mutableStateOf(false) }
     var showAssignments by remember { mutableStateOf(false) }
-    var showAcademics by remember { mutableStateOf(false) }
+    var showAbsences by remember { mutableStateOf(false) }
+    var showCurriculum by remember { mutableStateOf(false) }
     var showCloud by remember { mutableStateOf(false) }
     var showAiQuiz by remember { mutableStateOf(false) }
     var showAiFlashcards by remember { mutableStateOf(false) }
@@ -280,9 +281,13 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         showSettings = false
         showAssignments = true
     }
-    val onOpenAcademics: () -> Unit = {
+    val onOpenAbsences: () -> Unit = {
         showSettings = false
-        showAcademics = true
+        showAbsences = true
+    }
+    val onOpenCurriculum: () -> Unit = {
+        showSettings = false
+        showCurriculum = true
     }
     val onOpenCloud: () -> Unit = {
         showSettings = false
@@ -297,7 +302,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         showDeveloperOptions = false
         showHomework = false
         showAssignments = false
-        showAcademics = false
+        showAbsences = false
+        showCurriculum = false
         showCloud = false
         showEvents = false
         showDms = false
@@ -319,7 +325,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     }
 
     val anyOverlayOpen = showAbout || showSettings || showDeveloperOptions || showHomework ||
-        showAssignments || showAcademics || showCloud || showAiQuiz || showAiFlashcards || showAiChat ||
+        showAssignments || showAbsences || showCurriculum || showCloud || showAiQuiz || showAiFlashcards || showAiChat ||
         showEvents || showWidgetEditor || showDms
     val backEnabled = anyOverlayOpen || pagerState.currentPage != 0
     deepLinkDetail?.let { detail ->
@@ -352,7 +358,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 showDeveloperOptions -> showDeveloperOptions = false
                 showHomework -> showHomework = false
                 showAssignments -> showAssignments = false
-                showAcademics -> showAcademics = false
+                showAbsences -> showAbsences = false
+                showCurriculum -> showCurriculum = false
                 showCloud -> showCloud = false
                 showEvents -> { showEvents = false; pendingEvent = null }
                 showDms -> showDms = false
@@ -464,6 +471,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                                 onAiFlashcards  = { showAiFlashcards = true },
                                 onAiChat        = { showAiChat = true },
                                 onDms           = { showDms = true },
+                                onCurriculum    = { showCurriculum = true },
                                 onOpenEvents    = { showEvents = true },
                                 onOpenEvent     = { event -> pendingEvent = event; showEvents = true },
                                 mealsEnabled    = mealsEnabled,
@@ -531,7 +539,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                     onDeveloperOptions = { showDeveloperOptions = true },
                     onHomework = { showSettings = false; showHomework = true },
                     onAssignments = onOpenAssignments,
-                    onAcademics = onOpenAcademics,
+                    onAbsences = onOpenAbsences,
                     onCloud = onOpenCloud,
                     onOpenAiQuiz = { showAiQuiz = true },
                     onSwitchAccount = onSwitchAccount,
@@ -577,10 +585,19 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
 
             OverlayTransition(
                 back = back,
-                visible = showAcademics,
+                visible = showAbsences,
             ) {
-                com.wiffles.edupage.ui.academics.AcademicsScreen(
-                    onBack = { showAcademics = false }
+                com.wiffles.edupage.ui.absences.AbsencesScreen(
+                    onBack = { showAbsences = false }
+                )
+            }
+
+            OverlayTransition(
+                back = back,
+                visible = showCurriculum,
+            ) {
+                com.wiffles.edupage.ui.curriculum.CurriculumScreen(
+                    onBack = { showCurriculum = false }
                 )
             }
 

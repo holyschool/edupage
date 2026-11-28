@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Quiz
@@ -154,6 +155,7 @@ fun OverviewScreen(
     onAiFlashcards: (() -> Unit)? = null,
     onAiChat: (() -> Unit)? = null,
     onDms: (() -> Unit)? = null,
+    onCurriculum: (() -> Unit)? = null,
     onOpenEvents: (() -> Unit)? = null,
     onOpenEvent: ((EduEvent) -> Unit)? = null,
     mealsEnabled: Boolean = true,
@@ -347,6 +349,7 @@ fun OverviewScreen(
                                         onHomework  = onHomework,
                                         onEvents    = onOpenEvents,
                                         onDms       = onDms,
+                                        onCurriculum = onCurriculum,
                                         haptics     = haptics,
                                     )
 
@@ -1862,6 +1865,7 @@ internal fun QuickActionsCard(
     onHomework:  (() -> Unit)?,
     onEvents:    (() -> Unit)? = null,
     onDms:       (() -> Unit)? = null,
+    onCurriculum: (() -> Unit)? = null,
     haptics:     com.wiffles.edupage.ui.util.AppHaptics,
 ) {
     val actions = buildList {
@@ -1882,6 +1886,9 @@ internal fun QuickActionsCard(
         }
         onDms?.let {
             add(QuickAction(stringResource(R.string.overview_action_dms), Icons.Rounded.Forum, it))
+        }
+        onCurriculum?.let {
+            add(QuickAction(stringResource(R.string.overview_action_curriculum), Icons.Rounded.MenuBook, it))
         }
         onMeals?.let {
             add(QuickAction(stringResource(R.string.meals_action_meals), Icons.Default.Restaurant, it))

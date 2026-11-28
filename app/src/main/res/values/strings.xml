@@ -269,6 +269,7 @@
     <string name="overview_action_grades">Grades</string>
     <string name="overview_action_events">Events</string>
     <string name="overview_action_dms">Direct messages</string>
+    <string name="overview_action_curriculum">Curriculum</string>
     <string name="dms_title">Direct messages</string>
     <string name="dms_error">Could not load conversations</string>
     <string name="dms_empty">No conversations yet</string>
@@ -278,6 +279,21 @@
     <string name="dms_direct">Direct message</string>
     <string name="dms_group">Group chat</string>
     <string name="dms_send_failed">Could not send the message</string>
+    <string name="dms_new_chat">New message</string>
+    <string name="dms_pick_people">Pick one person for a direct message, or several for a group.</string>
+    <string name="dms_group_name">Group name (optional)</string>
+    <string name="dms_search_people">Search people</string>
+    <string name="dms_create">Create</string>
+    <string name="dms_create_failed">Could not start the conversation</string>
+    <string name="dms_people_empty">No people found</string>
+    <string name="dms_teacher">Teacher</string>
+    <string name="dms_student">Student</string>
+    <string name="dms_remove_person">Remove</string>
+    <string name="dms_remove_attachment">Remove attachment</string>
+    <string name="dms_attach">Attach file</string>
+    <string name="dms_download">Download</string>
+    <string name="dms_download_failed">Could not download the attachment</string>
+    <string name="dms_no_app">No app can open this file.</string>
     <string name="overview_see_all">See all</string>
     <string name="settings_widgets_section">Overview widgets</string>
     <string name="settings_widget_editor">Edit overview widgets</string>
@@ -1133,8 +1149,8 @@
     <string name="settings_my_homework_desc">Add local homework assignments</string>
     <string name="settings_assignments">Assignments</string>
     <string name="settings_assignments_desc">Tests and homework from EduPage</string>
-    <string name="settings_academics">Absences &amp; curriculum</string>
-    <string name="settings_academics_desc">Excuses and lesson plans</string>
+    <string name="settings_absences">Absences</string>
+    <string name="settings_absences_desc">Excuses and attendance</string>
     <string name="settings_cloud">Cloud files</string>
     <string name="settings_cloud_desc">Manage your EduPage cloud storage</string>
     <string name="settings_export_data">Export data</string>
@@ -1276,6 +1292,7 @@
     <string name="curriculum_download_failed">Could not download the file.</string>
     <string name="curriculum_no_app">No app can open this file.</string>
     <string name="curriculum_unknown_subject">Unknown subject</string>
+    <string name="curriculum_cached">Showing saved copy</string>
     <string name="curriculum_progress">Taught %1$d of %2$d topics</string>
 
     <string name="cloud_title">Cloud files</string>

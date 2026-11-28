@@ -1,24 +1,36 @@
 package com.wiffles.edupage.ui.dms
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Log
+import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.edupage.api.Edupage
 import com.edupage.api.model.chats.Chat
+import com.edupage.api.model.chats.ChatAttachment
 import com.edupage.api.model.chats.ChatMessage
 import com.edupage.api.model.chats.ChatWindow
+import com.edupage.api.model.people.EduAccount
+import com.edupage.api.model.people.EduAccountType
 import com.wiffles.edupage.R
 import com.wiffles.edupage.ui.util.loadErrorMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.LocalDateTime
 import javax.inject.Inject
 
@@ -40,10 +52,37 @@ data class DmThreadState(
     val sendError: String? = null,
 )
 
+/** A file chosen in the composer, waiting to be uploaded with the next message. */
+data class DmAttachmentPick(
+    val uri: Uri,
+    val name: String,
+    val mimeType: String?,
+)
+
+/** One selectable person in the "new message" sheet. */
+data class DmPerson(
+    val token: String,
+    val name: String,
+    val isTeacher: Boolean,
+)
+
+sealed interface DmPeopleState {
+    data object Idle : DmPeopleState
+    data object Loading : DmPeopleState
+    data class Error(val message: String) : DmPeopleState
+    data class Ready(val people: List<DmPerson>) : DmPeopleState
+}
+
+data class DmCreateState(
+    val creating: Boolean = false,
+    val error: String? = null,
+)
+
 /**
  * Direct messages and group chats. The list is fetched when the screen opens; opening a
  * conversation pulls its window. Sending posts through EduPage's chat sync endpoint and then
- * refreshes the window so the server's ordering wins.
+ * refreshes the window so the server's ordering wins. Attachments are uploaded first and then
+ * referenced from the message's `moredata`.
  */
 @HiltViewModel
 class DmsViewModel @Inject constructor(
@@ -51,11 +90,23 @@ class DmsViewModel @Inject constructor(
     private val edupage: Edupage,
 ) : ViewModel() {
 
+    companion object { private const val TAG = "DmsViewModel" }
+
     private val _listState = MutableStateFlow<DmListState>(DmListState.Loading)
     val listState: StateFlow<DmListState> = _listState.asStateFlow()
 
     private val _threadState = MutableStateFlow<DmThreadState?>(null)
     val threadState: StateFlow<DmThreadState?> = _threadState.asStateFlow()
+
+    private val _peopleState = MutableStateFlow<DmPeopleState>(DmPeopleState.Idle)
+    val peopleState: StateFlow<DmPeopleState> = _peopleState.asStateFlow()
+
+    private val _createState = MutableStateFlow(DmCreateState())
+    val createState: StateFlow<DmCreateState> = _createState.asStateFlow()
+
+    /** Attachment sources currently being downloaded, so rows can show progress. */
+    private val _downloading = MutableStateFlow<Set<String>>(emptySet())
+    val downloading: StateFlow<Set<String>> = _downloading.asStateFlow()
 
     val ownUserId: String?
         get() = edupage.getUserId()
@@ -63,6 +114,8 @@ class DmsViewModel @Inject constructor(
     private var listJob: Job? = null
     private var threadJob: Job? = null
     private var sendJob: Job? = null
+    private var peopleJob: Job? = null
+    private var createJob: Job? = null
 
     private val pictureCache = mutableMapOf<Int, ImageBitmap?>()
 
@@ -138,15 +191,23 @@ class DmsViewModel @Inject constructor(
         }
     }
 
-    fun send(text: String) {
+    fun send(text: String, files: List<DmAttachmentPick> = emptyList()) {
         val thread = _threadState.value ?: return
         val body = text.trim()
-        if (body.isEmpty() || thread.sending) return
+        if ((body.isEmpty() && files.isEmpty()) || thread.sending) return
 
         sendJob?.cancel()
         _threadState.value = thread.copy(sending = true, sendError = null)
         sendJob = viewModelScope.launch {
-            runCatching { edupage.sendChatMessage(thread.chat.chatId, body) }
+            var uploaded: List<ChatAttachment> = emptyList()
+            runCatching {
+                uploaded = files.map { pick ->
+                    val bytes = context.contentResolver.openInputStream(pick.uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("Could not read ${pick.name}")
+                    edupage.uploadChatAttachment(bytes, pick.name, pick.mimeType)
+                }
+                edupage.sendChatMessage(thread.chat.chatId, body, uploaded)
+            }
                 .onSuccess { result ->
                     val current = _threadState.value ?: return@onSuccess
                     if (current.chat.chatId != thread.chat.chatId) return@onSuccess
@@ -160,6 +221,7 @@ class DmsViewModel @Inject constructor(
                                 senderName = null,
                                 text = body,
                                 messageId = result.messageId,
+                                attachments = uploaded,
                             ),
                         )
                     } else {
@@ -170,6 +232,7 @@ class DmsViewModel @Inject constructor(
                                 senderName = null,
                                 text = body,
                                 messageId = result.messageId,
+                                attachments = uploaded,
                             ),
                         )
                     }
@@ -185,11 +248,116 @@ class DmsViewModel @Inject constructor(
                 .onFailure { error ->
                     val current = _threadState.value ?: return@onFailure
                     if (current.chat.chatId != thread.chat.chatId) return@onFailure
+                    Log.e(TAG, "send failed: ${error.message}", error)
                     _threadState.value = current.copy(
                         sending = false,
                         sendError = loadErrorMessage(context, error, R.string.dms_send_failed),
                     )
                 }
+        }
+    }
+
+    // ------------------------------------------------------------------ new conversation
+
+    /** Loads the student and teacher directory used by the new-message sheet. */
+    fun ensurePeopleLoaded() {
+        if (peopleJob?.isActive == true) return
+        val current = _peopleState.value
+        if (current is DmPeopleState.Ready || current is DmPeopleState.Loading) return
+
+        _peopleState.value = DmPeopleState.Loading
+        peopleJob = viewModelScope.launch {
+            runCatching {
+                coroutineScope {
+                    val students = async { runCatching { edupage.getStudents() ?: emptyList() }.getOrDefault(emptyList()) }
+                    val teachers = async { runCatching { edupage.getTeachers() ?: emptyList() }.getOrDefault(emptyList()) }
+                    (students.await() + teachers.await())
+                        .filter { it.personId > 0 }
+                        .map { it.toDmPerson() }
+                        .filter { it.token != ownUserId }
+                        .distinctBy { it.token }
+                        .sortedBy { it.name.lowercase() }
+                }
+            }
+                .onSuccess { people -> _peopleState.value = DmPeopleState.Ready(people) }
+                .onFailure { error ->
+                    _peopleState.value = DmPeopleState.Error(
+                        loadErrorMessage(context, error, R.string.dms_error),
+                    )
+                }
+        }
+    }
+
+    fun retryPeople() {
+        _peopleState.value = DmPeopleState.Idle
+        ensurePeopleLoaded()
+    }
+
+    /**
+     * Finds or starts a conversation. One selected person becomes a direct message, two or
+     * more become a group (with the optional [name] as its title).
+     */
+    fun createConversation(tokens: List<String>, name: String? = null) {
+        val clean = tokens.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (clean.isEmpty() || _createState.value.creating) return
+
+        createJob?.cancel()
+        _createState.value = DmCreateState(creating = true)
+        createJob = viewModelScope.launch {
+            runCatching { edupage.createChat(clean, name?.takeIf { it.isNotBlank() }) }
+                .onSuccess { chat ->
+                    _createState.value = DmCreateState()
+                    val chats = (_listState.value as? DmListState.Success)?.chats.orEmpty()
+                    _listState.value = DmListState.Success(
+                        (chats.filter { it.chatId != chat.chatId } + chat)
+                            .sortedByDescending { it.lastMessageAt },
+                    )
+                    openChat(chat)
+                    refresh()
+                }
+                .onFailure { error ->
+                    Log.e(TAG, "create chat failed: ${error.message}", error)
+                    _createState.value = DmCreateState(
+                        error = loadErrorMessage(context, error, R.string.dms_create_failed),
+                    )
+                }
+        }
+    }
+
+    fun clearCreateError() {
+        if (_createState.value.error != null) _createState.value = DmCreateState()
+    }
+
+    // ------------------------------------------------------------------ attachments
+
+    /** Downloads a chat attachment into the cache and hands it to an external viewer. */
+    fun downloadAttachment(attachment: ChatAttachment) {
+        val key = attachment.src
+        if (key.isBlank() || key in _downloading.value) return
+
+        _downloading.value = _downloading.value + key
+        viewModelScope.launch {
+            try {
+                val name = displayName(attachment)
+                val dir = File(context.cacheDir, "chat_attachments").apply { mkdirs() }
+                val destination = File(dir, "${key.hashCode().toUInt().toString(16)}-${sanitize(name)}")
+
+                val downloaded = if (destination.length() > 0L) {
+                    destination
+                } else {
+                    val bytes = edupage.downloadChatAttachment(key)
+                        ?: throw IllegalStateException("empty attachment")
+                    destination.writeBytes(bytes)
+                    destination
+                }
+                if (downloaded.length() == 0L) throw IllegalStateException("empty file")
+                openFile(downloaded, name)
+            } catch (error: Exception) {
+                Log.e(TAG, "attachment download failed for $key: ${error.message}", error)
+                Toast.makeText(context, R.string.dms_download_failed, Toast.LENGTH_SHORT).show()
+            } finally {
+                _downloading.value = _downloading.value - key
+            }
         }
     }
 
@@ -208,12 +376,29 @@ class DmsViewModel @Inject constructor(
         return bitmap
     }
 
+    // ------------------------------------------------------------------ helpers
+
+    private fun EduAccount.toDmPerson(): DmPerson = DmPerson(
+        token = when (accountType) {
+            EduAccountType.STUDENT -> "Student-$personId"
+            EduAccountType.TEACHER -> "Ucitel-$personId"
+            EduAccountType.PARENT -> "Rodic-$personId"
+        },
+        name = name,
+        isTeacher = accountType == EduAccountType.TEACHER,
+    )
+
+    private fun displayName(attachment: ChatAttachment): String =
+        attachment.name?.takeIf { it.isNotBlank() }
+            ?: attachment.src.substringAfterLast('/').substringBefore('?').ifBlank { "attachment" }
+
     private fun List<ChatMessage>.withOptimistic(
         chatId: Int,
         senderId: String,
         senderName: String?,
         text: String,
         messageId: Int?,
+        attachments: List<ChatAttachment>,
     ): List<ChatMessage> {
         if (messageId != null && any { it.messageId == messageId }) return this
         return this + ChatMessage(
@@ -222,7 +407,45 @@ class DmsViewModel @Inject constructor(
             senderId = senderId,
             text = text,
             timestamp = LocalDateTime.now(),
+            attachments = attachments,
             senderName = senderName,
         )
+    }
+
+    private fun openFile(file: File, displayName: String) {
+        try {
+            val uri: Uri = FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mimeOf(displayName, file))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (error: Exception) {
+            Log.e(TAG, "no activity can open $displayName", error)
+            Toast.makeText(context, R.string.dms_no_app, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun sanitize(name: String): String =
+        name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "attachment" }
+
+    private fun mimeOf(name: String, file: File): String {
+        val ext = name.substringAfterLast('.', "").ifBlank { file.extension }.lowercase()
+        val fromMap = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+        if (!fromMap.isNullOrBlank()) return fromMap
+        return when (ext) {
+            "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+            "ppt" -> "application/vnd.ms-powerpoint"
+            "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "doc" -> "application/msword"
+            "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            "xls" -> "application/vnd.ms-excel"
+            "pdf" -> "application/pdf"
+            "zip" -> "application/zip"
+            else -> "*/*"
+        }
     }
 }

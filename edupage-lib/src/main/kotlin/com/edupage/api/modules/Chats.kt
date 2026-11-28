@@ -19,7 +19,10 @@ import com.google.gson.stream.JsonReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.StringReader
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -133,9 +136,15 @@ internal class Chats(private val session: EdupageSession) {
 
     // ------------------------------------------------------------------ sending
 
-    suspend fun sendMessage(chatId: Int, text: String): ChatSendResult {
+    suspend fun sendMessage(
+        chatId: Int,
+        text: String,
+        attachments: List<ChatAttachment> = emptyList(),
+    ): ChatSendResult {
         if (!session.isLoggedIn) throw NotLoggedInException()
-        if (text.isBlank()) throw IllegalArgumentException("A chat message needs text")
+        if (text.isBlank() && attachments.isEmpty()) {
+            throw IllegalArgumentException("A chat message needs text or an attachment")
+        }
 
         val randid = UUID.randomUUID().toString().replace("-", "").take(20)
         val key = "chatsprava_$randid"
@@ -145,6 +154,29 @@ internal class Chats(private val session: EdupageSession) {
             addProperty("chatid", chatId)
             addProperty("randid", randid)
             addProperty("key", key)
+            if (attachments.isNotEmpty()) {
+                add(
+                    "moredata",
+                    JsonObject().apply {
+                        add(
+                            "attachements",
+                            JsonArray().apply {
+                                attachments.forEach { attachment ->
+                                    add(
+                                        JsonObject().apply {
+                                            addProperty("src", attachment.src)
+                                            attachment.name?.takeIf { it.isNotBlank() }
+                                                ?.let { addProperty("name", it) }
+                                            attachment.width?.let { addProperty("img_width", it) }
+                                            attachment.height?.let { addProperty("img_height", it) }
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                    },
+                )
+            }
         }
 
         val form = linkedMapOf(
@@ -194,6 +226,137 @@ internal class Chats(private val session: EdupageSession) {
         }
 
         return ChatSendResult(actionKey = key, accepted = accepted, messageId = messageId)
+    }
+
+    /**
+     * Uploads one file for a chat message.
+     *
+     * EduPage's composer posts the file to `/timeline/?akcia=uploadAtt` and answers with
+     * `{"status":"ok","data":{"file":...}}`; the returned `file` value goes into the
+     * message's `moredata.attachements` list.
+     */
+    suspend fun uploadAttachment(
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String? = null,
+    ): ChatAttachment {
+        if (!session.isLoggedIn) throw NotLoggedInException()
+
+        val responseBody = withContext(Dispatchers.IO) {
+            val mediaType = (mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream")
+                .toMediaTypeOrNull()
+            val body = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("att", fileName, bytes.toRequestBody(mediaType))
+                .build()
+            val request = Request.Builder()
+                .url("${host()}/timeline/?akcia=uploadAtt")
+                .post(body)
+                .build()
+            val response = session.httpClient.newCall(request).execute()
+            val text = response.body?.string().orEmpty()
+            if (response.code != 200) {
+                throw RequestError("Edupage returned an error: status=${response.code}")
+            }
+            if ("/login/" in response.request.url.toString()) {
+                throw NotLoggedInException("EduPage redirected the upload to the login page.")
+            }
+            text
+        }
+
+        val payload = runCatching { JsonParser.parseString(responseBody) }
+            .getOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: throw RequestError("EduPage returned invalid upload data")
+        if (payload.stringOrNull("status") != "ok") {
+            throw RequestError("EduPage did not accept the attachment")
+        }
+        val data = payload.objectOrNull("data")
+            ?: throw RequestError("EduPage did not return the uploaded file")
+        val src = data.stringOrNull("file")
+            ?: throw RequestError("EduPage did not return the uploaded file path")
+
+        return ChatAttachment(
+            src = src,
+            name = data.stringOrNull("name") ?: fileName,
+            width = data.int("img_width"),
+            height = data.int("img_height"),
+        )
+    }
+
+    /** Downloads one chat attachment through the logged-in session. */
+    suspend fun downloadAttachment(src: String): ByteArray? = withContext(Dispatchers.IO) {
+        if (!session.isLoggedIn) throw NotLoggedInException()
+        if (src.isBlank()) return@withContext null
+        val request = Request.Builder().url(schoolUrl(src)).get().build()
+        val response = session.httpClient.newCall(request).execute()
+        if (response.code != 200) return@withContext null
+        response.body?.bytes()
+    }
+
+    /**
+     * Finds or creates a conversation for [participantIds] (the other people only).
+     *
+     * The web composer posts the tokens to `/chat/?cmd=NewChat` with `akcia=getChatId`
+     * and reads `chatid` back. Direct messages reuse an existing two-person chat.
+     */
+    suspend fun createChat(participantIds: List<String>, name: String? = null): Chat {
+        if (!session.isLoggedIn) throw NotLoggedInException()
+
+        val tokens = participantIds.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+        if (tokens.isEmpty()) throw IllegalArgumentException("At least one participant is required")
+
+        val ownId = session.getUserId()
+        val wanted = tokens.filter { it != ownId }.sorted()
+        runCatching { getChats() }.getOrNull()
+            ?.firstOrNull { chat -> chat.participantIds.filter { it != ownId }.sorted() == wanted }
+            ?.let { return it }
+
+        val isGroup = tokens.any(::isGroupToken) || tokens.count { it != ownId } > 1
+        val form = linkedMapOf(
+            "ucastnici" to tokens.joinToString("+"),
+            "akcia" to "getChatId",
+            "nazov" to name.orEmpty(),
+            "editChatid" to "",
+        )
+
+        val responseBody = withContext(Dispatchers.IO) {
+            val builder = FormBody.Builder()
+            form.forEach { (key, value) -> builder.add(key, value) }
+            val request = Request.Builder()
+                .url("${host()}/chat/?cmd=NewChat")
+                .post(builder.build())
+                .build()
+            val response = session.httpClient.newCall(request).execute()
+            val text = response.body?.string().orEmpty()
+            if (response.code != 200) {
+                throw RequestError("Edupage returned an error: status=${response.code}")
+            }
+            if ("/login/" in response.request.url.toString()) {
+                throw NotLoggedInException("EduPage redirected the chat request to the login page.")
+            }
+            text
+        }
+
+        val payload = runCatching { JsonParser.parseString(responseBody) }
+            .getOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: throw RequestError("EduPage returned invalid chat data")
+        val chatId = payload.int("chatid")
+            ?: payload.objectOrNull("data")?.int("chatid")
+            ?: throw RequestError("EduPage did not return a chat id")
+
+        return runCatching { getChats() }.getOrNull()
+            ?.firstOrNull { it.chatId == chatId }
+            ?: Chat(
+                chatId = chatId,
+                name = name,
+                ucastnici = tokens.joinToString("+"),
+                participantIds = tokens,
+                isDirect = !isGroup,
+                isGroup = isGroup,
+            )
     }
 
     private suspend fun ownerId(): String =

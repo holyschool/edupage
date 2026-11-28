@@ -342,7 +342,7 @@ fun SettingsScreen(
     onDeveloperOptions: () -> Unit = {},
     onHomework: () -> Unit = {},
     onAssignments: () -> Unit = {},
-    onAcademics: () -> Unit = {},
+    onAbsences: () -> Unit = {},
     onCloud: () -> Unit = {},
     onOpenAiQuiz: () -> Unit = {},
     onSwitchAccount: () -> Unit = {},
@@ -586,9 +586,9 @@ fun SettingsScreen(
                             haptics.virtualKey()
                             onAssignments()
                         },
-                        onAcademics = {
+                        onAbsences = {
                             haptics.virtualKey()
-                            onAcademics()
+                            onAbsences()
                         },
                         onCloud = {
                             haptics.virtualKey()
@@ -624,7 +624,7 @@ fun SettingsScreen(
                     onAbout = onAbout,
                     onHomework = onHomework,
                     onAssignments = onAssignments,
-                    onAcademics = onAcademics,
+                    onAbsences = onAbsences,
                     onCloud = onCloud,
                     onSetPin = { showSetPinDialog = true },
                     onDisablePin = { showDisablePinDialog = true },
@@ -688,7 +688,7 @@ fun SettingsScreen(
                     onAbout = onAbout,
                     onHomework = onHomework,
                     onAssignments = onAssignments,
-                    onAcademics = onAcademics,
+                    onAbsences = onAbsences,
                     onCloud = onCloud,
                     onSetPin = { showSetPinDialog = true },
                     onDisablePin = { showDisablePinDialog = true },
@@ -1009,7 +1009,7 @@ private fun SettingsCategoryScreen(
     onLogout: () -> Unit,
     onHomework: () -> Unit,
     onAssignments: () -> Unit,
-    onAcademics: () -> Unit,
+    onAbsences: () -> Unit,
     onCloud: () -> Unit,
     onExport: () -> Unit,
     onAbout: () -> Unit,
@@ -1167,10 +1167,10 @@ private fun SettingsCategoryScreen(
                                     Icons.Rounded.Assignment,
                                 ) to onAssignments,
                                 Triple(
-                                    stringResource(R.string.settings_academics),
-                                    stringResource(R.string.settings_academics_desc),
+                                    stringResource(R.string.settings_absences),
+                                    stringResource(R.string.settings_absences_desc),
                                     Icons.Rounded.School,
-                                ) to onAcademics,
+                                ) to onAbsences,
                                 Triple(
                                     stringResource(R.string.settings_cloud),
                                     stringResource(R.string.settings_cloud_desc),
@@ -1280,7 +1280,7 @@ private fun SettingsDetail(
     onAbout: () -> Unit,
     onHomework: () -> Unit,
     onAssignments: () -> Unit,
-    onAcademics: () -> Unit,
+    onAbsences: () -> Unit,
     onCloud: () -> Unit,
     onSetPin: () -> Unit,
     onDisablePin: () -> Unit,
