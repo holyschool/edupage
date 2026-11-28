@@ -73,7 +73,7 @@ class DmsViewModel @Inject constructor(
 
     fun refresh() {
         val current = _listState.value
-        if (current is DmListState.Loading || (current is DmListState.Success && current.refreshing)) return
+        if (listJob?.isActive == true) return
         listJob?.cancel()
         _listState.value = when (current) {
             is DmListState.Success -> current.copy(refreshing = true)

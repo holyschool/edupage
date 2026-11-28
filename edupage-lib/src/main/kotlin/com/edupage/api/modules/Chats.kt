@@ -152,7 +152,8 @@ internal class Chats(private val session: EdupageSession) {
             "openedChats" to "",
             "uid" to (session.getUserId() ?: ownerId()),
             "uidsgn" to uidsgn(),
-            "actions" to com.google.gson.JsonArray().apply { add(action) }.toString(),
+            // The browser sends a JSON object keyed by the action key, not an array.
+            "actions" to JsonObject().apply { add(key, action) }.toString(),
         )
 
         val body = withContext(Dispatchers.IO) {
@@ -182,7 +183,7 @@ internal class Chats(private val session: EdupageSession) {
         }
 
         val results = payload.objectOrNull("actionsRes")
-        val accepted = results == null || results.has(key)
+        val accepted = results == null || results.size() == 0 || results.has(key)
         val result = results?.get(key)
         val messageId = when {
             result == null || result.isJsonNull -> null
