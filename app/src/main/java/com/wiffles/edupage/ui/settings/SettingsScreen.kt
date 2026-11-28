@@ -1086,6 +1086,8 @@ private fun SettingsCategoryScreen(
                                 AppLanguage.ENGLISH -> stringResource(R.string.settings_language_english)
                                 AppLanguage.CZECH -> stringResource(R.string.settings_language_czech)
                                 AppLanguage.SLOVAK -> stringResource(R.string.settings_language_slovak)
+                                AppLanguage.POLISH -> stringResource(R.string.settings_language_polish)
+                                AppLanguage.GERMAN -> stringResource(R.string.settings_language_german)
                             }
                             LargeSettingsCard(
                                 title = stringResource(R.string.settings_general_section),
@@ -2471,6 +2473,8 @@ private fun LanguagePickerSheet(
         AppLanguage.ENGLISH to R.string.settings_language_english,
         AppLanguage.CZECH to R.string.settings_language_czech,
         AppLanguage.SLOVAK to R.string.settings_language_slovak,
+        AppLanguage.POLISH to R.string.settings_language_polish,
+        AppLanguage.GERMAN to R.string.settings_language_german,
     )
 
     AppBottomSheet(onDismissRequest = onDismiss) {

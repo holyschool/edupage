@@ -366,6 +366,8 @@
     <string name="settings_language_english">Angličtina</string>
     <string name="settings_language_czech">Čeština</string>
     <string name="settings_language_slovak">Slovenčina</string>
+    <string name="settings_language_polish">Polština</string>
+    <string name="settings_language_german">Němčina</string>
 
     <string name="splash_signing_in">Přihlašuji vás\u2026</string>
 

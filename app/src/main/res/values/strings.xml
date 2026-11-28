@@ -426,6 +426,8 @@
     <string name="settings_language_english">English</string>
     <string name="settings_language_czech">Czech</string>
     <string name="settings_language_slovak">Slovak</string>
+    <string name="settings_language_polish">Polish</string>
+    <string name="settings_language_german">German</string>
 
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_dark_mode">Dark mode</string>

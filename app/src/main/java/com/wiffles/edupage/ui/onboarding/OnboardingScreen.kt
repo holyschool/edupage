@@ -300,6 +300,8 @@ private fun LanguagePicker(
         AppLanguage.ENGLISH -> "English"
         AppLanguage.CZECH -> "Čeština"
         AppLanguage.SLOVAK -> "Slovenčina"
+        AppLanguage.POLISH -> "Polski"
+        AppLanguage.GERMAN -> "Deutsch"
     }
 
     Box {
