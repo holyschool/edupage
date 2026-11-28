@@ -275,6 +275,9 @@
     <string name="dms_download">Stáhnout</string>
     <string name="dms_download_failed">Přílohu se nepodařilo stáhnout</string>
     <string name="dms_no_app">Tento soubor nelze otevřít žádnou aplikací.</string>
+    <string name="dms_show_older">Zobrazit starší zprávy</string>
+    <string name="dms_loading_older">Načítání starších zpráv…</string>
+    <string name="dms_older_failed">Starší zprávy se nepodařilo načíst</string>
     <string name="overview_see_all">Zobrazit vše</string>
     <string name="settings_widgets_section">Widgety přehledu</string>
     <string name="settings_widget_editor">Upravit widgety přehledu</string>

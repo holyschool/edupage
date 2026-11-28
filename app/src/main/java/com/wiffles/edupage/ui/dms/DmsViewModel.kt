@@ -16,6 +16,7 @@ import com.edupage.api.Edupage
 import com.edupage.api.model.chats.Chat
 import com.edupage.api.model.chats.ChatAttachment
 import com.edupage.api.model.chats.ChatMessage
+import com.edupage.api.model.chats.ChatParticipant
 import com.edupage.api.model.chats.ChatWindow
 import com.edupage.api.model.people.EduAccount
 import com.edupage.api.model.people.EduAccountType
@@ -50,6 +51,14 @@ data class DmThreadState(
     val error: String? = null,
     val sending: Boolean = false,
     val sendError: String? = null,
+    /** True while the next page of older history is being fetched. */
+    val loadingOlder: Boolean = false,
+    /** Set when loading older history failed; the control offers a retry. */
+    val olderError: String? = null,
+    /** Cursor for the next older page: the earliest timestamp we have asked for. */
+    val olderCursor: LocalDateTime? = null,
+    /** Whether EduPage may still have messages older than the ones loaded. */
+    val hasMoreOlder: Boolean = false,
 )
 
 /** A file chosen in the composer, waiting to be uploaded with the next message. */
@@ -90,7 +99,12 @@ class DmsViewModel @Inject constructor(
     private val edupage: Edupage,
 ) : ViewModel() {
 
-    companion object { private const val TAG = "DmsViewModel" }
+    companion object {
+        private const val TAG = "DmsViewModel"
+
+        /** Matches the roughly four-month step EduPage's web client uses per older page. */
+        private const val OLDER_HISTORY_WINDOW_DAYS = 124L
+    }
 
     private val _listState = MutableStateFlow<DmListState>(DmListState.Loading)
     val listState: StateFlow<DmListState> = _listState.asStateFlow()
@@ -113,6 +127,7 @@ class DmsViewModel @Inject constructor(
 
     private var listJob: Job? = null
     private var threadJob: Job? = null
+    private var olderJob: Job? = null
     private var sendJob: Job? = null
     private var peopleJob: Job? = null
     private var createJob: Job? = null
@@ -150,12 +165,14 @@ class DmsViewModel @Inject constructor(
     fun openChat(chat: Chat) {
         if (_threadState.value?.chat?.chatId == chat.chatId) return
         sendJob?.cancel()
+        olderJob?.cancel()
         _threadState.value = DmThreadState(chat = chat, loading = true)
         loadThread(chat.chatId)
     }
 
     fun closeChat() {
         threadJob?.cancel()
+        olderJob?.cancel()
         sendJob?.cancel()
         _threadState.value = null
     }
@@ -173,11 +190,23 @@ class DmsViewModel @Inject constructor(
                 .onSuccess { window ->
                     val current = _threadState.value ?: return@onSuccess
                     if (current.chat.chatId != chatId) return@onSuccess
+
+                    // A refresh may return only the latest slice; keep any older history
+                    // that is already loaded so the conversation never shrinks.
+                    val merged = (current.window?.messages.orEmpty() + window.messages)
+                        .mergeMessages()
+                        .withParticipantNames(window.participants)
+                    val nextWindow = window.copy(messages = merged)
+                    val cursor = merged.firstOrNull()?.timestamp
                     _threadState.value = current.copy(
                         chat = window.chat ?: current.chat,
-                        window = window,
+                        window = nextWindow,
                         loading = false,
                         error = null,
+                        loadingOlder = false,
+                        olderError = null,
+                        olderCursor = cursor,
+                        hasMoreOlder = hasOlderMessages(nextWindow, cursor),
                     )
                 }
                 .onFailure { error ->
@@ -213,35 +242,34 @@ class DmsViewModel @Inject constructor(
                     if (current.chat.chatId != thread.chat.chatId) return@onSuccess
 
                     val refreshed = runCatching { edupage.getChat(thread.chat.chatId) }.getOrNull()
-                    val window = if (refreshed != null) {
-                        refreshed.copy(
-                            messages = refreshed.messages.withOptimistic(
-                                chatId = thread.chat.chatId,
-                                senderId = ownUserId.orEmpty(),
-                                senderName = null,
-                                text = body,
-                                messageId = result.messageId,
-                                attachments = uploaded,
-                            ),
+                    val base = current.window ?: refreshed
+                    val merged = (current.window?.messages.orEmpty() + refreshed?.messages.orEmpty())
+                        .mergeMessages()
+                        .withOptimistic(
+                            chatId = thread.chat.chatId,
+                            senderId = ownUserId.orEmpty(),
+                            senderName = null,
+                            text = body,
+                            messageId = result.messageId,
+                            attachments = uploaded,
                         )
-                    } else {
-                        current.window?.copy(
-                            messages = current.window.messages.withOptimistic(
-                                chatId = thread.chat.chatId,
-                                senderId = ownUserId.orEmpty(),
-                                senderName = null,
-                                text = body,
-                                messageId = result.messageId,
-                                attachments = uploaded,
-                            ),
-                        )
-                    }
+                    val window = base?.copy(
+                        messages = merged,
+                        oldestMessageAt = refreshed?.oldestMessageAt ?: base.oldestMessageAt,
+                    )
+                    val cursor = merged.firstOrNull()?.timestamp
 
                     _threadState.value = current.copy(
                         window = window,
                         loading = false,
                         sending = false,
                         sendError = null,
+                        olderCursor = cursor ?: current.olderCursor,
+                        hasMoreOlder = if (window != null) {
+                            hasOlderMessages(window, cursor)
+                        } else {
+                            current.hasMoreOlder
+                        },
                     )
                     refresh()
                 }
@@ -252,6 +280,59 @@ class DmsViewModel @Inject constructor(
                     _threadState.value = current.copy(
                         sending = false,
                         sendError = loadErrorMessage(context, error, R.string.dms_send_failed),
+                    )
+                }
+        }
+    }
+
+    // ------------------------------------------------------------------ older history
+
+    /**
+     * Prepends one page of messages older than the currently loaded history. EduPage serves
+     * history in windows, so the cursor moves even when a window is empty (long quiet gaps).
+     */
+    fun loadOlder() {
+        val current = _threadState.value ?: return
+        val window = current.window ?: return
+        if (current.loadingOlder || !current.hasMoreOlder) return
+
+        val before = current.olderCursor ?: window.messages.firstOrNull()?.timestamp ?: return
+        val nextCursor = before.minusDays(OLDER_HISTORY_WINDOW_DAYS)
+
+        olderJob?.cancel()
+        _threadState.value = current.copy(loadingOlder = true, olderError = null)
+        olderJob = viewModelScope.launch {
+            runCatching { edupage.getOlderChatMessages(current.chat.chatId, before) }
+                .onSuccess { older ->
+                    val state = _threadState.value ?: return@onSuccess
+                    if (state.chat.chatId != current.chat.chatId) return@onSuccess
+                    val currentWindow = state.window ?: return@onSuccess
+
+                    val named = older.withParticipantNames(currentWindow.participants)
+                    val merged = (named + currentWindow.messages).mergeMessages()
+                    val nextWindow = currentWindow.copy(messages = merged)
+                    // If EduPage does not report the conversation's first message we cannot
+                    // tell a quiet gap from the real beginning; stop after an empty page.
+                    val more = if (older.isEmpty() && currentWindow.oldestMessageAt == null) {
+                        false
+                    } else {
+                        hasOlderMessages(nextWindow, nextCursor)
+                    }
+                    _threadState.value = state.copy(
+                        window = nextWindow,
+                        loadingOlder = false,
+                        olderError = null,
+                        olderCursor = nextCursor,
+                        hasMoreOlder = more,
+                    )
+                }
+                .onFailure { error ->
+                    val state = _threadState.value ?: return@onFailure
+                    if (state.chat.chatId != current.chat.chatId) return@onFailure
+                    Log.e(TAG, "loading older messages failed: ${error.message}", error)
+                    _threadState.value = state.copy(
+                        loadingOlder = false,
+                        olderError = loadErrorMessage(context, error, R.string.dms_older_failed),
                     )
                 }
         }
@@ -392,6 +473,53 @@ class DmsViewModel @Inject constructor(
         attachment.name?.takeIf { it.isNotBlank() }
             ?: attachment.src.substringAfterLast('/').substringBefore('?').ifBlank { "attachment" }
 
+    /**
+     * Merges messages from several EduPage slices. Messages are keyed by `spravaid`; the
+     * copy that arrives later wins, but it never loses a sender name or attachments that the
+     * earlier copy already had.
+     */
+    private fun List<ChatMessage>.mergeMessages(): List<ChatMessage> {
+        if (isEmpty()) return this
+        val byKey = LinkedHashMap<String, ChatMessage>()
+        for (message in this) {
+            val key = message.messageId?.let { "id:$it" }
+                ?: "tmp:${message.senderId}:${message.timestamp}:${message.text}:${message.attachments.joinToString { it.src }}"
+            val existing = byKey[key]
+            byKey[key] = if (existing == null) {
+                message
+            } else {
+                message.copy(
+                    senderName = message.senderName ?: existing.senderName,
+                    attachments = message.attachments.ifEmpty { existing.attachments },
+                )
+            }
+        }
+        return byKey.values.sortedWith(
+            compareBy<ChatMessage>({ it.timestamp == null }, { it.timestamp }, { it.messageId ?: 0 }),
+        )
+    }
+
+    private fun List<ChatMessage>.withParticipantNames(
+        participants: Map<String, ChatParticipant>,
+    ): List<ChatMessage> {
+        if (participants.isEmpty()) return this
+        return map { message ->
+            if (message.senderName != null) {
+                message
+            } else {
+                message.copy(
+                    senderName = participants[message.senderId]?.name?.takeIf { it.isNotBlank() },
+                )
+            }
+        }
+    }
+
+    private fun hasOlderMessages(window: ChatWindow, cursor: LocalDateTime?): Boolean {
+        val oldestLoaded = cursor ?: window.messages.firstOrNull()?.timestamp ?: return false
+        val oldestEver = window.oldestMessageAt
+        return if (oldestEver != null) oldestLoaded.isAfter(oldestEver) else true
+    }
+
     private fun List<ChatMessage>.withOptimistic(
         chatId: Int,
         senderId: String,
@@ -401,6 +529,18 @@ class DmsViewModel @Inject constructor(
         attachments: List<ChatAttachment>,
     ): List<ChatMessage> {
         if (messageId != null && any { it.messageId == messageId }) return this
+
+        // When the server does not return an id, do not append a second identical bubble.
+        val attachmentKeys = attachments.map { it.src }
+        val recent = LocalDateTime.now().minusMinutes(2)
+        val alreadyThere = any { message ->
+            message.senderId == senderId &&
+                message.text == text &&
+                message.attachments.map { it.src } == attachmentKeys &&
+                message.timestamp?.isAfter(recent) == true
+        }
+        if (alreadyThere) return this
+
         return this + ChatMessage(
             messageId = messageId,
             chatId = chatId,

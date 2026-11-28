@@ -73,6 +73,30 @@ internal class Chats(private val session: EdupageSession) {
             extractProps(body)
         }
 
+    /**
+     * Posts to a JSON endpoint (the app data-sync endpoints) and checks the transport before
+     * handing the body back. Unlike [postProps], no HTML wrapper is involved.
+     */
+    private suspend fun postJson(url: String, form: Map<String, String>): JsonObject =
+        withContext(Dispatchers.IO) {
+            val builder = FormBody.Builder()
+            form.forEach { (key, value) -> builder.add(key, value) }
+            val request = Request.Builder().url(url).post(builder.build()).build()
+            val response = session.httpClient.newCall(request).execute()
+            val body = response.body?.string().orEmpty()
+
+            if (response.code != 200) {
+                throw RequestError("Edupage returned an error: status=${response.code}")
+            }
+            if ("/login/" in response.request.url.toString()) {
+                throw NotLoggedInException("EduPage redirected the chat request to the login page.")
+            }
+            JsonParser.parseString(body)
+                .takeIf { it.isJsonObject }
+                ?.asJsonObject
+                ?: throw RequestError("EduPage returned invalid chat data")
+        }
+
     // ------------------------------------------------------------------ reading
 
     suspend fun getChats(): List<Chat> {
@@ -104,6 +128,8 @@ internal class Chats(private val session: EdupageSession) {
         val lastRead = props.objectOrNull("lastReadByUser")?.entrySet()
             ?.associate { (token, value) -> token to value.stringOrNull()?.toDateTime() }
             .orEmpty()
+        val oldestMessageAt = info?.stringOrNull("minSpravaCas")?.toDateTime()
+            ?: props.stringOrNull("minSpravaCas")?.toDateTime()
 
         return ChatWindow(
             chatId = chatId,
@@ -112,10 +138,64 @@ internal class Chats(private val session: EdupageSession) {
             messages = messages,
             lastRead = lastRead,
             enabled = info?.bool("enabled") ?: true,
+            oldestMessageAt = oldestMessageAt,
         )
     }
 
     suspend fun getMessages(chatId: Int): List<ChatMessage> = getChat(chatId).messages
+
+    /**
+     * Loads one page of messages older than [before] through EduPage's app data-sync
+     * endpoint. The web client requests the `ChatMessages` table with a `timefrom`/`timeto`
+     * window; the server returns every message whose `cas` falls in that range.
+     *
+     * [historyWindowDays] mirrors EduPage's own "show previous messages" step (roughly four
+     * months per click). Callers should advance the cursor to `before - historyWindowDays`
+     * after each request, even when the page comes back empty.
+     */
+    suspend fun getOlderMessages(
+        chatId: Int,
+        before: LocalDateTime,
+        historyWindowDays: Long = 124,
+    ): List<ChatMessage> {
+        if (!session.isLoggedIn) throw NotLoggedInException()
+
+        val timeTo = before.format(CHAT_DATETIME)
+        val timeFrom = before.minusDays(historyWindowDays).format(CHAT_DATETIME)
+        val tables = JsonObject().apply {
+            add(
+                "ChatMessages",
+                JsonObject().apply {
+                    add("keys", JsonArray().apply { add(chatId) })
+                    add("keysLastSync", JsonObject().apply { addProperty(chatId.toString(), "") })
+                    addProperty("timefrom", timeFrom)
+                    addProperty("timeto", timeTo)
+                },
+            )
+        }
+
+        val payload = postJson(
+            "${host()}/app/websync",
+            linkedMapOf(
+                "tables" to tables.toString(),
+                "actions" to "{}",
+                "lastsync0" to "",
+                "fromEdupage" to (session.subdomain ?: ""),
+                "lang" to "en",
+                "version" to "2026.0.31",
+                "nativeVersion" to "",
+            ),
+        )
+
+        if (payload.stringOrNull("status") == "insufficient_privileges") {
+            throw InsufficientPermissionsException("EduPage did not allow reading this chat history")
+        }
+
+        val rows = payload.objectOrNull("tables")
+            ?.objectOrNull("ChatMessages")
+            ?.get(chatId.toString())
+        return parseMessages(rows, emptyMap())
+    }
 
     // ------------------------------------------------------------------ pictures
 
@@ -573,4 +653,5 @@ private fun String.toDateTime(): LocalDateTime? {
     return runCatching { LocalDateTime.parse(trimmed, CHAT_DATETIME) }
         .getOrNull()
         ?: runCatching { LocalDateTime.parse(trimmed.take(19), CHAT_DATETIME) }.getOrNull()
+        ?: runCatching { java.time.LocalDate.parse(trimmed.take(10)).atStartOfDay() }.getOrNull()
 }

@@ -174,6 +174,16 @@ class Edupage(timeoutSeconds: Long = 15L) {
     suspend fun getChat(chatId: Int): com.edupage.api.model.chats.ChatWindow =
         Chats(session).getChat(chatId)
 
+    /**
+     * Loads messages older than [before] for [chatId]. EduPage serves chat history in
+     * windows; call this with the earliest timestamp currently loaded to prepend one page.
+     */
+    suspend fun getOlderChatMessages(
+        chatId: Int,
+        before: java.time.LocalDateTime,
+    ): List<com.edupage.api.model.chats.ChatMessage> =
+        Chats(session).getOlderMessages(chatId, before)
+
     suspend fun sendChatMessage(
         chatId: Int,
         text: String,

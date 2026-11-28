@@ -66,6 +66,11 @@ data class ChatWindow(
     val messages: List<ChatMessage>,
     val lastRead: Map<String, LocalDateTime?> = emptyMap(),
     val enabled: Boolean = true,
+    /**
+     * Timestamp of the oldest message that exists in this conversation, as reported by
+     * EduPage. It lets the UI tell whether "show older messages" still has anything to load.
+     */
+    val oldestMessageAt: LocalDateTime? = null,
 ) {
     val pictureUrl: String?
         get() = chat?.pictureUrl

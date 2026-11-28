@@ -294,6 +294,9 @@
     <string name="dms_download">Download</string>
     <string name="dms_download_failed">Could not download the attachment</string>
     <string name="dms_no_app">No app can open this file.</string>
+    <string name="dms_show_older">Show older messages</string>
+    <string name="dms_loading_older">Loading older messages…</string>
+    <string name="dms_older_failed">Could not load older messages</string>
     <string name="overview_see_all">See all</string>
     <string name="settings_widgets_section">Overview widgets</string>
     <string name="settings_widget_editor">Edit overview widgets</string>

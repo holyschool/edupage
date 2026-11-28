@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -65,6 +66,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -254,6 +256,7 @@ fun DmsScreen(
                     onSend = viewModel::send,
                     onRetry = viewModel::retryThread,
                     onDownload = viewModel::downloadAttachment,
+                    onLoadOlder = viewModel::loadOlder,
                 )
             }
         }
@@ -465,6 +468,7 @@ private fun ConversationThread(
     onSend: (String, List<DmAttachmentPick>) -> Unit,
     onRetry: () -> Unit,
     onDownload: (ChatAttachment) -> Unit,
+    onLoadOlder: () -> Unit,
 ) {
     val window = thread.window
     Column(
@@ -491,6 +495,10 @@ private fun ConversationThread(
                     groupChat = thread.chat.isGroup || window.chat?.isGroup == true,
                     downloading = downloading,
                     onDownload = onDownload,
+                    loadingOlder = thread.loadingOlder,
+                    olderError = thread.olderError,
+                    hasMoreOlder = thread.hasMoreOlder,
+                    onLoadOlder = onLoadOlder,
                 )
             }
         }
@@ -512,13 +520,22 @@ private fun ThreadMessages(
     groupChat: Boolean,
     downloading: Set<String>,
     onDownload: (ChatAttachment) -> Unit,
+    loadingOlder: Boolean,
+    olderError: String?,
+    hasMoreOlder: Boolean,
+    onLoadOlder: () -> Unit,
 ) {
     val listState = rememberLazyListState()
     val rows = remember(window.messages) { window.messages.toRows() }
+    val lastMessageKey = window.messages.lastOrNull()?.let { it.messageId ?: it.hashCode() }
+    val showOlderControl = window.messages.isNotEmpty() &&
+        (hasMoreOlder || loadingOlder || olderError != null)
 
-    LaunchedEffect(rows.size) {
+    // Only follow the newest message. Prepending older history must not yank the list back
+    // down to the bottom.
+    LaunchedEffect(window.chatId, lastMessageKey) {
         if (rows.isNotEmpty()) {
-            listState.animateScrollToItem(rows.lastIndex)
+            listState.animateScrollToItem(rows.lastIndex + if (showOlderControl) 1 else 0)
         }
     }
 
@@ -528,6 +545,16 @@ private fun ThreadMessages(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (showOlderControl) {
+            item(key = "older-messages") {
+                OlderMessagesControl(
+                    loading = loadingOlder,
+                    error = olderError,
+                    hasMore = hasMoreOlder,
+                    onLoad = onLoadOlder,
+                )
+            }
+        }
         items(rows, key = { it.key }) { row ->
             if (row.date != null) {
                 DayDivider(date = row.date)
@@ -540,6 +567,62 @@ private fun ThreadMessages(
                         showSender = groupChat && !mine,
                         downloading = downloading,
                         onDownload = onDownload,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OlderMessagesControl(
+    loading: Boolean,
+    error: String?,
+    hasMore: Boolean,
+    onLoad: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            loading -> {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.dms_loading_older),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            error != null -> {
+                TextButton(onClick = onLoad) {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(text = error, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            hasMore -> {
+                TextButton(onClick = onLoad) {
+                    Icon(
+                        Icons.Rounded.History,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.dms_show_older),
+                        style = MaterialTheme.typography.labelMedium,
                     )
                 }
             }
