@@ -215,6 +215,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     var showAiFlashcards by remember { mutableStateOf(false) }
     var showAiChat by remember { mutableStateOf(false) }
     var showEvents by remember { mutableStateOf(false) }
+    var showDms by remember { mutableStateOf(false) }
     var showWidgetEditor by remember { mutableStateOf(false) }
     var pendingEvent by remember { mutableStateOf<EduEvent?>(null) }
     var pendingQuizId by remember { mutableStateOf<String?>(null) }
@@ -299,6 +300,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         showAcademics = false
         showCloud = false
         showEvents = false
+        showDms = false
         showWidgetEditor = false
         pendingEvent = null
     }
@@ -318,7 +320,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
 
     val anyOverlayOpen = showAbout || showSettings || showDeveloperOptions || showHomework ||
         showAssignments || showAcademics || showCloud || showAiQuiz || showAiFlashcards || showAiChat ||
-        showEvents || showWidgetEditor
+        showEvents || showWidgetEditor || showDms
     val backEnabled = anyOverlayOpen || pagerState.currentPage != 0
     deepLinkDetail?.let { detail ->
         DeepLinkSheet(
@@ -353,6 +355,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 showAcademics -> showAcademics = false
                 showCloud -> showCloud = false
                 showEvents -> { showEvents = false; pendingEvent = null }
+                showDms -> showDms = false
                 showWidgetEditor -> showWidgetEditor = false
                 showSettings -> showSettings = false
                 else         -> goToTab(0)
@@ -460,6 +463,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                                 onAiQuiz        = { showAiQuiz = true },
                                 onAiFlashcards  = { showAiFlashcards = true },
                                 onAiChat        = { showAiChat = true },
+                                onDms           = { showDms = true },
                                 onOpenEvents    = { showEvents = true },
                                 onOpenEvent     = { event -> pendingEvent = event; showEvents = true },
                                 mealsEnabled    = mealsEnabled,
@@ -610,6 +614,16 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 OverviewWidgetEditorScreen(
                     onBack = { showWidgetEditor = false },
                     viewModel = overviewVm,
+                )
+            }
+
+            OverlayTransition(
+                back = back,
+                visible = showDms,
+                animateAppear = true,
+            ) {
+                com.wiffles.edupage.ui.dms.DmsScreen(
+                    onBack = { showDms = false },
                 )
             }
 

@@ -248,6 +248,16 @@
     <string name="overview_action_timetable">Rozvrh</string>
     <string name="overview_action_grades">Známky</string>
     <string name="overview_action_events">Akcie</string>
+    <string name="overview_action_dms">Priame správy</string>
+    <string name="dms_title">Priame správy</string>
+    <string name="dms_error">Konverzácie sa nepodarilo načítať</string>
+    <string name="dms_empty">Zatiaľ žiadne konverzácie</string>
+    <string name="dms_no_messages">Zatiaľ žiadne správy</string>
+    <string name="dms_message_hint">Správa…</string>
+    <string name="dms_members">%1$d členov</string>
+    <string name="dms_direct">Priama správa</string>
+    <string name="dms_group">Skupinový chat</string>
+    <string name="dms_send_failed">Správu sa nepodarilo odoslať</string>
     <string name="overview_see_all">Zobraziť všetko</string>
     <string name="settings_widgets_section">Widgety prehľadu</string>
     <string name="settings_widget_editor">Upraviť widgety prehľadu</string>

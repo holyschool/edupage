@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BeachAccess
 import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -152,6 +153,7 @@ fun OverviewScreen(
     onAiQuiz: (() -> Unit)? = null,
     onAiFlashcards: (() -> Unit)? = null,
     onAiChat: (() -> Unit)? = null,
+    onDms: (() -> Unit)? = null,
     onOpenEvents: (() -> Unit)? = null,
     onOpenEvent: ((EduEvent) -> Unit)? = null,
     mealsEnabled: Boolean = true,
@@ -344,6 +346,7 @@ fun OverviewScreen(
                                         onMeals     = if (mealsEnabled) onGoToMeals else null,
                                         onHomework  = onHomework,
                                         onEvents    = onOpenEvents,
+                                        onDms       = onDms,
                                         haptics     = haptics,
                                     )
 
@@ -1858,6 +1861,7 @@ internal fun QuickActionsCard(
     onMeals:     (() -> Unit)?,
     onHomework:  (() -> Unit)?,
     onEvents:    (() -> Unit)? = null,
+    onDms:       (() -> Unit)? = null,
     haptics:     com.wiffles.edupage.ui.util.AppHaptics,
 ) {
     val actions = buildList {
@@ -1875,6 +1879,9 @@ internal fun QuickActionsCard(
         }
         onEvents?.let {
             add(QuickAction(stringResource(R.string.overview_action_events), Icons.Default.Event, it))
+        }
+        onDms?.let {
+            add(QuickAction(stringResource(R.string.overview_action_dms), Icons.Rounded.Forum, it))
         }
         onMeals?.let {
             add(QuickAction(stringResource(R.string.meals_action_meals), Icons.Default.Restaurant, it))

@@ -25,6 +25,7 @@ import com.edupage.api.modules.Classes
 import com.edupage.api.modules.Classrooms
 import com.edupage.api.modules.Subjects
 import com.edupage.api.modules.Grades
+import com.edupage.api.modules.Chats
 import com.edupage.api.modules.Messages
 import com.edupage.api.modules.Timeline
 import com.edupage.api.modules.Substitution
@@ -164,6 +165,25 @@ class Edupage(timeoutSeconds: Long = 15L) {
     /** Events from today over the next [days] days. */
     suspend fun getUpcomingEvents(days: Int = 60): List<EduEvent> =
         getEvents(LocalDate.now().minusDays(1), LocalDate.now().plusDays(days.toLong()))
+
+    /** Direct-message and group-chat conversations. */
+    suspend fun getChats(): List<com.edupage.api.model.chats.Chat> =
+        Chats(session).getChats()
+
+    /** One conversation with its participants and messages. */
+    suspend fun getChat(chatId: Int): com.edupage.api.model.chats.ChatWindow =
+        Chats(session).getChat(chatId)
+
+    suspend fun sendChatMessage(chatId: Int, text: String): com.edupage.api.model.chats.ChatSendResult =
+        Chats(session).sendMessage(chatId, text)
+
+    /** Profile picture URL of a group chat, if it has one. */
+    suspend fun getChatGroupPicture(chatId: Int): String? =
+        Chats(session).getGroupPicture(chatId)
+
+    /** Group picture bytes, downloaded through the logged-in session. */
+    suspend fun downloadChatGroupPicture(chat: com.edupage.api.model.chats.Chat): ByteArray? =
+        Chats(session).downloadGroupPicture(chat)
 
     suspend fun getAssignments(dateFrom: LocalDate): List<com.edupage.api.model.grades.Assignment> =
         Timeline(session).getAssignments(dateFrom)

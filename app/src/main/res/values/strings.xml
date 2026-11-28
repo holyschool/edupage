@@ -268,6 +268,16 @@
     <string name="overview_action_timetable">Timetable</string>
     <string name="overview_action_grades">Grades</string>
     <string name="overview_action_events">Events</string>
+    <string name="overview_action_dms">Direct messages</string>
+    <string name="dms_title">Direct messages</string>
+    <string name="dms_error">Could not load conversations</string>
+    <string name="dms_empty">No conversations yet</string>
+    <string name="dms_no_messages">No messages yet</string>
+    <string name="dms_message_hint">Message…</string>
+    <string name="dms_members">%1$d members</string>
+    <string name="dms_direct">Direct message</string>
+    <string name="dms_group">Group chat</string>
+    <string name="dms_send_failed">Could not send the message</string>
     <string name="overview_see_all">See all</string>
     <string name="settings_widgets_section">Overview widgets</string>
     <string name="settings_widget_editor">Edit overview widgets</string>

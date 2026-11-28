@@ -1,0 +1,412 @@
+package com.edupage.api.modules
+
+import com.edupage.api.EdupageSession
+import com.edupage.api.exceptions.InsufficientPermissionsException
+import com.edupage.api.exceptions.MissingDataException
+import com.edupage.api.exceptions.NotLoggedInException
+import com.edupage.api.exceptions.RequestError
+import com.edupage.api.model.chats.Chat
+import com.edupage.api.model.chats.ChatAttachment
+import com.edupage.api.model.chats.ChatMessage
+import com.edupage.api.model.chats.ChatParticipant
+import com.edupage.api.model.chats.ChatSendResult
+import com.edupage.api.model.chats.ChatWindow
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.google.gson.stream.JsonReader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.FormBody
+import okhttp3.Request
+import java.io.StringReader
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+/** Token prefixes that describe a group of people rather than one person. */
+private val GROUP_TOKEN_PREFIXES = listOf(
+    "Plan",
+    "Trieda",
+    "StudTrieda",
+    "Triedny",
+    "Rodicko",
+    "Skupina",
+    "Kurz",
+    "Timeline",
+)
+
+private val CHAT_DATETIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
+private fun isGroupToken(token: String): Boolean =
+    token == "Ucitel*" || GROUP_TOKEN_PREFIXES.any(token::startsWith)
+
+/**
+ * EduPage direct messages and group chats, served by the `/chat/` endpoints.
+ *
+ * `ChatList` and `ChatWindow` answer with HTML that embeds a `var props = {...}`
+ * JSON blob; this module parses that blob instead of scraping the rendered rows.
+ * Sending uses the browser's data-sync endpoint (`/chat/slow?akcia=sync`).
+ */
+internal class Chats(private val session: EdupageSession) {
+
+    private fun host(): String = "https://${session.subdomain}.edupage.org"
+
+    private suspend fun postProps(url: String, form: Map<String, String> = emptyMap()): JsonObject =
+        withContext(Dispatchers.IO) {
+            val builder = FormBody.Builder()
+            form.forEach { (key, value) -> builder.add(key, value) }
+            val request = Request.Builder().url(url).post(builder.build()).build()
+            val response = session.httpClient.newCall(request).execute()
+            val body = response.body?.string().orEmpty()
+
+            if (response.code != 200) {
+                throw RequestError("Edupage returned an error: status=${response.code}")
+            }
+            if ("/login/" in response.request.url.toString()) {
+                throw NotLoggedInException("EduPage redirected the chat request to the login page.")
+            }
+            extractProps(body)
+        }
+
+    // ------------------------------------------------------------------ reading
+
+    suspend fun getChats(): List<Chat> {
+        if (!session.isLoggedIn) throw NotLoggedInException()
+        val props = postProps("${host()}/chat/?cmd=ChatList")
+        val dbi = props.objectOrNull("dbi")
+        if (dbi != null) session.chatDbi = dbi
+        return props.arrayOrNull("chats").objects().map { parseChat(it, dbi) }
+    }
+
+    suspend fun getChat(chatId: Int): ChatWindow {
+        if (!session.isLoggedIn) throw NotLoggedInException()
+        val props = postProps("${host()}/chat/?cmd=ChatWindow&chatid=$chatId")
+        val dbi = props.objectOrNull("dbi") ?: session.chatDbi
+
+        val chats = props.arrayOrNull("chats").objects()
+        val chat = chats.firstOrNull { it.int("chatid") == chatId }?.let { parseChat(it, dbi) }
+            ?: chats.firstOrNull()?.let { parseChat(it, dbi) }
+
+        val info = props.objectOrNull("info")
+        val participants = info?.objectOrNull("ucastnici")?.entrySet()
+            ?.mapNotNull { (token, value) ->
+                value.takeIf { it.isJsonObject }?.asJsonObject?.let { token to parseParticipant(token, it) }
+            }
+            ?.toMap()
+            .orEmpty()
+
+        val messages = parseMessages(props.get("messages"), participants)
+        val lastRead = props.objectOrNull("lastReadByUser")?.entrySet()
+            ?.associate { (token, value) -> token to value.stringOrNull()?.toDateTime() }
+            .orEmpty()
+
+        return ChatWindow(
+            chatId = chatId,
+            chat = chat,
+            participants = participants,
+            messages = messages,
+            lastRead = lastRead,
+            enabled = info?.bool("enabled") ?: true,
+        )
+    }
+
+    suspend fun getMessages(chatId: Int): List<ChatMessage> = getChat(chatId).messages
+
+    // ------------------------------------------------------------------ pictures
+
+    /** Profile picture URL of a subject group; null for DMs and groups without one. */
+    fun getGroupPicture(chat: Chat): String? = chat.pictureUrl
+
+    suspend fun getGroupPicture(chatId: Int): String? =
+        getChats().firstOrNull { it.chatId == chatId }?.pictureUrl
+
+    /** Downloads the group picture through the logged-in session (cookies included). */
+    suspend fun downloadGroupPicture(chat: Chat): ByteArray? = withContext(Dispatchers.IO) {
+        val url = chat.pictureUrl ?: return@withContext null
+        val request = Request.Builder().url(url).get().build()
+        val response = session.httpClient.newCall(request).execute()
+        if (response.code != 200) return@withContext null
+        response.body?.bytes()
+    }
+
+    // ------------------------------------------------------------------ sending
+
+    suspend fun sendMessage(chatId: Int, text: String): ChatSendResult {
+        if (!session.isLoggedIn) throw NotLoggedInException()
+        if (text.isBlank()) throw IllegalArgumentException("A chat message needs text")
+
+        val randid = UUID.randomUUID().toString().replace("-", "").take(20)
+        val key = "chatsprava_$randid"
+        val action = JsonObject().apply {
+            addProperty("type", "chatsprava")
+            addProperty("text", text)
+            addProperty("chatid", chatId)
+            addProperty("randid", randid)
+            addProperty("key", key)
+        }
+
+        val form = linkedMapOf(
+            "akcia" to "sync",
+            "openedChats" to "",
+            "uid" to (session.getUserId() ?: ownerId()),
+            "uidsgn" to uidsgn(),
+            "actions" to com.google.gson.JsonArray().apply { add(action) }.toString(),
+        )
+
+        val body = withContext(Dispatchers.IO) {
+            val builder = FormBody.Builder()
+            form.forEach { (k, v) -> builder.add(k, v) }
+            val request = Request.Builder()
+                .url("${host()}/chat/slow?cmd=ChatList&t=&e=${session.subdomain}")
+                .post(builder.build())
+                .build()
+            val response = session.httpClient.newCall(request).execute()
+            val responseBody = response.body?.string().orEmpty()
+            if (response.code != 200) {
+                throw RequestError("Edupage returned an error: status=${response.code}")
+            }
+            if ("/login/" in response.request.url.toString()) {
+                throw NotLoggedInException("EduPage redirected the chat request to the login page.")
+            }
+            responseBody
+        }
+
+        val payload = runCatching { JsonParser.parseString(body) }
+            .getOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: throw RequestError("EduPage returned invalid chat data")
+
+        if (payload.stringOrNull("status") == "insufficient_privileges") {
+            throw InsufficientPermissionsException("EduPage did not allow sending this chat message")
+        }
+
+        val results = payload.objectOrNull("actionsRes")
+        val accepted = results == null || results.has(key)
+        val result = results?.get(key)
+        val messageId = when {
+            result == null || result.isJsonNull -> null
+            result.isJsonObject -> listOf("spravaid", "id", "messageid")
+                .firstNotNullOfOrNull { result.asJsonObject.int(it) }
+            result.isJsonPrimitive -> result.asString.toIntOrNull()
+            else -> null
+        }
+
+        return ChatSendResult(actionKey = key, accepted = accepted, messageId = messageId)
+    }
+
+    private suspend fun ownerId(): String =
+        getChats().firstNotNullOfOrNull { it.ownerId }
+            ?: throw MissingDataException("Could not determine the logged-in user id")
+
+    /** Session signature required by the chat data-sync endpoint. */
+    private suspend fun uidsgn(): String {
+        session.chatUidsgn?.let { return it }
+        session.data?.stringOrNull("uidsgn")?.takeIf { it.isNotBlank() }?.let {
+            session.chatUidsgn = it
+            return it
+        }
+
+        val html = withContext(Dispatchers.IO) {
+            val request = Request.Builder().url("${host()}/user/").get().build()
+            val response = session.httpClient.newCall(request).execute()
+            if ("/login/" in response.request.url.toString()) {
+                throw NotLoggedInException("EduPage redirected the session request to the login page.")
+            }
+            response.body?.string().orEmpty()
+        }
+        val match = Regex("\"uidsgn\"\\s*:\\s*\"([0-9a-fA-F]+)\"").find(html)
+            ?: throw MissingDataException("Could not read the chat signature (uidsgn) from EduPage")
+        session.chatUidsgn = match.groupValues[1]
+        return match.groupValues[1]
+    }
+
+    // ------------------------------------------------------------------ parsing
+
+    private fun extractProps(html: String): JsonObject {
+        val match = Regex("var\\s+props\\s*=").find(html)
+            ?: throw MissingDataException("EduPage did not return the chat data blob (var props)")
+        val start = html.indexOf('{', match.range.last + 1)
+        if (start < 0) throw MissingDataException("Malformed chat data blob")
+        return runCatching {
+            val reader = JsonReader(StringReader(html.substring(start))).apply { isLenient = true }
+            JsonParser.parseReader(reader).takeIf { it.isJsonObject }?.asJsonObject
+        }.getOrNull() ?: throw MissingDataException("Invalid chat data blob")
+    }
+
+    private fun parseChat(row: JsonObject, dbi: JsonObject?): Chat {
+        val ucastnici = row.stringOrNull("ucastnici").orEmpty().trim()
+        val participantIds = ucastnici.split("+").filter { it.isNotEmpty() }
+        val isDirect = participantIds.size == 2 && participantIds.none(::isGroupToken)
+
+        var pictureUrl: String? = null
+        if (dbi != null) {
+            for (token in participantIds) {
+                if (!token.startsWith("Plan")) continue
+                val group = dbi.objectOrNull("groupsubjects")?.objectOrNull(token.substring(4))
+                val img = group?.stringOrNull("img")
+                if (!img.isNullOrBlank()) {
+                    pictureUrl = staticUrl(img)
+                    break
+                }
+            }
+        }
+
+        return Chat(
+            chatId = row.int("chatid") ?: 0,
+            name = row.stringOrNull("name") ?: row.stringOrNull("nazov"),
+            ucastnici = ucastnici,
+            participantIds = participantIds,
+            lastMessageAt = row.stringOrNull("posledna_sprava")?.toDateTime(),
+            lastMessageText = row.stringOrNull("posledna_sprava_text"),
+            unreadCount = row.int("pocet_novych") ?: 0,
+            isDirect = isDirect,
+            isGroup = !isDirect,
+            pictureUrl = pictureUrl,
+            closeable = row.bool("closeable") ?: true,
+            enabled = row.bool("disabled") != true,
+            ownerId = row.stringOrNull("userid"),
+        )
+    }
+
+    private fun parseParticipant(userId: String, row: JsonObject) = ChatParticipant(
+        userId = userId,
+        firstName = row.stringOrNull("firstname"),
+        lastName = row.stringOrNull("lastname"),
+        email = row.stringOrNull("email"),
+    )
+
+    private fun parseMessages(
+        container: JsonElement?,
+        participants: Map<String, ChatParticipant>,
+    ): List<ChatMessage> {
+        val rows = when {
+            container == null || container.isJsonNull -> emptyList()
+            container.isJsonArray -> container.asJsonArray.objects()
+            container.isJsonObject -> container.asJsonObject.entrySet().mapNotNull { it.value.asObjectOrNull() }
+            else -> emptyList()
+        }
+
+        return rows.mapNotNull { row ->
+            val senderId = row.stringOrNull("userid").orEmpty()
+            val timestamp = (row.stringOrNull("cas") ?: row.stringOrNull("timestamp"))?.toDateTime()
+            ChatMessage(
+                messageId = row.int("spravaid"),
+                chatId = row.int("chatid"),
+                senderId = senderId,
+                text = row.stringOrNull("data").orEmpty(),
+                timestamp = timestamp,
+                attachments = parseAttachments(row.get("moredata")),
+                senderName = participants[senderId]?.name?.takeIf { it.isNotBlank() },
+            )
+        }.sortedWith(
+            compareBy<ChatMessage>({ it.timestamp == null }, { it.timestamp }, { it.messageId ?: 0 }),
+        )
+    }
+
+    private fun parseAttachments(element: JsonElement?): List<ChatAttachment> {
+        val container = when {
+            element == null || element.isJsonNull -> return emptyList()
+            element.isJsonObject -> element.asJsonObject
+            element.isJsonPrimitive -> runCatching {
+                JsonParser.parseString(element.asString)
+            }.getOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+                ?: return emptyList()
+            else -> return emptyList()
+        }
+
+        val entries = container.get("attachements") ?: container.get("attachments")
+            ?: return emptyList()
+
+        return when {
+            entries.isJsonArray -> entries.asJsonArray.mapNotNull { item ->
+                val obj = item.asObjectOrNull() ?: return@mapNotNull null
+                val src = obj.stringOrNull("src") ?: obj.stringOrNull("file")
+                    ?: return@mapNotNull null
+                ChatAttachment(
+                    src = src,
+                    name = obj.stringOrNull("name"),
+                    width = obj.int("img_width"),
+                    height = obj.int("img_height"),
+                )
+            }
+            entries.isJsonObject -> entries.asJsonObject.entrySet().mapNotNull { (src, value) ->
+                if (src.isBlank()) return@mapNotNull null
+                ChatAttachment(src = src, name = value.stringOrNull())
+            }
+            else -> emptyList()
+        }
+    }
+
+    // ------------------------------------------------------------------ URLs
+
+    private fun schoolUrl(url: String): String = when {
+        url.startsWith("http://") || url.startsWith("https://") -> url
+        url.startsWith("//") -> "https:$url"
+        url.startsWith("/") -> "${host()}$url"
+        else -> "${host()}/$url"
+    }
+
+    /** Resolve an `img` field the same way EduPage's `staticUrl` does. */
+    private fun staticUrl(url: String): String = when {
+        url.startsWith("http://") || url.startsWith("https://") -> url
+        url.startsWith("//") -> "https:$url"
+        url.startsWith("/") && !url.startsWith("/elearn/") &&
+            !url.startsWith("/files/") && !url.startsWith("/photos/") ->
+            "https://static.edupage.org$url"
+        else -> schoolUrl(url)
+    }
+}
+
+// ---------------------------------------------------------------------- helpers
+
+private fun JsonArray?.objects(): List<JsonObject> =
+    this?.mapNotNull { it.asObjectOrNull() }.orEmpty()
+
+private fun JsonElement.asObjectOrNull(): JsonObject? =
+    takeIf { it.isJsonObject }?.asJsonObject
+
+private fun JsonObject.stringOrNull(key: String): String? {
+    val element = get(key) ?: return null
+    if (element.isJsonNull) return null
+    return runCatching { element.asString }.getOrNull()
+}
+
+private fun JsonElement.stringOrNull(): String? {
+    if (isJsonNull) return null
+    return runCatching { asString }.getOrNull()
+}
+
+private fun JsonObject.int(key: String): Int? {
+    val element = get(key) ?: return null
+    if (element.isJsonNull) return null
+    if (element.isJsonPrimitive) {
+        return runCatching { element.asInt }.getOrNull()
+            ?: runCatching { element.asString.toIntOrNull() }.getOrNull()
+    }
+    return null
+}
+
+private fun JsonObject.bool(key: String): Boolean? {
+    val element = get(key) ?: return null
+    if (element.isJsonNull) return null
+    return runCatching { element.asBoolean }.getOrNull()
+}
+
+private fun JsonObject.arrayOrNull(name: String): JsonArray? {
+    val element = get(name) ?: return null
+    return if (element.isJsonArray) element.asJsonArray else null
+}
+
+private fun JsonObject.objectOrNull(name: String): JsonObject? {
+    val element = get(name) ?: return null
+    return if (element.isJsonObject) element.asJsonObject else null
+}
+
+private fun String.toDateTime(): LocalDateTime? {
+    if (isBlank()) return null
+    val trimmed = trim()
+    return runCatching { LocalDateTime.parse(trimmed, CHAT_DATETIME) }
+        .getOrNull()
+        ?: runCatching { LocalDateTime.parse(trimmed.take(19), CHAT_DATETIME) }.getOrNull()
+}

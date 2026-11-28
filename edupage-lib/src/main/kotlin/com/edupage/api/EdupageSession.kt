@@ -24,6 +24,12 @@ class EdupageSession(timeoutSeconds: Long = 15L) {
 
     var data: JsonObject? = null
 
+    /** Chat tables from `ChatList`, reused by `ChatWindow` to resolve group pictures. */
+    internal var chatDbi: JsonObject? = null
+
+    /** Cached `uidsgn` signature required when sending chat messages. */
+    internal var chatUidsgn: String? = null
+
     var isLoggedIn: Boolean = false
     var subdomain: String? = null
     var gsecHash: String? = null
