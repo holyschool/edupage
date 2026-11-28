@@ -21,16 +21,20 @@ import com.edupage.api.model.chats.ChatWindow
 import com.edupage.api.model.people.EduAccount
 import com.edupage.api.model.people.EduAccountType
 import com.wiffles.edupage.R
+import com.wiffles.edupage.data.DmIconCache
 import com.wiffles.edupage.ui.util.loadErrorMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDateTime
 import javax.inject.Inject
@@ -97,6 +101,7 @@ data class DmCreateState(
 class DmsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val edupage: Edupage,
+    private val iconCache: DmIconCache,
 ) : ViewModel() {
 
     companion object {
@@ -104,6 +109,15 @@ class DmsViewModel @Inject constructor(
 
         /** Matches the roughly four-month step EduPage's web client uses per older page. */
         private const val OLDER_HISTORY_WINDOW_DAYS = 124L
+
+        /** Group avatars render at 36–44 dp, so decoding to this size keeps memory tiny. */
+        private const val AVATAR_TARGET_PX = 192
+
+        /** How many group icons to fetch in parallel when warming the cache. */
+        private const val PREFETCH_BATCH = 3
+
+        /** Upper bound on decoded avatars kept in memory. */
+        private const val MAX_PICTURES = 64
     }
 
     private val _listState = MutableStateFlow<DmListState>(DmListState.Loading)
@@ -131,8 +145,15 @@ class DmsViewModel @Inject constructor(
     private var sendJob: Job? = null
     private var peopleJob: Job? = null
     private var createJob: Job? = null
+    private var iconJob: Job? = null
 
-    private val pictureCache = mutableMapOf<Int, ImageBitmap?>()
+    /**
+     * Decoded group pictures, keyed by chat id and picture URL so a new image replaces the old.
+     * Access-ordered and bounded: avatars are cheap to decode from the disk cache again.
+     */
+    private val pictureCache = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > MAX_PICTURES
+    }
 
     /** Called when the overlay opens; keeps the previous list visible while refreshing. */
     fun onScreenVisible() {
@@ -151,6 +172,7 @@ class DmsViewModel @Inject constructor(
             runCatching { edupage.getChats() }
                 .onSuccess { chats ->
                     _listState.value = DmListState.Success(chats.sortedByDescending { it.lastMessageAt })
+                    prefetchGroupIcons(chats)
                 }
                 .onFailure { error ->
                     _listState.value = if (current is DmListState.Success) {
@@ -442,19 +464,61 @@ class DmsViewModel @Inject constructor(
         }
     }
 
-    /** Group pictures are downloaded once per chat and cached for the session. */
+    /**
+     * Returns a group's picture, reading the on-disk cache first so the avatar appears
+     * immediately on the next launch. Only successful decodes are kept in memory: a failed
+     * download must not hide the group behind the initials badge until the process dies.
+     */
     suspend fun groupPicture(chat: Chat): ImageBitmap? {
-        if (pictureCache.containsKey(chat.chatId)) return pictureCache[chat.chatId]
-        if (chat.pictureUrl == null) {
-            pictureCache[chat.chatId] = null
-            return null
+        val url = chat.pictureUrl ?: return null
+        val key = pictureKey(chat.chatId, url)
+        pictureCache[key]?.let { return it }
+
+        val bitmap = withContext(Dispatchers.IO) {
+            val bytes = iconCache.read(chat.chatId, url)
+                ?: runCatching { edupage.downloadChatGroupPicture(chat) }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.also { iconCache.write(chat.chatId, url, it) }
+            bytes?.let(::decodeAvatar)
         }
-        val bytes = runCatching { edupage.downloadChatGroupPicture(chat) }.getOrNull()
-        val bitmap = bytes?.let {
-            BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap()
-        }
-        pictureCache[chat.chatId] = bitmap
+        if (bitmap != null) pictureCache[key] = bitmap
         return bitmap
+    }
+
+    /** Fills the disk cache for group avatars that were never shown, three downloads at a time. */
+    private fun prefetchGroupIcons(chats: List<Chat>) {
+        val missing = chats.mapNotNull { chat ->
+            val url = chat.pictureUrl ?: return@mapNotNull null
+            if (chat.isGroup && !iconCache.contains(chat.chatId, url)) chat to url else null
+        }
+        if (missing.isEmpty() || iconJob?.isActive == true) return
+
+        iconJob = viewModelScope.launch {
+            missing.chunked(PREFETCH_BATCH).forEach { batch ->
+                batch.map { (chat, url) ->
+                    async {
+                        runCatching { edupage.downloadChatGroupPicture(chat) }
+                            .getOrNull()
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.let { bytes -> iconCache.write(chat.chatId, url, bytes) }
+                    }
+                }.awaitAll()
+            }
+        }
+    }
+
+    private fun pictureKey(chatId: Int, url: String): String = "$chatId:${url.hashCode()}"
+
+    private fun decodeAvatar(bytes: ByteArray): ImageBitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+
+        var sample = 1
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (longest / (sample * 2) >= AVATAR_TARGET_PX) sample *= 2
+
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
     }
 
     // ------------------------------------------------------------------ helpers
