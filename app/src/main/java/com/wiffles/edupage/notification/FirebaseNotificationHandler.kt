@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.wiffles.edupage.R
+import com.wiffles.edupage.util.cleanEdupageMentions
 
 object FirebaseNotificationHandler {
 
@@ -23,23 +24,30 @@ object FirebaseNotificationHandler {
         val isImportant = data["important"] == "1" || data["important"] == "true" ||
             data["receipt"] == "1" || data["isImportant"] == "1"
 
-        val resolvedTitle = if (isImportant) {
-            data["sender"]?.takeIf { it.isNotBlank() }
-                ?.let { context.getString(R.string.notif_important_title_sender, it) }
-                ?: context.getString(R.string.notif_important_title)
-        } else {
-            title?.takeIf { it.isNotBlank() }
-                ?: data["title"]?.takeIf { it.isNotBlank() }
-                ?: defaultTitle(context, type, data)
-        }
-        val resolvedBody = if (isImportant) {
-            context.getString(R.string.notif_important_body)
-        } else {
-            body?.takeIf { it.isNotBlank() }
-                ?: data["body"]?.takeIf { it.isNotBlank() }
-                ?: defaultBody(context, type, data)
-        }
-        val timelineId = if (isImportant) -1 else data["timelineId"]?.toIntOrNull() ?: -1
+        val resolvedTitle = (
+            if (isImportant) {
+                data["sender"]?.takeIf { it.isNotBlank() }
+                    ?.let { context.getString(R.string.notif_important_title_sender, it) }
+                    ?: context.getString(R.string.notif_important_title)
+            } else {
+                title?.takeIf { it.isNotBlank() }
+                    ?: data["title"]?.takeIf { it.isNotBlank() }
+                    ?: defaultTitle(context, type, data)
+            }
+            ).cleanEdupageMentions().ifBlank { defaultTitle(context, type, data).cleanEdupageMentions() }
+        val resolvedBody = (
+            if (isImportant) {
+                context.getString(R.string.notif_important_body)
+            } else {
+                body?.takeIf { it.isNotBlank() }
+                    ?: data["body"]?.takeIf { it.isNotBlank() }
+                    ?: defaultBody(context, type, data)
+            }
+            ).cleanEdupageMentions().ifBlank { defaultBody(context, type, data).cleanEdupageMentions() }
+        // Keep the real id so a tap can deep-link to the message. The safeguard is
+        // that important notifications never get a mark-as-read action or delete
+        // intent: a tap only opens the consent sheet in the app.
+        val timelineId = data["timelineId"]?.toIntOrNull() ?: -1
 
         val tapIntent = when (type) {
             "grade" -> DeepLinkHelper.createGradesIntent(context, resolvedTitle, resolvedBody, timelineId)
@@ -47,7 +55,19 @@ object FirebaseNotificationHandler {
             else -> DeepLinkHelper.createMessagesIntent(context, resolvedTitle, resolvedBody, timelineId)
         }
 
-        val notificationId = if (timelineId > 0) timelineId else (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+        // The backend sends one push per event with a namespaced notifKey
+        // ("message:123", "grade:45", "chat:9"), so every event gets its own
+        // notification slot and different types can never collide. Older
+        // payloads fall back to timelineId, then to a time-based id.
+        val notifKey = data["notifKey"]?.takeIf { it.isNotBlank() }
+        val explicitNotifId = data["notifId"]?.toLongOrNull()?.takeIf { it > 0L }
+        val notificationId = when {
+            notifKey != null -> notifKey.hashCode()
+            explicitNotifId != null ->
+                (explicitNotifId % Int.MAX_VALUE).toInt().let { if (it == 0) 1 else it }
+            timelineId > 0 -> timelineId
+            else -> (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+        }
         val markPending = createMarkReadPendingIntent(context, timelineId, notificationId, channel)
 
         val builder = NotificationCompat.Builder(context, channel)
@@ -61,7 +81,7 @@ object FirebaseNotificationHandler {
             .setGroup(channel)
 
         // Important messages: no "mark as read" action so opening them is a deliberate act.
-        if (timelineId > 0) {
+        if (!isImportant && timelineId > 0) {
             builder
                 .addAction(
                     NotificationType.iconFor(type),
@@ -159,6 +179,12 @@ object FirebaseNotificationHandler {
             "notification" -> if (sender != null) {
                 context.getString(R.string.notif_notification_title, sender)
             } else context.getString(R.string.notif_notification_title, "")
+            "chat" -> {
+                val name = (data["chatName"] ?: sender)
+                    ?.cleanEdupageMentions()
+                    ?.takeIf { it.isNotBlank() }
+                name ?: context.getString(R.string.dms_direct)
+            }
             else -> context.getString(R.string.notif_message_title_multiple)
         }
     }
@@ -175,6 +201,8 @@ object FirebaseNotificationHandler {
                 if (count > 1) context.getString(R.string.notif_substitution_multiple, count)
                 else context.getString(R.string.notif_substitution_new)
             }
+            "chat" -> data["chatName"]?.cleanEdupageMentions()?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.notif_message_no_preview)
             else -> {
                 if (count > 1) context.getString(R.string.notif_message_multiple, count)
                 else context.getString(R.string.notif_message_no_preview)

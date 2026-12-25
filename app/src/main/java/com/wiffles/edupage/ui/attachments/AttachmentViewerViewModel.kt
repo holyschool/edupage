@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.edupage.api.Edupage
 import com.edupage.api.model.MessageAttachment
+import com.edupage.api.model.chats.ChatAttachment
 import com.wiffles.edupage.R
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -22,6 +23,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
+
+private val IMAGE_EXTENSIONS =
+    setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif")
+
+/** Best-effort display name for a chat attachment (chat files often have no explicit name). */
+fun chatAttachmentName(attachment: ChatAttachment): String =
+    attachment.name?.takeIf { it.isNotBlank() }
+        ?: attachment.src.substringAfterLast('/').substringBefore('?').ifBlank { "attachment" }
+
+/** True when a chat attachment can be previewed as an image inside the app. */
+fun isImageChatAttachment(attachment: ChatAttachment): Boolean {
+    val ext = chatAttachmentName(attachment).substringAfterLast('.', "").lowercase()
+    return ext in IMAGE_EXTENSIONS || (attachment.width != null && attachment.height != null)
+}
 
 /** How an attachment can be rendered inside the app. */
 enum class AttachmentKind { IMAGE, PDF, TEXT, OTHER }
@@ -48,28 +63,22 @@ class AttachmentViewerViewModel @Inject constructor(
     private val _state = MutableStateFlow<AttachmentViewState>(AttachmentViewState.Idle)
     val state: StateFlow<AttachmentViewState> = _state.asStateFlow()
 
-    private var loadedUrl: String? = null
+    private var loadedKey: String? = null
 
     /** Downloads [attachment] (once per URL) and prepares it for in-app preview. */
     fun load(attachment: MessageAttachment) {
-        if (loadedUrl == attachment.url && _state.value is AttachmentViewState.Ready) return
-        loadedUrl = attachment.url
+        val key = "cloud:${attachment.url}"
+        if (loadedKey == key && _state.value is AttachmentViewState.Ready) return
+        loadedKey = key
         viewModelScope.launch {
             _state.value = AttachmentViewState.Loading
             try {
+                val name = attachment.name.ifBlank { "attachment" }
                 val file = withContext(Dispatchers.IO) {
                     val dir = File(context.cacheDir, "attachments").apply { mkdirs() }
-                    val safeName = sanitize(attachment.name.ifBlank { "attachment" })
-                    edupage.cloudDownload(attachment.url, File(dir, safeName))
+                    edupage.cloudDownload(attachment.url, File(dir, sanitize(name)))
                 }
-                if (file.length() == 0L) {
-                    throw RuntimeException("empty file")
-                }
-                _state.value = AttachmentViewState.Ready(
-                    file = file,
-                    kind = kindOf(attachment.name, file),
-                    name = attachment.name.ifBlank { file.name },
-                )
+                ready(file, attachment.name.ifBlank { file.name })
             } catch (e: Exception) {
                 Log.e(TAG, "download failed for ${attachment.url}: ${e.message}", e)
                 _state.value = AttachmentViewState.Error(
@@ -79,8 +88,53 @@ class AttachmentViewerViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Downloads a chat attachment through the chat session and prepares it for in-app
+     * preview. Chat files live behind a different endpoint than cloud messages, so they
+     * cannot go through [load].
+     */
+    fun loadChatAttachment(attachment: ChatAttachment) {
+        val key = "chat:${attachment.src}"
+        if (loadedKey == key && _state.value is AttachmentViewState.Ready) return
+        loadedKey = key
+        val name = chatAttachmentName(attachment)
+        viewModelScope.launch {
+            _state.value = AttachmentViewState.Loading
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    val dir = File(context.cacheDir, "chat_attachments").apply { mkdirs() }
+                    val destination = File(
+                        dir,
+                        "${attachment.src.hashCode().toUInt().toString(16)}-${sanitize(name)}",
+                    )
+                    if (destination.length() == 0L) {
+                        val bytes = edupage.downloadChatAttachment(attachment.src)
+                            ?: throw IllegalStateException("empty attachment")
+                        destination.writeBytes(bytes)
+                    }
+                    destination
+                }
+                ready(file, name)
+            } catch (e: Exception) {
+                Log.e(TAG, "chat download failed for ${attachment.src}: ${e.message}", e)
+                _state.value = AttachmentViewState.Error(
+                    context.getString(R.string.attachment_download_failed),
+                )
+            }
+        }
+    }
+
+    private fun ready(file: File, name: String) {
+        if (file.length() == 0L) throw RuntimeException("empty file")
+        _state.value = AttachmentViewState.Ready(
+            file = file,
+            kind = kindOf(name, file),
+            name = name,
+        )
+    }
+
     fun reset() {
-        loadedUrl = null
+        loadedKey = null
         _state.value = AttachmentViewState.Idle
     }
 
@@ -111,7 +165,7 @@ class AttachmentViewerViewModel @Inject constructor(
     private fun kindOf(name: String, file: File): AttachmentKind {
         val ext = (name.substringAfterLast('.', "") .ifBlank { file.extension }).lowercase()
         return when (ext) {
-            "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif" -> AttachmentKind.IMAGE
+            in IMAGE_EXTENSIONS -> AttachmentKind.IMAGE
             "pdf" -> AttachmentKind.PDF
             "txt", "csv", "json", "xml", "log", "md", "yml", "yaml", "html", "htm",
             "ini", "properties" -> AttachmentKind.TEXT

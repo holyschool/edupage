@@ -20,7 +20,9 @@ import com.wiffles.edupage.data.HapticIntensity
 import com.wiffles.edupage.data.LessonGrouping
 import com.wiffles.edupage.data.MotionBlurScope
 import com.wiffles.edupage.data.MotionBlurStrength
+import com.wiffles.edupage.data.OverviewQuickAction
 import com.wiffles.edupage.data.CredentialStore
+import com.wiffles.edupage.data.CurriculumCache
 import com.wiffles.edupage.data.DarkModePreference
 import com.wiffles.edupage.data.DataExporter
 import com.wiffles.edupage.data.LockStore
@@ -70,6 +72,7 @@ class SettingsViewModel @Inject constructor(
     private val gradesCache: GradesCache,
     private val timelineCache: TimelineCache,
     private val mealsCache: MealsCache,
+    private val curriculumCache: CurriculumCache,
     private val subjectStyleStore: SubjectStyleStore,
     private val backendRegistrationManager: BackendRegistrationManager,
     private val backendSecurityManager: BackendSecurityManager,
@@ -361,6 +364,9 @@ class SettingsViewModel @Inject constructor(
     private val _notifSubstitutionsEnabled = MutableStateFlow(appPreferences.notifSubstitutionsEnabled)
     val notifSubstitutionsEnabled: StateFlow<Boolean> = _notifSubstitutionsEnabled.asStateFlow()
 
+    private val _notifChatsEnabled = MutableStateFlow(appPreferences.notifChatsEnabled)
+    val notifChatsEnabled: StateFlow<Boolean> = _notifChatsEnabled.asStateFlow()
+
     private val _notifCheckIntervalMinutes = MutableStateFlow(appPreferences.notifCheckIntervalMinutes)
     val notifCheckIntervalMinutes: StateFlow<Int> = _notifCheckIntervalMinutes.asStateFlow()
 
@@ -378,6 +384,9 @@ class SettingsViewModel @Inject constructor(
 
     private val _forceHighRefreshRate = MutableStateFlow(appPreferences.forceHighRefreshRate)
     val forceHighRefreshRate: StateFlow<Boolean> = _forceHighRefreshRate.asStateFlow()
+
+    private val _overviewQuickActions = MutableStateFlow(appPreferences.overviewQuickActions)
+    val overviewQuickActions: StateFlow<Set<OverviewQuickAction>> = _overviewQuickActions.asStateFlow()
 
     val lockEnabled: StateFlow<Boolean> = lockStore.isEnabledFlow
     val isBiometricEnabled: StateFlow<Boolean> = lockStore.isBiometricEnabledFlow
@@ -511,6 +520,7 @@ class SettingsViewModel @Inject constructor(
         timelineCache.clear()
         timetableCache.clear()
         mealsCache.clear()
+        curriculumCache.clear()
         appPreferences.clearNotifiedIds()
         appPreferences.lastDataWarmMs = 0L
         loadChildren()
@@ -704,6 +714,13 @@ class SettingsViewModel @Inject constructor(
         _forceHighRefreshRate.value = value
     }
 
+    fun setQuickActionEnabled(action: OverviewQuickAction, enabled: Boolean) {
+        val next = _overviewQuickActions.value.toMutableSet()
+        if (enabled) next.add(action) else next.remove(action)
+        appPreferences.overviewQuickActions = next
+        _overviewQuickActions.value = next
+    }
+
     fun setDefaultTab(value: Int) {
         val clamped = value.coerceIn(0, 4)
         appPreferences.defaultTab = clamped
@@ -722,6 +739,7 @@ class SettingsViewModel @Inject constructor(
             gradesCache.clear()
             timelineCache.clear()
             mealsCache.clear()
+            curriculumCache.clear()
             appPreferences.lastDataWarmMs = 0L
             Log.i(TAG, "Cleared timetable/grades/timeline/meals caches")
         }
@@ -853,6 +871,12 @@ class SettingsViewModel @Inject constructor(
     fun setNotifSubstitutionsEnabled(value: Boolean) {
         appPreferences.notifSubstitutionsEnabled = value
         _notifSubstitutionsEnabled.value = value
+        syncPushRegistration()
+    }
+
+    fun setNotifChatsEnabled(value: Boolean) {
+        appPreferences.notifChatsEnabled = value
+        _notifChatsEnabled.value = value
         syncPushRegistration()
     }
 
@@ -1014,6 +1038,7 @@ class SettingsViewModel @Inject constructor(
             gradesCache.clear()
             timelineCache.clear()
             mealsCache.clear()
+            curriculumCache.clear()
             appPreferences.lastDataWarmMs = 0L
         }
         edupage.session.cookieJar.clear()

@@ -4,6 +4,7 @@ import com.edupage.api.EdupageSession
 import com.edupage.api.exceptions.MissingDataException
 import com.edupage.api.exceptions.NotLoggedInException
 import com.edupage.api.model.Absence
+import com.edupage.api.model.AbsenceNote
 import com.edupage.api.model.AbsenceStatus
 import com.edupage.api.model.TimelineEvent
 import com.google.gson.JsonObject
@@ -106,15 +107,73 @@ internal class Attendance(private val session: EdupageSession) {
                 timelineId = date.toEpochDay().toInt(),
                 status = if (unexcused > 0) AbsenceStatus.UNEXCUSED else AbsenceStatus.EXCUSED,
                 date = date.atStartOfDay(),
-                lessonInfo = null,
-                text = null,
-                excuseReason = null,
+                lessonInfo = stats.stringOrNull("lessonInfo")
+                    ?: stats.stringOrNull("lessons")
+                    ?: stats.stringOrNull("info"),
+                text = stats.stringOrNull("text"),
+                excuseReason = stats.stringOrNull("reason")
+                    ?: stats.stringOrNull("excuse"),
                 absentLessons = absent,
                 excusedLessons = excused,
                 unexcusedLessons = unexcused,
             )
         }.sortedByDescending { it.date }
     }
+
+    /**
+     * Read the absence notes / written excuses from the timeline. They are not part of the
+     * aggregated attendance page, so this is a separate read of [dateFrom]..now.
+     */
+    suspend fun getAbsenceNotes(dateFrom: LocalDate): List<AbsenceNote> = withContext(Dispatchers.IO) {
+        if (!session.isLoggedIn) throw NotLoggedInException()
+        Timeline(session)
+            .getTimelineHistory(dateFrom)
+            .asSequence()
+            .filter { it.type?.trim()?.lowercase() in ABSENCE_TYPES }
+            .mapNotNull { parseNote(it) }
+            .sortedByDescending { it.date }
+            .toList()
+    }
+
+    private fun parseNote(event: TimelineEvent): AbsenceNote? {
+        val data = event.additionalData
+        val rawType = event.type?.trim()?.lowercase()
+        val status = if (rawType?.startsWith("ospravedlnenka") == true || rawType == "absence_note") {
+            AbsenceStatus.EXCUSED
+        } else {
+            AbsenceStatus.UNEXCUSED
+        }
+
+        var reason = data?.stringOrNull("title")
+            ?: data?.stringOrNull("nazov")
+            ?: data?.stringOrNull("reason")
+            ?: data?.stringOrNull("dovod")
+            ?: data?.stringOrNull("excuse")
+            ?: data?.stringOrNull("ospravedlnenie")
+        var text = data?.stringOrNull("messageContent") ?: event.text?.stripHtml()
+        if (reason.isNullOrBlank() && !text.isNullOrBlank()) reason = text
+        if (text.isNullOrBlank() && !reason.isNullOrBlank()) text = reason
+        if (text.isNullOrBlank() && reason.isNullOrBlank()) return null
+
+        return AbsenceNote(
+            noteId = event.timelineId,
+            status = status,
+            date = event.eventTime ?: event.timestamp,
+            text = text?.takeIf { it.isNotBlank() },
+            reason = reason?.takeIf { it.isNotBlank() },
+            rawType = event.type,
+            authorName = event.authorName?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private fun String.stripHtml(): String =
+        replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+            .replace(Regex("<[^>]*>"), "")
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .trim()
 
     private fun parseAttendancePayload(html: String): JsonObject {
         val marker = "ASC.requireAsync(\"/dashboard/dochadzka.js#initZiak\").then"
@@ -168,5 +227,11 @@ internal class Attendance(private val session: EdupageSession) {
         val value = get(name) ?: return 0
         if (!value.isJsonPrimitive || !value.asJsonPrimitive.isNumber) return 0
         return value.asDouble.toInt()
+    }
+
+    private fun JsonObject.stringOrNull(name: String): String? {
+        val value = get(name) ?: return null
+        if (value.isJsonNull || !value.isJsonPrimitive) return null
+        return value.asString.trim().takeIf { it.isNotEmpty() }
     }
 }

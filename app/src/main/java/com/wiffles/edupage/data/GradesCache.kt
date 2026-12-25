@@ -33,6 +33,7 @@ private data class CachedGrade(
     val verbal: Boolean,
     val percent: Double?,
     val classGradeAvg: Double?,
+    val gradeType: Int? = null,
 )
 
 private data class GradesCacheFile(
@@ -79,6 +80,7 @@ class GradesCache @Inject constructor(
                 verbal        = g.verbal,
                 percent       = g.percent,
                 classGradeAvg = g.classGradeAvg,
+                gradeType     = g.gradeType,
             )
         }
         val cacheFile = GradesCacheFile(
@@ -185,6 +187,7 @@ class GradesCache @Inject constructor(
             verbal        = verbal,
             percent       = percent,
             classGradeAvg = classGradeAvg,
+            gradeType     = gradeType,
         )
     }
 

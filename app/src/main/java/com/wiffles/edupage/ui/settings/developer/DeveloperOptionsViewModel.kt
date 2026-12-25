@@ -16,6 +16,7 @@ import com.wiffles.edupage.data.AccountProfileStore
 import com.wiffles.edupage.data.AppPreferences
 import com.wiffles.edupage.data.GradesCache
 import com.wiffles.edupage.data.MealsCache
+import com.wiffles.edupage.data.CurriculumCache
 import com.wiffles.edupage.data.TimetableCache
 import com.wiffles.edupage.data.TimelineCache
 import com.wiffles.edupage.notification.DeepLinkHelper
@@ -44,6 +45,7 @@ class DeveloperOptionsViewModel @Inject constructor(
     private val gradesCache: GradesCache,
     private val timelineCache: TimelineCache,
     private val mealsCache: MealsCache,
+    private val curriculumCache: CurriculumCache,
 ) : ViewModel() {
 
     private val _lastFetchTime = MutableStateFlow(formatTimestamp(appPreferences.lastNotificationFetchTimestamp))
@@ -268,6 +270,7 @@ class DeveloperOptionsViewModel @Inject constructor(
         gradesCache.clear()
         timelineCache.clear()
         mealsCache.clear()
+        curriculumCache.clear()
         appPreferences.lastDataWarmMs = 0L
     }
 

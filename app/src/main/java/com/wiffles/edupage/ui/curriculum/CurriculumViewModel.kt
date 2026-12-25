@@ -45,6 +45,7 @@ sealed interface PlanDetailUiState {
     data class Success(
         val plan: CurriculumPlan,
         val fromCache: Boolean = false,
+        val isRefreshing: Boolean = false,
     ) : PlanDetailUiState
 }
 
@@ -123,7 +124,7 @@ class CurriculumViewModel @Inject constructor(
         _materialFiles.value = emptyMap()
         _materialFilesLoading.value = emptySet()
         _planDetail.value = if (cached != null) {
-            PlanDetailUiState.Success(cached, fromCache = true)
+            PlanDetailUiState.Success(cached, fromCache = true, isRefreshing = true)
         } else {
             PlanDetailUiState.Loading
         }
@@ -142,6 +143,8 @@ class CurriculumViewModel @Inject constructor(
                         _planDetail.value = PlanDetailUiState.Error(
                             context.getString(R.string.curriculum_error_loading),
                         )
+                    } else {
+                        _planDetail.value = PlanDetailUiState.Success(cached, fromCache = true)
                     }
                 } else {
                     cache.savePlan(detail)
@@ -155,6 +158,8 @@ class CurriculumViewModel @Inject constructor(
                         if (e.isNetworkError()) context.getString(R.string.network_error)
                         else e.message ?: context.getString(R.string.curriculum_error_loading),
                     )
+                } else {
+                    _planDetail.value = PlanDetailUiState.Success(cached, fromCache = true)
                 }
             }
         }

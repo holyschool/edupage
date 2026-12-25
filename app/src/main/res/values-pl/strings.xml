@@ -81,7 +81,6 @@
     <string name="grades_mark_all_read">Oznacz wszystkie jako przeczytane</string>
     <string name="grades_predict_button">Przewidź średnią</string>
     <string name="grades_predict_title">Prognoza ocen</string>
-    <string name="grades_predict_subject">Przedmiot</string>
     <string name="grades_predict_pick_subject">Wybierz przedmiot</string>
     <string name="grades_predict_existing">Istniejące oceny</string>
     <string name="grades_predict_no_subject_grades">Brak ocen z tego przedmiotu</string>
@@ -89,11 +88,10 @@
     <string name="grades_predict_add_virtual">Dodaj wirtualną ocenę</string>
     <string name="grades_predict_value">Ocena</string>
     <string name="grades_predict_weight">Waga</string>
-    <string name="grades_predict_show_all">Pokaż wszystkie oceny (%d)</string>
-    <string name="grades_predict_show_less">Pokaż mniej</string>
-    <string name="grades_predict_current">Obecna średnia</string>
     <string name="grades_predict_predicted">Przewidywana średnia</string>
-    <string name="grades_predict_note">Wirtualne oceny nie są zapisywane.</string>
+    <string name="grades_predict_reset">Resetuj</string>
+    <string name="grades_predict_excluded">Pominięte</string>
+    <string name="grades_predict_not_counted">Nie liczy się</string>
 
     <string name="messages_title">Wiadomości</string>
     <string name="messages_error_failed_to_load">Nie udało się wczytać wiadomości</string>
@@ -273,15 +271,13 @@
     <string name="settings_widget_editor">Edytuj widgety przeglądu</string>
     <string name="settings_widget_editor_desc">Zmieniaj kolejność, rozmiar, usuwaj lub dodawaj karty</string>
     <string name="widget_editor_title">Widgety przeglądu</string>
-    <string name="widget_editor_subtitle">Strzałki zmieniają kolejność, +/− rozmiar</string>
+    <string name="widget_editor_subtitle">Przytrzymaj kartę, aby zmienić kolejność; − lub + zmienia rozmiar.</string>
     <string name="widget_editor_reset">Resetuj</string>
     <string name="widget_editor_add">Dodaj widget</string>
     <string name="widget_editor_add_title">Dodaj widgety</string>
     <string name="widget_editor_add_desc">Dotknij, aby umieścić na przeglądzie</string>
     <string name="widget_editor_no_unused">Wszystkie widgety są już na przeglądzie.</string>
     <string name="widget_editor_empty">Brak widgetów na przeglądzie. Dodaj jeden poniżej.</string>
-    <string name="widget_editor_scale">Skala</string>
-    <string name="widget_editor_preview">Podgląd</string>
     <string name="widget_editor_drag">Przytrzymaj, aby zmienić kolejność</string>
     <string name="widget_editor_scale_down">Mniejszy</string>
     <string name="widget_editor_scale_up">Większy</string>
@@ -452,6 +448,12 @@
     <string name="settings_notif_messages_desc">Otrzymuj powiadomienie, gdy dostaniesz wiadomość.</string>
     <string name="settings_notif_substitutions">Zmiany w planie lekcji</string>
     <string name="settings_notif_substitutions_desc">Otrzymuj powiadomienia o zastępstwach i odwołanych lekcjach.</string>
+    <string name="settings_notif_chats">Czaty</string>
+    <string name="settings_notif_chats_desc">Otrzymuj powiadomienia o nowych wiadomościach bezpośrednich i na czatach grupowych.</string>
+    <string name="announcements_got_it">Rozumiem</string>
+    <string name="announcement_badge_info">Ogłoszenie</string>
+    <string name="announcement_badge_warning">Ważne</string>
+    <string name="announcement_badge_critical">Pilne</string>
 
     <string name="settings_section_messages">Wiadomości</string>
     <string name="settings_messages_priority">Wiadomości priorytetowe</string>
@@ -933,7 +935,7 @@
     <string name="notif_mark_read">Oznacz jako przeczytane</string>
     <string name="notif_important_title">Ważna wiadomość</string>
     <string name="notif_important_title_sender">Ważna wiadomość od %1$s</string>
-    <string name="notif_important_body">Otwórz aplikację, aby ją przeczytać. Zostanie oznaczona jako przeczytana.</string>
+    <string name="notif_important_body">Otwórz aplikację, aby ją przeczytać. Zostanie oznaczona jako przeczytana dopiero po potwierdzeniu.</string>
 
     <string name="notif_reauth_title">Zaloguj się ponownie, aby zachować powiadomienia</string>
     <string name="notif_reauth_text">Twoja sesja EduPage wygasła. Otwórz aplikację, aby przywrócić powiadomienia push.</string>
@@ -1018,6 +1020,44 @@
     <string name="settings_motion_blur_strength_normal">Normalna</string>
     <string name="settings_motion_blur_strength_strong">Mocna</string>
     <string name="whats_new_title">Co nowego</string>
+    <string name="whats_new_back">Wstecz</string>
+    <string name="whats_new_next">Dalej</string>
+    <string name="whats_new_start">Zaczynamy</string>
+    <string name="whats_new_20_welcome_title">Witaj w wersji 2.0</string>
+    <string name="whats_new_20_welcome_desc">Wielki krok naprzód: nowe sposoby śledzenia życia szkoły, przebudowane wiadomości i ocenianie, które wreszcie rozumie punkty i procenty.</string>
+    <string name="whats_new_20_welcome_b1">Szybsze, czytelniejsze ekrany w całej aplikacji</string>
+    <string name="whats_new_20_welcome_b2">Odświeżony ekspresyjny design Material 3</string>
+    <string name="whats_new_20_news_title">Wiadomości szkolne</string>
+    <string name="whats_new_20_news_desc">Czytaj szkolne wiadomości bez opuszczania aplikacji i otwieraj całe artykuły ze zdjęciami i formatowaniem.</string>
+    <string name="whats_new_20_news_b1">Najnowsze ogłoszenia w jednym miejscu</string>
+    <string name="whats_new_20_news_b2">Czytnik pełnych artykułów</string>
+    <string name="whats_new_20_photos_title">Albumy zdjęć</string>
+    <string name="whats_new_20_photos_desc">Przeglądaj wszystkie szkolne albumy i oglądaj zdjęcia na pełnym ekranie z płynnym przewijaniem.</string>
+    <string name="whats_new_20_photos_b1">Siatka albumów i zdjęć</string>
+    <string name="whats_new_20_photos_b2">Przeglądarka pełnoekranowa w aplikacji</string>
+    <string name="whats_new_20_absences_title">Notatki o nieobecnościach</string>
+    <string name="whats_new_20_absences_desc">Nieobecności mają teraz osobną zakładkę Notatki obok listy dziennej, więc usprawiedliwienia i powody są łatwe do znalezienia.</string>
+    <string name="whats_new_20_absences_b1">Osobne zakładki Dni i Notatki</string>
+    <string name="whats_new_20_absences_b2">Informacje o lekcji i powody usprawiedliwienia</string>
+    <string name="whats_new_20_messages_title">Wiadomości od nowa</string>
+    <string name="whats_new_20_messages_desc">Zdjęcia i załączniki otwierają się bezpośrednio w rozmowie, starsza historia ładuje się na żądanie, a Ty wybierasz, do kogo trafi odpowiedź.</string>
+    <string name="whats_new_20_messages_b1">Przeglądarka zdjęć w czacie</string>
+    <string name="whats_new_20_messages_b2">Odpowiedz wszystkim lub tylko autorowi</string>
+    <string name="whats_new_20_curriculum_title">Program nauczania po nowemu</string>
+    <string name="whats_new_20_curriculum_desc">Przedmioty są pokazane jako duże, przejrzyste karty z postępem na pierwszy rzut oka, a każdy plan otwiera się na pełnym ekranie z wyszukiwaniem tematów i filtrem.</string>
+    <string name="whats_new_20_curriculum_b1">Duże karty przedmiotów z przejrzystym postępem</string>
+    <string name="whats_new_20_curriculum_b2">Plany na pełnym ekranie z wyszukiwaniem i filtrami</string>
+    <string name="whats_new_20_grades_title">Ocenianie, które się zgadza</string>
+    <string name="whats_new_20_grades_desc">Oceny punktowe i procentowe, takie jak 20/23, są pokazywane jako wynik, kolorowane według procentów i nie trafiają do średniej 1–5.</string>
+    <string name="whats_new_20_grades_b1">Poprawne wyświetlanie ocen % i punktowych</string>
+    <string name="whats_new_20_grades_b2">Średnia liczy tylko prawdziwe oceny</string>
+    <string name="whats_new_20_personalize_title">Dopasuj do siebie</string>
+    <string name="whats_new_20_personalize_desc">Szybkie akcje, wygląd i powiadomienia są konfigurowalne. Dodaj Wiadomości i Zdjęcia do Przeglądu lub ukryj to, czego nie używasz.</string>
+    <string name="whats_new_20_personalize_b1">Dostosuj szybkie akcje Przeglądu</string>
+    <string name="whats_new_20_personalize_b2">Motywy, akcenty i animacje</string>
+    <string name="settings_donate">Wsparcie</string>
+    <string name="settings_donate_desc">Wesprzyj rozwój Edupage2</string>
+
     <string name="whats_new_dismiss">Wpuść mnie</string>
     <string name="whats_new_retrigger_desc">Pokaż ponownie najważniejsze zmiany</string>
     <string name="whats_new_fast_start">Szybszy start</string>
@@ -1117,8 +1157,8 @@
     <string name="settings_my_homework_desc">Dodawaj lokalne zadania domowe</string>
     <string name="settings_assignments">Zadania</string>
     <string name="settings_assignments_desc">Sprawdziany i zadania z EduPage</string>
-    <string name="settings_academics">Nieobecności i program</string>
-    <string name="settings_academics_desc">Usprawiedliwienia i plany lekcji</string>
+    <string name="settings_absences">Nieobecności i program</string>
+    <string name="settings_absences_desc">Usprawiedliwienia i plany lekcji</string>
     <string name="settings_cloud">Pliki w chmurze</string>
     <string name="settings_cloud_desc">Zarządzaj pamięcią chmurową EduPage</string>
     <string name="settings_export_data">Eksportuj dane</string>
@@ -1261,6 +1301,11 @@
     <string name="curriculum_no_app">Żadna aplikacja nie może otworzyć tego pliku.</string>
     <string name="curriculum_unknown_subject">Nieznany przedmiot</string>
     <string name="curriculum_progress">Zrealizowano %1$d z %2$d tematów</string>
+    <string name="curriculum_cached">Wyświetlana zapisana kopia</string>
+    <string name="curriculum_subject_count">%1$d przedmiotów</string>
+    <string name="curriculum_filter_all">Wszystkie</string>
+    <string name="curriculum_topic_search_hint">Szukaj tematów</string>
+    <string name="curriculum_filter_empty">Żadne tematy nie pasują do bieżącego widoku.</string>
 
     <string name="cloud_title">Pliki w chmurze</string>
     <string name="cloud_summary">Pliki: %1$d · Obrazy: %2$d</string>
@@ -1383,5 +1428,23 @@
     <string name="grade_details_date">Data</string>
     <string name="grade_details_note">Notatka</string>
     <string name="grade_details_no_note">Brak notatki</string>
+
+    <string name="overview_action_news">Aktualności</string>
+    <string name="overview_action_photos">Zdjęcia</string>
+    <string name="settings_quick_actions_section">Szybkie akcje</string>
+    <string name="settings_quick_actions_desc">Wybierz, które akcje pojawiają się na karcie szybkich akcji w Przeglądzie.</string>
+    <string name="news_title">Aktualności</string>
+    <string name="news_empty">Brak aktualności.</string>
+    <string name="news_error">Nie udało się wczytać aktualności.</string>
+    <string name="news_article_error">Nie udało się wczytać tego artykułu.</string>
+    <string name="news_article_empty">Ten artykuł nie ma treści.</string>
+    <string name="photos_title">Zdjęcia</string>
+    <string name="photos_empty">Brak zdjęć.</string>
+    <string name="photos_error">Nie udało się wczytać zdjęć.</string>
+    <string name="photos_untitled_album">Album bez nazwy</string>
+    <string name="photos_count">%1$d zdjęć</string>
+    <string name="absence_tab_days">Dni</string>
+    <string name="absence_tab_notes">Notatki</string>
+    <string name="absence_notes_empty">Brak notatek o nieobecnościach.</string>
 </resources>
 

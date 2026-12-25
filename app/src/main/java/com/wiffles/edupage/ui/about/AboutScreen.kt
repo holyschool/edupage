@@ -136,17 +136,15 @@ fun AboutScreen(
         ) {
             Spacer(Modifier.height(4.dp))
 
-            // Update status leads the page: it is a passive row that always reports whether a
-            // newer release exists, so the answer is visible without tapping anything.
-            AboutUpdatesSection(viewModel = viewModel)
-
-            Spacer(Modifier.height(8.dp))
-
             AboutFooter()
 
             Spacer(Modifier.height(8.dp))
 
             AboutAppInfoSection(viewModel = viewModel)
+
+            Spacer(Modifier.height(8.dp))
+
+            AboutUpdatesSection(viewModel = viewModel)
 
             Spacer(Modifier.height(8.dp))
 

@@ -48,7 +48,8 @@ class AppFirebaseMessagingService : FirebaseMessagingService() {
         when {
             type == "grade" && !prefs.notifGradesEnabled -> return
             type == "substitution" && !prefs.notifSubstitutionsEnabled -> return
-            type != "grade" && type != "substitution" && !prefs.notifMessagesEnabled -> return
+            type == "chat" && !prefs.notifChatsEnabled -> return
+            type != "grade" && type != "substitution" && type != "chat" && !prefs.notifMessagesEnabled -> return
         }
 
         FirebaseNotificationHandler.showNotification(

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.edupage.api.Edupage
 import com.edupage.api.exceptions.NotLoggedInException
 import com.edupage.api.model.Absence
+import com.edupage.api.model.AbsenceNote
 import com.wiffles.edupage.R
 import com.wiffles.edupage.data.SessionRepository
 import com.wiffles.edupage.ui.util.isNetworkError
@@ -24,6 +25,7 @@ sealed interface AbsencesUiState {
     data class Error(val message: String) : AbsencesUiState
     data class Success(
         val absences: List<Absence>,
+        val notes: List<AbsenceNote> = emptyList(),
         val isRefreshing: Boolean = false,
     ) : AbsencesUiState
 }
@@ -60,8 +62,24 @@ class AbsencesViewModel @Inject constructor(
                     sessionRepository.ensureValidSession()
                     edupage.getAbsences(dateFrom)
                 }
-                _absences.value = AbsencesUiState.Success(absences, isRefreshing = false)
-                Log.i(TAG, "loaded ${absences.size} absences")
+                // Notes come from the same timeline but a separate read; a note failure must
+                // not hide the attendance summary, so it degrades to an empty list.
+                val notes = runCatching {
+                    try {
+                        edupage.getAbsenceNotes(dateFrom)
+                    } catch (e: NotLoggedInException) {
+                        sessionRepository.ensureValidSession()
+                        edupage.getAbsenceNotes(dateFrom)
+                    }
+                }.onFailure {
+                    Log.w(TAG, "failed to load absence notes: ${it.message}")
+                }.getOrDefault(emptyList())
+                _absences.value = AbsencesUiState.Success(
+                    absences = absences,
+                    notes = notes,
+                    isRefreshing = false,
+                )
+                Log.i(TAG, "loaded ${absences.size} absences and ${notes.size} notes")
             } catch (e: Exception) {
                 Log.e(TAG, "failed to load absences: ${e.message}", e)
                 val prev = _absences.value

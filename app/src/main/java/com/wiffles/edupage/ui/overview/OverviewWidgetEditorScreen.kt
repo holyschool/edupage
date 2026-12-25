@@ -1,5 +1,10 @@
 package com.wiffles.edupage.ui.overview
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -18,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -28,30 +34,32 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Grade
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -66,9 +74,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -77,6 +87,8 @@ import com.wiffles.edupage.data.HomeworkItem
 import com.wiffles.edupage.data.OverviewWidget
 import com.wiffles.edupage.data.OverviewWidgetConfig
 import com.wiffles.edupage.data.UpcomingLayout
+import com.wiffles.edupage.ui.core.buttons.ExpressiveToggleButtonGroup
+import com.wiffles.edupage.ui.core.buttons.ExpressiveToggleOption
 import com.wiffles.edupage.ui.core.buttons.buttonGroupShape
 import com.wiffles.edupage.ui.core.cards.PastelIcon
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
@@ -167,7 +179,10 @@ fun OverviewWidgetEditorScreen(
         OverviewWidget.entries.filter { widget -> layout.none { it.widget == widget } }
     }
 
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -183,20 +198,13 @@ fun OverviewWidgetEditorScreen(
         },
         floatingActionButtonPosition = FabPosition.End,
         topBar = {
-            TopAppBar(
+            LargeTopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.widget_editor_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = stringResource(R.string.widget_editor_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.widget_editor_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = { haptics.virtualKey(); onBack() }) {
@@ -223,10 +231,11 @@ fun OverviewWidgetEditorScreen(
                     }
                     Spacer(Modifier.width(4.dp))
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
+                colors = TopAppBarDefaults.largeTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surface,
                 ),
+                scrollBehavior = scrollBehavior,
             )
         },
     ) { paddingValues ->
@@ -241,14 +250,12 @@ fun OverviewWidgetEditorScreen(
             // connected segmented control instead of separate stacked surfaces.
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            item(key = "hint") {
+                EditorHintRow()
+            }
             if (layout.isEmpty()) {
                 item(key = "empty") {
-                    Text(
-                        text = stringResource(R.string.widget_editor_empty),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp),
-                    )
+                    EmptyEditorCard()
                 }
             }
             itemsIndexed(
@@ -397,20 +404,46 @@ private fun AddWidgetSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = stringResource(R.string.widget_editor_add_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            if (unused.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.widget_editor_no_unused),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PastelIcon(
+                    icon = Icons.Rounded.Tune,
+                    key = "add-widget-header",
+                    containerSize = 44.dp,
+                    iconSize = 22.dp,
+                    shape = expressiveShapeFor(6),
                 )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.widget_editor_add_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.widget_editor_add_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (unused.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.widget_editor_no_unused),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                    )
+                }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     unused.forEachIndexed { index, widget ->
@@ -418,54 +451,113 @@ private fun AddWidgetSheet(
                             shape = buttonGroupShape(
                                 index = index,
                                 count = unused.size,
-                                outerRadius = 20.dp,
+                                outerRadius = 22.dp,
                                 innerRadius = 6.dp,
                             ),
-                            color = MaterialTheme.colorScheme.surfaceBright,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onAdd(widget) },
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 PastelIcon(
                                     icon = widgetIcon(widget),
                                     key = "add-${widget.key}",
-                                    containerSize = 38.dp,
-                                    iconSize = 19.dp,
+                                    containerSize = 40.dp,
+                                    iconSize = 20.dp,
                                     shape = expressiveShapeFor(index),
                                 )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = widgetLabel(widget),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.widget_editor_add_desc),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Text(
+                                    text = widgetLabel(widget),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                            CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
                                     )
                                 }
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
                             }
                         }
                     }
                 }
             }
+
             FilledTonalIconButton(
                 onClick = onDismiss,
                 modifier = Modifier.align(Alignment.End),
             ) {
                 Icon(Icons.Default.Close, contentDescription = stringResource(R.string.action_close))
             }
+        }
+    }
+}
+
+/** Small instructional row under the title: the only hint the editor needs. */
+@Composable
+private fun EditorHintRow() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.DragIndicator,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = stringResource(R.string.widget_editor_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun EmptyEditorCard() {
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PastelIcon(
+                icon = Icons.Rounded.Tune,
+                key = "empty-editor",
+                containerSize = 56.dp,
+                iconSize = 28.dp,
+                shape = expressiveShapeFor(3),
+            )
+            Text(
+                text = stringResource(R.string.widget_editor_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -489,7 +581,7 @@ private fun WidgetEditorCard(
     val widget = config.widget
     val shape = if (dragging) {
         // While held the card lifts out of the group with a fully rounded silhouette.
-        RoundedCornerShape(26.dp)
+        RoundedCornerShape(28.dp)
     } else {
         buttonGroupShape(
             index = index,
@@ -518,13 +610,19 @@ private fun WidgetEditorCard(
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PastelIcon(
-                        icon = widgetIcon(widget),
-                        key = "editor-${widget.key}",
-                        containerSize = 40.dp,
-                        iconSize = 21.dp,
-                        shape = expressiveShapeFor(widget.ordinal),
-                    )
+                    Box {
+                        PastelIcon(
+                            icon = widgetIcon(widget),
+                            key = "editor-${widget.key}",
+                            containerSize = 44.dp,
+                            iconSize = 22.dp,
+                            shape = expressiveShapeFor(widget.ordinal),
+                        )
+                        PositionBadge(
+                            position = index + 1,
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                        )
+                    }
                     Spacer(Modifier.width(12.dp))
                     Text(
                         text = widgetLabel(widget),
@@ -533,111 +631,140 @@ private fun WidgetEditorCard(
                         modifier = Modifier.weight(1f),
                     )
                     Icon(
-                        imageVector = Icons.Rounded.DragHandle,
+                        imageVector = Icons.Rounded.DragIndicator,
                         contentDescription = stringResource(R.string.widget_editor_drag),
                         tint = if (dragging) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        modifier = Modifier.padding(horizontal = 10.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp),
                     )
                 }
-                IconButton(onClick = onRemove) {
+                FilledTonalIconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.size(40.dp),
+                    colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                ) {
                     Icon(
                         Icons.Default.Close,
                         contentDescription = stringResource(R.string.widget_editor_remove),
-                        tint = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.padding(start = 52.dp, top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.widget_editor_scale),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                IconButton(
-                    onClick = onScaleDown,
-                    enabled = config.safeScale > OverviewWidgetConfig.MIN_SCALE,
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.Remove,
-                        contentDescription = stringResource(R.string.widget_editor_scale_down),
                         modifier = Modifier.size(18.dp),
                     )
                 }
+            }
+
+            Column(
+                modifier = Modifier.padding(start = 56.dp, top = 6.dp, end = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ScaleStepper(
+                    scale = config.safeScale,
+                    onScaleDown = onScaleDown,
+                    onScaleUp = onScaleUp,
+                )
+                if (onUpcomingLayoutChange != null) {
+                    ExpressiveToggleButtonGroup(
+                        options = listOf(
+                            ExpressiveToggleOption(
+                                value = UpcomingLayout.STRIP,
+                                icon = Icons.Rounded.ViewStream,
+                                contentDescription = stringResource(R.string.widget_upcoming_strip),
+                                label = stringResource(R.string.widget_upcoming_strip),
+                            ),
+                            ExpressiveToggleOption(
+                                value = UpcomingLayout.GRID,
+                                icon = Icons.Rounded.GridView,
+                                contentDescription = stringResource(R.string.widget_upcoming_grid),
+                                label = stringResource(R.string.widget_upcoming_grid),
+                            ),
+                        ),
+                        selected = config.upcomingLayout,
+                        onSelect = onUpcomingLayoutChange,
+                    )
+                }
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 10.dp),
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+            Box(modifier = Modifier.padding(top = 8.dp)) {
+                preview()
+            }
+        }
+    }
+}
+
+/** Number badge on the widget icon so the stacking order is readable at a glance. */
+@Composable
+private fun PositionBadge(position: Int, modifier: Modifier = Modifier) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        modifier = modifier.size(18.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = "$position",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+/** Pill-shaped − value + stepper; larger targets than the old bare icon buttons. */
+@Composable
+private fun ScaleStepper(
+    scale: Float,
+    onScaleDown: () -> Unit,
+    onScaleUp: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onScaleDown,
+                enabled = scale > OverviewWidgetConfig.MIN_SCALE,
+                modifier = Modifier.size(38.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Remove,
+                    contentDescription = stringResource(R.string.widget_editor_scale_down),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            AnimatedContent(
+                targetState = (scale * 100).roundToInt(),
+                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(90)) },
+                label = "scale-percent",
+            ) { percent ->
                 Text(
-                    text = "${(config.safeScale * 100).roundToInt()}%",
+                    text = "$percent%",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(46.dp),
                 )
-                IconButton(
-                    onClick = onScaleUp,
-                    enabled = config.safeScale < OverviewWidgetConfig.MAX_SCALE,
-                    modifier = Modifier.size(34.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.widget_editor_scale_up),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
             }
-
-            if (onUpcomingLayoutChange != null) {
-                Row(
-                    modifier = Modifier.padding(start = 52.dp, top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.widget_editor_layout),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    SingleChoiceSegmentedButtonRow {
-                        UpcomingLayout.entries.forEachIndexed { index, option ->
-                            SegmentedButton(
-                                selected = config.upcomingLayout == option,
-                                onClick = { onUpcomingLayoutChange(option) },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index = index,
-                                    count = UpcomingLayout.entries.size,
-                                ),
-                                colors = SegmentedButtonDefaults.colors(
-                                    inactiveContainerColor = MaterialTheme.colorScheme.surfaceBright,
-                                ),
-                                label = {
-                                    Text(
-                                        text = stringResource(
-                                            when (option) {
-                                                UpcomingLayout.STRIP -> R.string.widget_upcoming_strip
-                                                UpcomingLayout.GRID -> R.string.widget_upcoming_grid
-                                            }
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.widget_editor_preview),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 52.dp, top = 6.dp),
-            )
-            Box(modifier = Modifier.padding(top = 6.dp)) {
-                preview()
+            IconButton(
+                onClick = onScaleUp,
+                enabled = scale < OverviewWidgetConfig.MAX_SCALE,
+                modifier = Modifier.size(38.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = stringResource(R.string.widget_editor_scale_up),
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

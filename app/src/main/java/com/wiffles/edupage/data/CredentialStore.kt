@@ -3,6 +3,7 @@ package com.wiffles.edupage.data
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.wiffles.edupage.wear.WearSessionSync
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -72,6 +73,10 @@ class CredentialStore @Inject constructor(
             else remove(KEY_SESSION_ID)
             apply()
         }
+        WearSessionSync.publish(
+            context,
+            SavedCredentials(username, password, subdomain, sessionId),
+        )
     }
 
     fun load(): SavedCredentials? {
@@ -93,6 +98,7 @@ class CredentialStore @Inject constructor(
             if (sessionId != null) putString(KEY_SESSION_ID, sessionId) else remove(KEY_SESSION_ID)
             apply()
         }
+        load()?.let { WearSessionSync.publish(context, it) }
     }
 
     /** Opaque token issued by the notify backend; scopes pushes to this device. */
@@ -110,6 +116,7 @@ class CredentialStore @Inject constructor(
     fun clear() {
         flags.edit().putBoolean(KEY_HAS_CREDENTIALS, false).apply()
         prefs.edit().clear().apply()
+        WearSessionSync.publish(context, null)
     }
 }
 

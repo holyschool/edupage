@@ -81,7 +81,6 @@
     <string name="grades_mark_all_read">Mark all as read</string>
     <string name="grades_predict_button">Predict average</string>
     <string name="grades_predict_title">Grade prediction</string>
-    <string name="grades_predict_subject">Subject</string>
     <string name="grades_predict_pick_subject">Select a subject</string>
     <string name="grades_predict_existing">Existing grades</string>
     <string name="grades_predict_no_subject_grades">No grades in this subject</string>
@@ -89,11 +88,10 @@
     <string name="grades_predict_add_virtual">Add virtual grade</string>
     <string name="grades_predict_value">Grade</string>
     <string name="grades_predict_weight">Weight</string>
-    <string name="grades_predict_show_all">Show all %d grades</string>
-    <string name="grades_predict_show_less">Show less</string>
-    <string name="grades_predict_current">Current average</string>
     <string name="grades_predict_predicted">Predicted average</string>
-    <string name="grades_predict_note">Virtual grades are not saved.</string>
+    <string name="grades_predict_reset">Reset</string>
+    <string name="grades_predict_excluded">Left out</string>
+    <string name="grades_predict_not_counted">Not counted</string>
 
     <string name="messages_title">Messages</string>
     <string name="messages_error_failed_to_load">Failed to load messages</string>
@@ -302,16 +300,13 @@
     <string name="settings_widget_editor">Edit overview widgets</string>
     <string name="settings_widget_editor_desc">Reorder, resize, remove or add cards</string>
     <string name="widget_editor_title">Overview widgets</string>
-    <string name="widget_editor_subtitle">Arrows reorder, +/− resize</string>
+    <string name="widget_editor_subtitle">Hold a card to reorder, use − or + to resize.</string>
     <string name="widget_editor_reset">Reset</string>
     <string name="widget_editor_add">Add widget</string>
     <string name="widget_editor_add_title">Add widgets</string>
     <string name="widget_editor_add_desc">Tap to place it on the overview</string>
     <string name="widget_editor_no_unused">Every widget is already on the overview.</string>
     <string name="widget_editor_empty">No widgets on the overview. Add one below.</string>
-    <string name="widget_editor_scale">Scale</string>
-    <string name="widget_editor_preview">Preview</string>
-    <string name="widget_editor_layout">Layout</string>
     <string name="widget_editor_drag">Hold to reorder</string>
     <string name="widget_editor_scale_down">Smaller</string>
     <string name="widget_editor_scale_up">Larger</string>
@@ -487,6 +482,12 @@
     <string name="settings_notif_messages_desc">Get notified when you receive a message.</string>
     <string name="settings_notif_substitutions">Timetable changes</string>
     <string name="settings_notif_substitutions_desc">Get notified about substitutions and cancellations.</string>
+    <string name="settings_notif_chats">Chats and direct messages</string>
+    <string name="settings_notif_chats_desc">Get notified about new chat and direct messages.</string>
+    <string name="announcements_got_it">Got it</string>
+    <string name="announcement_badge_info">Announcement</string>
+    <string name="announcement_badge_warning">Important</string>
+    <string name="announcement_badge_critical">Urgent</string>
 
     <string name="settings_section_messages">Messages</string>
     <string name="settings_messages_priority">Priority messages</string>
@@ -968,7 +969,7 @@
     <string name="notif_mark_read">Mark as read</string>
     <string name="notif_important_title">Important message</string>
     <string name="notif_important_title_sender">Important message from %1$s</string>
-    <string name="notif_important_body">Open the app to read it. It will be marked as read.</string>
+    <string name="notif_important_body">Open the app to read it. It is only marked as read after you confirm.</string>
 
     <string name="notif_reauth_title">Sign in again to keep notifications</string>
     <string name="notif_reauth_text">Your EduPage session expired. Open the app to restore push notifications.</string>
@@ -1053,6 +1054,44 @@
     <string name="settings_motion_blur_strength_normal">Normal</string>
     <string name="settings_motion_blur_strength_strong">Strong</string>
     <string name="whats_new_title">What\'s new</string>
+    <string name="whats_new_back">Back</string>
+    <string name="whats_new_next">Next</string>
+    <string name="whats_new_start">Let\'s go</string>
+    <string name="whats_new_20_welcome_title">Welcome to 2.0</string>
+    <string name="whats_new_20_welcome_desc">A big step forward: new ways to follow school life, a rebuilt messages experience, and grading that finally understands points and percentages.</string>
+    <string name="whats_new_20_welcome_b1">Faster, cleaner screens across the app</string>
+    <string name="whats_new_20_welcome_b2">Refreshed Material 3 expressive design</string>
+    <string name="whats_new_20_news_title">School news</string>
+    <string name="whats_new_20_news_desc">Read the school news feed without leaving the app and open full articles with images and formatting.</string>
+    <string name="whats_new_20_news_b1">Latest announcements at a glance</string>
+    <string name="whats_new_20_news_b2">Full article reader</string>
+    <string name="whats_new_20_photos_title">Photo albums</string>
+    <string name="whats_new_20_photos_desc">Browse every school photo album and view photos full-screen with smooth paging.</string>
+    <string name="whats_new_20_photos_b1">Album and photo grids</string>
+    <string name="whats_new_20_photos_b2">In-app full-screen viewer</string>
+    <string name="whats_new_20_absences_title">Absence notes</string>
+    <string name="whats_new_20_absences_desc">Absences now has a dedicated Notes view next to the day-by-day list, so excuse notes and reasons are easy to find.</string>
+    <string name="whats_new_20_absences_b1">Separate Days and Notes tabs</string>
+    <string name="whats_new_20_absences_b2">Lesson details and excuse reasons</string>
+    <string name="whats_new_20_messages_title">Messages, rebuilt</string>
+    <string name="whats_new_20_messages_desc">Photos and attachments open right inside the conversation, older history loads on demand, and you choose who a reply goes to.</string>
+    <string name="whats_new_20_messages_b1">In-app photo viewer for chats</string>
+    <string name="whats_new_20_messages_b2">Reply to everyone or only the author</string>
+    <string name="whats_new_20_curriculum_title">Curriculum, redesigned</string>
+    <string name="whats_new_20_curriculum_desc">Subjects are shown as large, clear cards with progress at a glance, and every plan opens full screen with topic search and a taught filter.</string>
+    <string name="whats_new_20_curriculum_b1">Big subject cards with clear progress</string>
+    <string name="whats_new_20_curriculum_b2">Full-screen plans with topic search and filters</string>
+    <string name="whats_new_20_grades_title">Grading that adds up</string>
+    <string name="whats_new_20_grades_desc">Points and percentage grades like 20/23 are shown as scores, coloured by percentage, and kept out of your 1–5 average.</string>
+    <string name="whats_new_20_grades_b1">Correct display for % and point grades</string>
+    <string name="whats_new_20_grades_b2">Averages only count real grades</string>
+    <string name="whats_new_20_personalize_title">Make it yours</string>
+    <string name="whats_new_20_personalize_desc">Quick actions, appearance and notifications are all configurable. Add News and Photos to your Overview, or hide what you don\'t use.</string>
+    <string name="whats_new_20_personalize_b1">Customise Overview quick actions</string>
+    <string name="whats_new_20_personalize_b2">Themes, accents and motion</string>
+    <string name="settings_donate">Donate</string>
+    <string name="settings_donate_desc">Support the development of Edupage2</string>
+
     <string name="whats_new_dismiss">Let me in</string>
     <string name="whats_new_retrigger_desc">Show the highlights again</string>
     <string name="whats_new_fast_start">Faster start</string>
@@ -1297,6 +1336,10 @@
     <string name="curriculum_unknown_subject">Unknown subject</string>
     <string name="curriculum_cached">Showing saved copy</string>
     <string name="curriculum_progress">Taught %1$d of %2$d topics</string>
+    <string name="curriculum_subject_count">%1$d subjects</string>
+    <string name="curriculum_filter_all">All</string>
+    <string name="curriculum_topic_search_hint">Search topics</string>
+    <string name="curriculum_filter_empty">No topics match the current view.</string>
 
     <string name="cloud_title">Cloud files</string>
     <string name="cloud_summary">Files: %1$d · Images: %2$d</string>
@@ -1419,5 +1462,23 @@
     <string name="grade_details_date">Date</string>
     <string name="grade_details_note">Note</string>
     <string name="grade_details_no_note">No note</string>
+
+    <string name="overview_action_news">News</string>
+    <string name="overview_action_photos">Photos</string>
+    <string name="settings_quick_actions_section">Quick actions</string>
+    <string name="settings_quick_actions_desc">Choose which actions appear in the Overview quick actions card.</string>
+    <string name="news_title">News</string>
+    <string name="news_empty">No news yet.</string>
+    <string name="news_error">Could not load news.</string>
+    <string name="news_article_error">Could not load this article.</string>
+    <string name="news_article_empty">This article has no content.</string>
+    <string name="photos_title">Photos</string>
+    <string name="photos_empty">No photos yet.</string>
+    <string name="photos_error">Could not load photos.</string>
+    <string name="photos_untitled_album">Untitled album</string>
+    <string name="photos_count">%1$d photos</string>
+    <string name="absence_tab_days">Days</string>
+    <string name="absence_tab_notes">Notes</string>
+    <string name="absence_notes_empty">No absence notes recorded.</string>
 </resources>
 

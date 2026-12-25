@@ -8,7 +8,7 @@ import com.edupage.api.Edupage
 import com.edupage.api.model.grades.EduGrade
 import com.edupage.api.model.grades.Term
 import com.wiffles.edupage.R
-import com.edupage.api.model.grades.SLOVAK_GRADE_MAP
+import com.edupage.api.model.grades.classificationValue
 import com.wiffles.edupage.data.AppPreferences
 import com.wiffles.edupage.data.AccountEvents
 import com.wiffles.edupage.data.GradesCache
@@ -36,6 +36,8 @@ data class GradeSubjectGroup(
     val classGradeAvg: Double?,
     val allVerbal: Boolean,
     val hasNewGrades: Boolean = false,
+    /** Mean percentage across score (points/percent) grades in the subject, if any. */
+    val percentAverage: Double? = null,
 )
 
 sealed interface GradesUiState {
@@ -332,18 +334,19 @@ class GradesViewModel @Inject constructor(
                     classGradeAvg = classAvg,
                     allVerbal     = sorted.all { it.verbal },
                     hasNewGrades  = hasNew,
+                    percentAverage = sorted.mapNotNull { it.percent?.takeIf { p -> !p.isInfinite() && !p.isNaN() } }
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { (it.sum() / it.size * 100.0).roundToInt() / 100.0 },
                 )
             }
             .sortedWith(compareByDescending<GradeSubjectGroup> { it.hasNewGrades }.thenBy { it.subjectName })
     }
 
     private fun computeAverage(grades: List<EduGrade>): Double? {
-        val numeric = grades.filter { !it.verbal }.mapNotNull { g ->
-            val v = when (val n = g.gradeN) {
-                is Double -> n
-                is String -> n.toDoubleOrNull() ?: SLOVAK_GRADE_MAP[n.lowercase()]
-                else      -> null
-            } ?: return@mapNotNull null
+        // Only 1–5 classifications count; points/percent grades are scores and would
+        // otherwise drag the average down (e.g. a 20/23 grade read as a "20").
+        val numeric = grades.mapNotNull { g ->
+            val v = g.classificationValue() ?: return@mapNotNull null
             Pair(v, g.importance)
         }
         if (numeric.isEmpty()) return null

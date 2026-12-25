@@ -40,6 +40,19 @@ data class EduGrade(
     val importance: Double?,
     val verbal: Boolean,
     val percent: Double?,
-    val classGradeAvg: Double?
-)
+    val classGradeAvg: Double?,
+    /** Raw EduPage grade type (`p_typ_udalosti`): 1 = classification, 2 = points, 3 = percent. */
+    val gradeType: Int? = null,
+) {
+    /**
+     * A scored grade (points or percent). Its raw value is a score, not a 1–5
+     * classification, so it must never be averaged or coloured like one.
+     */
+    val isScoreGrade: Boolean
+        get() = gradeType == 2 || gradeType == 3 || (maxPoints ?: 0.0) > 0.0
+
+    /** Percent grade (type 3): the score is already presented as a percentage. */
+    val isPercentGrade: Boolean
+        get() = gradeType == 3 || (gradeType == null && isScoreGrade && maxPoints == 100.0)
+}
 

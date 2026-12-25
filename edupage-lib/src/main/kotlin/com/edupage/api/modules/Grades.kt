@@ -146,10 +146,11 @@ internal class Grades(private val session: EdupageSession) {
                 val teacher: EduTeacher? = grade.get("ucitelid").safeString()?.toIntOrNull()
                     ?.let { teacherMap[it] }
 
-                val gradeType = details.get("p_typ_udalosti").safeString()
+                val gradeTypeRaw = details.get("p_typ_udalosti").safeString()
+                val gradeType = gradeTypeRaw?.toIntOrNull()
                 var maxPoints: Double? = null
                 var importance: Double? = null
-                when (gradeType) {
+                when (gradeTypeRaw) {
                     "1" -> importance = details.get("p_vaha").safeDouble()?.div(20)
                     "2" -> maxPoints = details.get("p_vaha").safeDouble()
                     "3" -> {
@@ -208,7 +209,8 @@ internal class Grades(private val session: EdupageSession) {
                         importance = importance,
                         verbal = verbal,
                         percent = percent,
-                        classGradeAvg = classGradeAvg
+                        classGradeAvg = classGradeAvg,
+                        gradeType = gradeType,
                     )
                 )
             } catch (e: Exception) {

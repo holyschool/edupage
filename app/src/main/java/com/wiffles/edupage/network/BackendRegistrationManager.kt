@@ -31,10 +31,24 @@ class BackendRegistrationManager @Inject constructor(
     private val gson: Gson,
 ) {
     data class ReadSyncResult(val ok: Boolean, val ids: Set<Int>)
+
+    data class AppAnnouncement(
+        val id: Long,
+        val title: String,
+        val body: String,
+        val level: String,
+        val createdAt: Long,
+        val expiresAt: Long?,
+        /** Absolute app-key-gated URL of the optional banner image, if any. */
+        val bannerUrl: String? = null,
+    )
+
     private data class SessionInfo(val sessionId: String, val gsecHash: String?)
 
     companion object {
         private const val TAG = "BackendRegistration"
+        private val ANNOUNCEMENT_LEVELS = setOf("info", "warning", "critical")
+        private val ANNOUNCEMENT_BANNER_PATH = Regex("^/api/announcements/\\d+/banner$")
     }
 
     private fun configured(): Boolean =
@@ -48,6 +62,7 @@ class BackendRegistrationManager @Inject constructor(
         put("notifyGrades", appPreferences.notifGradesEnabled)
         put("notifyMessages", appPreferences.notifMessagesEnabled)
         put("notifySubstitutions", appPreferences.notifSubstitutionsEnabled)
+        put("notifyChats", appPreferences.notifChatsEnabled)
         // Enables silent "re-auth" pushes instead of a visible notification.
         put("supportsReauth", true)
     }
@@ -279,9 +294,65 @@ class BackendRegistrationManager @Inject constructor(
 
         val result = runCatching { backendApi.deleteAllData(baseUrl, deviceToken, "{}") }
             .getOrElse { return@withContext false }
-        if (result.ok) credentialStore.clearBackendDeviceToken()
+        if (result.ok) {
+            credentialStore.clearBackendDeviceToken()
+            appPreferences.clearAnnouncementState()
+        }
         result.ok
     }
+
+    suspend fun fetchAnnouncements(): List<AppAnnouncement> = withContext(Dispatchers.IO) {
+        if (!configured()) return@withContext emptyList()
+        val baseUrl = appPreferences.backendEffectiveUrl.trim()
+        val appKey = appPreferences.backendEffectiveKey.trim()
+        val deviceToken = credentialStore.loadBackendDeviceToken()
+        val result = runCatching { backendApi.fetchAnnouncements(baseUrl, appKey, deviceToken) }
+            .getOrElse { return@withContext emptyList() }
+        if (!result.ok) return@withContext emptyList()
+        parseAnnouncements(result.body, baseUrl)
+    }
+
+    suspend fun ackAnnouncement(id: Long): Boolean = withContext(Dispatchers.IO) {
+        val deviceToken = credentialStore.loadBackendDeviceToken() ?: return@withContext false
+        val baseUrl = appPreferences.backendEffectiveUrl.trim()
+        if (baseUrl.isBlank()) return@withContext false
+        val payload = gson.toJson(mapOf("id" to id))
+        runCatching { backendApi.ackAnnouncement(baseUrl, deviceToken, payload) }
+            .getOrNull()?.ok == true
+    }
+
+    private fun parseAnnouncements(body: String, baseUrl: String): List<AppAnnouncement> = runCatching {
+        val array = JSONObject(body).optJSONArray("announcements") ?: JSONArray()
+        val root = baseUrl.trim().trimEnd('/')
+        buildList {
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val id = obj.optLong("id", -1L)
+                val title = obj.optString("title").trim()
+                val text = obj.optString("body").trim()
+                // Defensive parsing: the server validates these, but never let a
+                // malformed row render an empty or oversized sheet.
+                if (id <= 0L || title.isEmpty() || text.isEmpty()) continue
+                val rawLevel = obj.optString("level").lowercase()
+                val relativeBanner = obj.optString("bannerUrl").trim()
+                    .takeIf { ANNOUNCEMENT_BANNER_PATH.matches(it) }
+                add(
+                    AppAnnouncement(
+                        id = id,
+                        title = title.take(200),
+                        body = text.take(8000),
+                        level = rawLevel.takeIf { it in ANNOUNCEMENT_LEVELS } ?: "info",
+                        createdAt = obj.optLong("createdAt", 0L),
+                        expiresAt = if (obj.isNull("expiresAt")) null
+                        else obj.optLong("expiresAt").takeIf { it > 0L },
+                        // Only the server's fixed relative path is accepted, so a
+                        // compromised response can never point Coil at another host.
+                        bannerUrl = relativeBanner?.let { root + it },
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
 
     private fun parseDeviceToken(body: String): String? = runCatching {
         JSONObject(body).optString("deviceToken").takeIf { it.isNotBlank() }

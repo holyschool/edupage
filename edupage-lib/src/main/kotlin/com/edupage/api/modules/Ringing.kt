@@ -43,5 +43,5 @@ internal class Ringing(private val session: EdupageSession) {
         val parts = value.split(":")
         return LocalTime.of(parts[0].toInt(), parts[1].toInt())
     }
-}
 
+}

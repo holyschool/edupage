@@ -22,6 +22,7 @@ import com.edupage.api.model.people.EduAccount
 import com.edupage.api.model.people.EduAccountType
 import com.wiffles.edupage.R
 import com.wiffles.edupage.data.DmIconCache
+import com.wiffles.edupage.ui.util.ConnectivityObserver
 import com.wiffles.edupage.ui.util.loadErrorMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -219,7 +220,17 @@ class DmsViewModel @Inject constructor(
                         .mergeMessages()
                         .withParticipantNames(window.participants)
                     val nextWindow = window.copy(messages = merged)
+                    // EduPage's own "show previous messages" always works with day
+                    // boundaries, never exact message timestamps. Starting at the day
+                    // after the oldest loaded message makes sure a busy day is fetched
+                    // completely instead of leaving an unloaded slice inside it.
                     val cursor = merged.firstOrNull()?.timestamp
+                        ?.toLocalDate()
+                        ?.plusDays(1)
+                        ?.atStartOfDay()
+                    // A refresh must not move an already-established history cursor
+                    // forward, or the pages in between would silently disappear.
+                    val establishedCursor = current.olderCursor
                     _threadState.value = current.copy(
                         chat = window.chat ?: current.chat,
                         window = nextWindow,
@@ -227,8 +238,12 @@ class DmsViewModel @Inject constructor(
                         error = null,
                         loadingOlder = false,
                         olderError = null,
-                        olderCursor = cursor,
-                        hasMoreOlder = hasOlderMessages(nextWindow, cursor),
+                        olderCursor = establishedCursor ?: cursor,
+                        hasMoreOlder = if (establishedCursor != null) {
+                            current.hasMoreOlder
+                        } else {
+                            hasOlderMessages(nextWindow, cursor)
+                        },
                     )
                 }
                 .onFailure { error ->
@@ -279,15 +294,25 @@ class DmsViewModel @Inject constructor(
                         messages = merged,
                         oldestMessageAt = refreshed?.oldestMessageAt ?: base.oldestMessageAt,
                     )
+                    // Same day-boundary cursor as the initial load, so a later "show
+                    // older" request lines up with EduPage's own pagination steps.
                     val cursor = merged.firstOrNull()?.timestamp
+                        ?.toLocalDate()
+                        ?.plusDays(1)
+                        ?.atStartOfDay()
 
+                    // Sending must never reset the history cursor: moving it forward would
+                    // skip the gap between the last loaded page and the new cursor.
+                    val establishedCursor = current.olderCursor
                     _threadState.value = current.copy(
                         window = window,
                         loading = false,
                         sending = false,
                         sendError = null,
-                        olderCursor = cursor ?: current.olderCursor,
-                        hasMoreOlder = if (window != null) {
+                        olderCursor = establishedCursor ?: cursor,
+                        hasMoreOlder = if (establishedCursor != null) {
+                            current.hasMoreOlder
+                        } else if (window != null) {
                             hasOlderMessages(window, cursor)
                         } else {
                             current.hasMoreOlder
@@ -318,7 +343,11 @@ class DmsViewModel @Inject constructor(
         val window = current.window ?: return
         if (current.loadingOlder || !current.hasMoreOlder) return
 
-        val before = current.olderCursor ?: window.messages.firstOrNull()?.timestamp ?: return
+        val before = current.olderCursor ?: window.messages.firstOrNull()?.timestamp
+            ?.toLocalDate()
+            ?.plusDays(1)
+            ?.atStartOfDay()
+            ?: return
         val nextCursor = before.minusDays(OLDER_HISTORY_WINDOW_DAYS)
 
         olderJob?.cancel()
@@ -333,13 +362,13 @@ class DmsViewModel @Inject constructor(
                     val named = older.withParticipantNames(currentWindow.participants)
                     val merged = (named + currentWindow.messages).mergeMessages()
                     val nextWindow = currentWindow.copy(messages = merged)
-                    // If EduPage does not report the conversation's first message we cannot
-                    // tell a quiet gap from the real beginning; stop after an empty page.
-                    val more = if (older.isEmpty() && currentWindow.oldestMessageAt == null) {
-                        false
-                    } else {
-                        hasOlderMessages(nextWindow, nextCursor)
-                    }
+                    Log.i(TAG, "loaded ${older.size} older messages before $before (next cursor $nextCursor)")
+                    // Keep offering older pages while the next window can still contain
+                    // something newer than the conversation's first known message. If the
+                    // server never reported a first message, stop once a page is empty.
+                    val more = currentWindow.oldestMessageAt
+                        ?.let { nextCursor.isAfter(it) }
+                        ?: older.isNotEmpty()
                     _threadState.value = state.copy(
                         window = nextWindow,
                         loadingOlder = false,
@@ -368,13 +397,30 @@ class DmsViewModel @Inject constructor(
         val current = _peopleState.value
         if (current is DmPeopleState.Ready || current is DmPeopleState.Loading) return
 
+        if (!ConnectivityObserver.isOnline.value) {
+            _peopleState.value = DmPeopleState.Error(context.getString(R.string.network_error))
+            return
+        }
+
         _peopleState.value = DmPeopleState.Loading
         peopleJob = viewModelScope.launch {
             runCatching {
                 coroutineScope {
-                    val students = async { runCatching { edupage.getStudents() ?: emptyList() }.getOrDefault(emptyList()) }
-                    val teachers = async { runCatching { edupage.getTeachers() ?: emptyList() }.getOrDefault(emptyList()) }
-                    (students.await() + teachers.await())
+                    // Keep the two lookups independent so one failing source does not hide
+                    // the other; if both fail the sheet shows the real error instead of an
+                    // empty (and apparently valid) directory.
+                    val studentsDeferred = async { runCatching { edupage.getStudents() ?: emptyList() } }
+                    val teachersDeferred = async { runCatching { edupage.getTeachers() ?: emptyList() } }
+                    val studentsResult = studentsDeferred.await()
+                    val teachersResult = teachersDeferred.await()
+
+                    if (studentsResult.isFailure && teachersResult.isFailure) {
+                        throw studentsResult.exceptionOrNull()
+                            ?: teachersResult.exceptionOrNull()
+                            ?: IllegalStateException("Could not load the people directory")
+                    }
+
+                    (studentsResult.getOrNull().orEmpty() + teachersResult.getOrNull().orEmpty())
                         .filter { it.personId > 0 }
                         .map { it.toDmPerson() }
                         .filter { it.token != ownUserId }
@@ -382,8 +428,12 @@ class DmsViewModel @Inject constructor(
                         .sortedBy { it.name.lowercase() }
                 }
             }
-                .onSuccess { people -> _peopleState.value = DmPeopleState.Ready(people) }
+                .onSuccess { people ->
+                    Log.i(TAG, "loaded ${people.size} chat recipients")
+                    _peopleState.value = DmPeopleState.Ready(people)
+                }
                 .onFailure { error ->
+                    Log.e(TAG, "failed to load chat recipients: ${error.message}", error)
                     _peopleState.value = DmPeopleState.Error(
                         loadErrorMessage(context, error, R.string.dms_error),
                     )

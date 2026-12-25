@@ -162,6 +162,9 @@ internal class Chats(private val session: EdupageSession) {
 
         val timeTo = before.format(CHAT_DATETIME)
         val timeFrom = before.minusDays(historyWindowDays).format(CHAT_DATETIME)
+        // Mirror the web client's ChatWindow table set. It always asks for ChatInfo and
+        // ChatLastRead alongside ChatMessages; some accounts only return the requested
+        // history page when the chat metadata is part of the same sync request.
         val tables = JsonObject().apply {
             add(
                 "ChatMessages",
@@ -170,6 +173,19 @@ internal class Chats(private val session: EdupageSession) {
                     add("keysLastSync", JsonObject().apply { addProperty(chatId.toString(), "") })
                     addProperty("timefrom", timeFrom)
                     addProperty("timeto", timeTo)
+                },
+            )
+            add(
+                "ChatLastRead",
+                JsonObject().apply {
+                    add("keys", JsonArray().apply { add(chatId) })
+                    add("keysLastSync", JsonObject().apply { addProperty(chatId.toString(), "") })
+                },
+            )
+            add(
+                "ChatInfo",
+                JsonObject().apply {
+                    add("keys", JsonArray().apply { add(chatId) })
                 },
             )
         }
@@ -191,9 +207,11 @@ internal class Chats(private val session: EdupageSession) {
             throw InsufficientPermissionsException("EduPage did not allow reading this chat history")
         }
 
-        val rows = payload.objectOrNull("tables")
-            ?.objectOrNull("ChatMessages")
-            ?.get(chatId.toString())
+        // The data-sync response nests each table as `tables.<table>.data.<key>`
+        // (see EdupageAppData.storeDataInCache in the web client). Older servers
+        // occasionally answer without the `data` wrapper, so accept both shapes.
+        val chatTable = payload.objectOrNull("tables")?.objectOrNull("ChatMessages")
+        val rows = (chatTable?.objectOrNull("data") ?: chatTable)?.get(chatId.toString())
         return parseMessages(rows, emptyMap())
     }
 
@@ -524,18 +542,24 @@ internal class Chats(private val session: EdupageSession) {
         container: JsonElement?,
         participants: Map<String, ChatParticipant>,
     ): List<ChatMessage> {
-        val rows = when {
+        // A sync table is an object keyed by message id; the row itself has no
+        // `spravaid` field. Keep the key so merged slices dedupe correctly.
+        val rows: List<Pair<String?, JsonObject>> = when {
             container == null || container.isJsonNull -> emptyList()
-            container.isJsonArray -> container.asJsonArray.objects()
-            container.isJsonObject -> container.asJsonObject.entrySet().mapNotNull { it.value.asObjectOrNull() }
+            container.isJsonArray -> container.asJsonArray.objects().map { null to it }
+            container.isJsonObject -> container.asJsonObject.entrySet().mapNotNull { (key, value) ->
+                value.asObjectOrNull()?.let { key to it }
+            }
             else -> emptyList()
         }
 
-        return rows.mapNotNull { row ->
+        return rows.mapNotNull { (key, row) ->
+            // Deleted messages remain in the table with stav=1; the web client hides them.
+            if (row.stringOrNull("stav") == "1") return@mapNotNull null
             val senderId = row.stringOrNull("userid").orEmpty()
             val timestamp = (row.stringOrNull("cas") ?: row.stringOrNull("timestamp"))?.toDateTime()
             ChatMessage(
-                messageId = row.int("spravaid"),
+                messageId = row.int("spravaid") ?: key?.toIntOrNull(),
                 chatId = row.int("chatid"),
                 senderId = senderId,
                 text = row.stringOrNull("data").orEmpty(),

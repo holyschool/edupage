@@ -20,6 +20,7 @@ appcompat = "1.7.0"
 okhttp = "4.12.0"
 retrofit = "2.11.0"
 gson = "2.11.0"
+playServicesWearable = "20.0.1"
 # HTML parsing
 jsoup = "1.18.3"
 # Image loading (release note banners)
@@ -102,6 +103,7 @@ androidx-glance-material3 = { group = "androidx.glance", name = "glance-material
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 # OSS Licenses
 play-services-oss-licenses = { group = "com.google.android.gms", name = "play-services-oss-licenses", version = "17.1.0" }
+play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging-ktx" }
 # Baseline profile generation

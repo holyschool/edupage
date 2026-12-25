@@ -21,3 +21,16 @@ data class Absence(
     val unexcusedLessons: Int = 0,
 )
 
+/** A read-only absence note / written excuse from the timeline. */
+data class AbsenceNote(
+    val noteId: Int,
+    val status: AbsenceStatus,
+    val date: LocalDateTime?,
+    val text: String?,
+    val reason: String?,
+    val rawType: String? = null,
+    val authorName: String? = null,
+) {
+    val isExcused: Boolean get() = status == AbsenceStatus.EXCUSED
+}
+

@@ -1,5 +1,6 @@
 package com.wiffles.edupage.ui.grades
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -7,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,11 +20,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,8 +40,13 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,12 +68,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTopAppBarState
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -78,7 +83,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
@@ -87,14 +91,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.edupage.api.model.grades.EduGrade
-import com.edupage.api.model.grades.SLOVAK_GRADE_MAP
 import com.edupage.api.model.grades.Term
+import com.edupage.api.model.grades.classificationValue
 import com.edupage.api.model.grades.computeStats
 import com.edupage.api.model.grades.SubjectAverage
 import com.wiffles.edupage.R
@@ -102,9 +109,11 @@ import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.containers.SectionLabel
 import com.wiffles.edupage.ui.modifiers.scrollMotionBlur
 import com.wiffles.edupage.ui.theme.Edupage2Theme
+import com.wiffles.edupage.ui.theme.expressiveShapeFor
 import com.wiffles.edupage.ui.util.ShimmerBox
 import com.wiffles.edupage.ui.util.rememberAppHaptics
 import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -122,7 +131,6 @@ fun GradesScreen(
     val haptics                = rememberAppHaptics()
     val scrollBehavior         = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
     val refreshState           = rememberPullToRefreshState()
-    val bottomSheetState        = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var showPrediction          by remember { mutableStateOf(false) }
     var selectedGrade           by remember { mutableStateOf<EduGrade?>(null) }
@@ -183,7 +191,7 @@ fun GradesScreen(
                             haptics.virtualKey(); showPrediction = true
                         }) {
                             Icon(
-                                imageVector = Icons.Default.Add,
+                                imageVector = Icons.Rounded.Calculate,
                                 contentDescription = stringResource(R.string.grades_predict_button)
                             )
                         }
@@ -344,34 +352,25 @@ fun GradesScreen(
 
     if (showPrediction) {
         val subjects = (uiState as? GradesUiState.Success)?.subjects.orEmpty()
-        ModalBottomSheet(
-            onDismissRequest = { showPrediction = false },
-            sheetState = bottomSheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            GradePredictionSheet(
-                subjects = subjects,
-                selectedSubject = selectedSubject,
-                onSelectSubject = { selectedSubject = it },
-                virtualGrades = virtualGrades,
-                onAddVirtualGrade = {
-                    virtualGrades.add(VirtualGradeInput(nextVirtualId++, weight = "1"))
-                },
-                onRemoveVirtualGrade = { id ->
-                    virtualGrades.removeAll { it.id == id }
-                }
-            )
-        }
+        GradePredictionDialog(
+            subjects = subjects,
+            selectedSubject = selectedSubject,
+            onSelectSubject = { selectedSubject = it },
+            virtualGrades = virtualGrades,
+            onAddVirtualGrade = {
+                virtualGrades.add(VirtualGradeInput(nextVirtualId++, weight = "1"))
+            },
+            onRemoveVirtualGrade = { id ->
+                virtualGrades.removeAll { it.id == id }
+            },
+            subjectIconsEnabled = subjectIconsEnabled,
+            subjectStyles = subjectStyles,
+            onDismiss = { showPrediction = false },
+        )
     }
 
     selectedGrade?.let { grade ->
-        ModalBottomSheet(
-            onDismissRequest = { selectedGrade = null },
-            sheetState = bottomSheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            GradeDetailsBottomSheet(grade = grade, onDismiss = { selectedGrade = null })
-        }
+        GradeDetailsSheet(grade = grade, onDismiss = { selectedGrade = null })
     }
 }
 
@@ -416,8 +415,11 @@ private fun GradeStatsCard(stats: com.edupage.api.model.grades.GradeStats) {
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
+                val percentAvg = stats.percentAverage
                 if (avg != null) {
                     AverageChip(average = avg, allVerbal = false)
+                } else if (percentAvg != null) {
+                    PercentChip(percent = percentAvg)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -431,7 +433,7 @@ private fun GradeStatsCard(stats: com.edupage.api.model.grades.GradeStats) {
                 )
                 StatsStat(
                     label = stringResource(R.string.grades_stats_verbal),
-                    value = (stats.totalGrades - stats.trend.size).toString()
+                    value = stats.verbalCount.toString()
                 )
             }
             val monthBuckets = stats.byMonth
@@ -539,7 +541,7 @@ private fun SubjectCard(
 
             Spacer(Modifier.width(12.dp))
 
-            AverageChip(average = group.average, allVerbal = group.allVerbal)
+            AverageChip(average = group.average, allVerbal = group.allVerbal, percentAverage = group.percentAverage)
 
             Spacer(Modifier.width(8.dp))
 
@@ -574,14 +576,19 @@ private fun SubjectCard(
 }
 
 @Composable
-private fun AverageChip(average: Double?, allVerbal: Boolean) {
+private fun AverageChip(average: Double?, allVerbal: Boolean, percentAverage: Double? = null) {
     val (text, color) = when {
-        allVerbal || average == null -> stringResource(R.string.grades_verbal) to MaterialTheme.colorScheme.onSurfaceVariant
-        else -> {
+        allVerbal -> stringResource(R.string.grades_verbal) to MaterialTheme.colorScheme.onSurfaceVariant
+        average != null -> {
             val label = if (average == average.toLong().toDouble()) average.toLong().toString()
                         else "%.2f".format(average)
             label to gradeColor(average)
         }
+        percentAverage != null -> {
+            val label = "${"%.0f".format(percentAverage)}%"
+            label to gradeColorForPercent(percentAverage)
+        }
+        else -> stringResource(R.string.grades_verbal) to MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Surface(
@@ -599,23 +606,27 @@ private fun AverageChip(average: Double?, allVerbal: Boolean) {
 }
 
 @Composable
+private fun PercentChip(percent: Double) {
+    val color = gradeColorForPercent(percent)
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = color.copy(alpha = 0.15f),
+        contentColor = color,
+    ) {
+        Text(
+            text = "${"%.0f".format(percent)}%",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
 private fun GradeRow(grade: EduGrade, onClick: () -> Unit = {}) {
     val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy")
-    val gradeText = when (val n = grade.gradeN) {
-        is Double -> if (n == n.toLong().toDouble()) n.toLong().toString() else n.toString()
-        is String -> n
-        else      -> "–"
-    }
-    val color = if (grade.verbal) MaterialTheme.colorScheme.onSurfaceVariant
-                else gradeColor(
-                    when (val n = grade.gradeN) {
-                        is Double -> n
-                        is String -> n.toDoubleOrNull()
-                            ?: SLOVAK_GRADE_MAP[n.lowercase()]
-                            ?: 0.0
-                        else -> 0.0
-                    }
-                )
+    val gradeText = gradeBadgeText(grade)
+    val color = gradeBadgeTint(grade)
 
     Surface(
         onClick = onClick,
@@ -692,21 +703,16 @@ private fun GradeRow(grade: EduGrade, onClick: () -> Unit = {}) {
             }
         }
 
-        val gradePercent = grade.percent
-        val gradeMaxPoints = grade.maxPoints
         val trailingText: String? = when {
-            gradePercent != null && !gradePercent.isInfinite() && !gradePercent.isNaN() -> {
-                val pct = "%.0f".format(gradePercent)
-                stringResource(R.string.grades_percent, pct)
-            }
-            gradeMaxPoints != null && grade.gradeN != null -> {
+            grade.isScoreGrade && !grade.isPercentGrade && grade.maxPoints != null -> {
                 val pts = when (val n = grade.gradeN) {
                     is Double -> if (n == n.toLong().toDouble()) n.toLong().toString() else n.toString()
                     is String -> n
                     else -> "?"
                 }
-                val max = if (gradeMaxPoints == gradeMaxPoints.toLong().toDouble())
-                    gradeMaxPoints.toLong().toString() else gradeMaxPoints.toString()
+                val maxPoints = grade.maxPoints!!
+                val max = if (maxPoints == maxPoints.toLong().toDouble())
+                    maxPoints.toLong().toString() else maxPoints.toString()
                 stringResource(R.string.grades_points, pts, max)
             }
             else -> null
@@ -738,10 +744,52 @@ private fun gradeColor(grade: Double): Color = when {
     else         -> MaterialTheme.colorScheme.error
 }
 
+/** Colour a percentage score by the same bands a 1–5 classification would fall into. */
+@Composable
+private fun gradeColorForPercent(percent: Double): Color = when {
+    percent >= 90.0 -> MaterialTheme.colorScheme.tertiary
+    percent >= 75.0 -> MaterialTheme.colorScheme.primary
+    percent >= 50.0 -> MaterialTheme.colorScheme.secondary
+    percent >= 30.0 -> MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
+    else            -> MaterialTheme.colorScheme.error
+}
+
+/**
+ * Text shown in a grade badge. Classifications keep their 1–5 value; score grades show
+ * their percentage so a points score like 20/23 is never mistaken for a "20" grade.
+ */
+private fun gradeBadgeText(grade: EduGrade): String {
+    if (grade.isScoreGrade) {
+        val percent = grade.percent
+        if (percent != null && !percent.isInfinite() && !percent.isNaN()) {
+            return "${"%.0f".format(percent)}%"
+        }
+    }
+    return when (val n = grade.gradeN) {
+        is Double -> if (n == n.toLong().toDouble()) n.toLong().toString() else n.toString()
+        is String -> n
+        else      -> "–"
+    }
+}
+
+@Composable
+private fun gradeBadgeTint(grade: EduGrade): Color {
+    if (grade.verbal) return MaterialTheme.colorScheme.onSurfaceVariant
+    if (grade.isScoreGrade) {
+        val percent = grade.percent
+        return if (percent != null && !percent.isInfinite() && !percent.isNaN())
+            gradeColorForPercent(percent)
+        else
+            MaterialTheme.colorScheme.primary
+    }
+    val value = grade.classificationValue() ?: return MaterialTheme.colorScheme.onSurfaceVariant
+    return gradeColor(value)
+}
+
 private class VirtualGradeInput(
     val id: Int,
     value: String = "",
-    weight: String = ""
+    weight: String = "",
 ) {
     var value by mutableStateOf(value)
     var weight by mutableStateOf(weight)
@@ -752,400 +800,587 @@ private data class AverageResult(
     val totalWeight: Double,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Full-screen grade simulator. It replaces the old bottom sheet so the hero average, the
+ * per-grade include/exclude toggles and the virtual grades all fit without a cramped scroll.
+ * Opened from the Grades top bar.
+ */
 @Composable
-private fun GradePredictionSheet(
+private fun GradePredictionDialog(
     subjects: List<GradeSubjectGroup>,
     selectedSubject: String?,
     onSelectSubject: (String) -> Unit,
     virtualGrades: List<VirtualGradeInput>,
     onAddVirtualGrade: () -> Unit,
     onRemoveVirtualGrade: (Int) -> Unit,
+    subjectIconsEnabled: Boolean,
+    subjectStyles: Map<String, com.wiffles.edupage.data.SubjectStyle>,
+    onDismiss: () -> Unit,
 ) {
-    val scrollState = rememberScrollState()
-    val subject = subjects.firstOrNull { it.subjectName == selectedSubject }
-    val existingEntries = subject
-        ?.grades
-        ?.mapNotNull { grade ->
-            val value = gradeNumericValue(grade) ?: return@mapNotNull null
-            value to grade.importance
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            GradePredictionScreen(
+                subjects = subjects,
+                selectedSubject = selectedSubject,
+                onSelectSubject = onSelectSubject,
+                virtualGrades = virtualGrades,
+                onAddVirtualGrade = onAddVirtualGrade,
+                onRemoveVirtualGrade = onRemoveVirtualGrade,
+                subjectIconsEnabled = subjectIconsEnabled,
+                subjectStyles = subjectStyles,
+                onDismiss = onDismiss,
+            )
         }
-        .orEmpty()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GradePredictionScreen(
+    subjects: List<GradeSubjectGroup>,
+    selectedSubject: String?,
+    onSelectSubject: (String) -> Unit,
+    virtualGrades: List<VirtualGradeInput>,
+    onAddVirtualGrade: () -> Unit,
+    onRemoveVirtualGrade: (Int) -> Unit,
+    subjectIconsEnabled: Boolean,
+    subjectStyles: Map<String, com.wiffles.edupage.data.SubjectStyle>,
+    onDismiss: () -> Unit,
+) {
+    val haptics = rememberAppHaptics()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
+
+    val subject = subjects.firstOrNull { it.subjectName == selectedSubject }
+
+    // A simulation never leaks between subjects: switching subject starts from a clean slate.
+    var excludedIds by remember(selectedSubject) { mutableStateOf<Set<Int>>(emptySet()) }
+
+    val gradeEntries = subject?.grades.orEmpty().mapNotNull { grade ->
+        val value = gradeNumericValue(grade) ?: return@mapNotNull null
+        Triple(grade.eventId, value, grade.importance)
+    }
+    val includedEntries = gradeEntries
+        .filter { it.first !in excludedIds }
+        .map { it.second to it.third }
     val virtualEntries = virtualGrades.mapNotNull { entry ->
         val value = entry.value.toDoubleOrNull() ?: return@mapNotNull null
-        val weight = entry.weight.toDoubleOrNull()
-        value to weight
+        value to entry.weight.toDoubleOrNull()
     }
+    // Baseline stays the real average (every countable grade), so the delta shows the combined
+    // effect of leaving grades out *and* adding virtual ones.
+    val currentResult = computeAverageResult(gradeEntries.map { it.second to it.third })
+    val predictedResult = computeAverageResult(includedEntries + virtualEntries)
+    val simulationActive = excludedIds.isNotEmpty() || virtualGrades.isNotEmpty()
 
-    val currentResult = computeAverageResult(existingEntries)
-    val predictedResult = computeAverageResult(existingEntries + virtualEntries)
-    var subjectExpanded by remember { mutableStateOf(false) }
-    var existingGradesExpanded by remember { mutableStateOf(false) }
-    val haptics = rememberAppHaptics()
-    val fieldShape = RoundedCornerShape(20.dp)
-
-    Column(
+    Scaffold(
         modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.grades_predict_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(
-                text = stringResource(R.string.grades_predict_subject),
-                modifier = Modifier.padding(bottom = 0.dp),
-            )
-            ExposedDropdownMenuBox(
-                expanded = subjectExpanded,
-                onExpandedChange = { subjectExpanded = !subjectExpanded }
-            ) {
-                OutlinedTextField(
-                    value = selectedSubject.orEmpty(),
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text(stringResource(R.string.grades_predict_subject)) },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = subjectExpanded) },
-                    modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                    shape = fieldShape,
-                    colors = OutlinedTextFieldDefaults.colors()
-                )
-                ExposedDropdownMenu(
-                    expanded = subjectExpanded,
-                    onDismissRequest = { subjectExpanded = false }
-                ) {
-                    subjects.forEach { group ->
-                        DropdownMenuItem(
-                            text = { Text(group.subjectName) },
-                            onClick = {
-                                haptics.virtualKey()
-                                onSelectSubject(group.subjectName)
-                                subjectExpanded = false
-                            }
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
+            .imePadding(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            LargeTopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.grades_predict_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = { haptics.virtualKey(); onDismiss() }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.action_close),
                         )
                     }
+                },
+                actions = {
+                    if (simulationActive) {
+                        IconButton(onClick = {
+                            haptics.virtualKey()
+                            excludedIds = emptySet()
+                            virtualGrades.forEach { onRemoveVirtualGrade(it.id) }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.RestartAlt,
+                                contentDescription = stringResource(R.string.grades_predict_reset),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(4.dp))
+                },
+                colors = TopAppBarDefaults.largeTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surface,
+                ),
+                scrollBehavior = scrollBehavior,
+            )
+        },
+        bottomBar = {
+            PredictionSummary(
+                currentResult = currentResult,
+                predictedResult = predictedResult,
+            )
+        },
+    ) { paddingValues ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(key = "subjects") {
+                SubjectPillSelector(
+                    subjects = subjects,
+                    selectedSubject = selectedSubject,
+                    subjectIconsEnabled = subjectIconsEnabled,
+                    subjectStyles = subjectStyles,
+                    onSelect = {
+                        haptics.virtualKey()
+                        onSelectSubject(it)
+                    },
+                )
+            }
+            item(key = "existing") {
+                PredictionExistingGrades(
+                    subject = subject,
+                    excludedIds = excludedIds,
+                    onToggleGrade = { id ->
+                        haptics.virtualKey()
+                        excludedIds = if (id in excludedIds) excludedIds - id else excludedIds + id
+                    },
+                )
+            }
+            item(key = "virtual") {
+                PredictionVirtualGrades(
+                    virtualGrades = virtualGrades,
+                    onAddVirtualGrade = {
+                        haptics.virtualKey()
+                        onAddVirtualGrade()
+                    },
+                    onRemoveVirtualGrade = { id ->
+                        haptics.virtualKey()
+                        onRemoveVirtualGrade(id)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectPillSelector(
+    subjects: List<GradeSubjectGroup>,
+    selectedSubject: String?,
+    subjectIconsEnabled: Boolean,
+    subjectStyles: Map<String, com.wiffles.edupage.data.SubjectStyle>,
+    onSelect: (String) -> Unit,
+) {
+    if (subjects.isEmpty()) {
+        Text(
+            text = stringResource(R.string.grades_predict_pick_subject),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(subjects) { index, group ->
+            val selected = group.subjectName == selectedSubject
+            Surface(
+                onClick = { onSelect(group.subjectName) },
+                shape = CircleShape,
+                color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                               else MaterialTheme.colorScheme.onSurface,
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    com.wiffles.edupage.ui.subjects.SubjectAvatar(
+                        subjectName = group.subjectName,
+                        style = subjectStyles[group.subjectName],
+                        enabled = subjectIconsEnabled,
+                        containerSize = 28.dp,
+                        iconSize = 16.dp,
+                        shape = expressiveShapeFor(index),
+                    )
+                    Text(
+                        text = group.subjectName,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
+    }
+}
 
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SectionLabel(
-                    text = stringResource(R.string.grades_predict_existing),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(bottom = 0.dp),
+/**
+ * Compact result strip pinned to the bottom: the live predicted average plus the delta
+ * against the real average. Kept deliberately plain so the grade list stays the focus.
+ */
+@Composable
+private fun PredictionSummary(
+    currentResult: AverageResult?,
+    predictedResult: AverageResult?,
+) {
+    val accent = predictedResult?.let { gradeColor(it.average) } ?: MaterialTheme.colorScheme.primary
+    val delta = if (currentResult != null && predictedResult != null) {
+        predictedResult.average - currentResult.average
+    } else {
+        null
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.grades_predict_predicted),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            AnimatedContent(
+                targetState = formatAverageOnly(predictedResult),
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                label = "predicted-average",
+            ) { value ->
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
                 )
-                if (subject != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "${subject.grades.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    RoundedCornerShape(50)
-                                )
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
+            }
+            if (delta != null) DeltaPill(delta = delta)
+        }
+    }
+}
+
+@Composable
+private fun DeltaPill(delta: Double) {
+    val better = delta < -0.005
+    val worse = delta > 0.005
+    val color = when {
+        better -> MaterialTheme.colorScheme.tertiary
+        worse -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val arrow = when {
+        better -> "↓"
+        worse -> "↑"
+        else -> "→"
+    }
+    val text = "$arrow ${"%.2f".format(abs(delta))}"
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = color.copy(alpha = 0.16f),
+        contentColor = color,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun PredictionExistingGrades(
+    subject: GradeSubjectGroup?,
+    excludedIds: Set<Int>,
+    onToggleGrade: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            SectionLabel(
+                text = stringResource(R.string.grades_predict_existing),
+                modifier = Modifier.weight(1f),
+            )
+            if (subject != null) {
+                CountPill(count = subject.grades.size)
+            }
+        }
+
+        val current = subject
+        if (current == null) {
+            PredictionHint(stringResource(R.string.grades_predict_pick_subject))
+        } else if (current.grades.isEmpty()) {
+            PredictionHint(stringResource(R.string.grades_predict_no_subject_grades))
+        } else {
+            RoundedCardContainer(modifier = Modifier.fillMaxWidth()) {
+                current.grades.forEach { grade ->
+                    val countable = gradeNumericValue(grade) != null
+                    PredictionGradeRow(
+                        grade = grade,
+                        countable = countable,
+                        included = grade.eventId !in excludedIds,
+                        onToggle = if (countable) {
+                            { onToggleGrade(grade.eventId) }
+                        } else {
+                            null
+                        },
+                    )
                 }
             }
+        }
+    }
+}
 
-            when {
-                subject == null -> Text(
-                    text = stringResource(R.string.grades_predict_pick_subject),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-                existingEntries.isEmpty() -> Text(
-                    text = stringResource(R.string.grades_predict_no_subject_grades),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 4.dp)
-                )
-                else -> {
-                    val allGrades = subject.grades
-                    val previewCount = 3.coerceAtMost(allGrades.size)
-
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surfaceBright,
+@Composable
+private fun PredictionVirtualGrades(
+    virtualGrades: List<VirtualGradeInput>,
+    onAddVirtualGrade: () -> Unit,
+    onRemoveVirtualGrade: (Int) -> Unit,
+) {
+    val fieldShape = RoundedCornerShape(20.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel(text = stringResource(R.string.grades_predict_virtual))
+        if (virtualGrades.isNotEmpty()) {
+            RoundedCardContainer(modifier = Modifier.fillMaxWidth()) {
+                virtualGrades.forEach { entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceBright)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                            allGrades.take(previewCount).forEachIndexed { index, grade ->
-                                PredictionGradeRow(grade = grade)
-                                if (index < previewCount - 1 || allGrades.size > previewCount || existingGradesExpanded) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                        thickness = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                    )
-                                }
-                            }
-
-                            if (allGrades.size > previewCount && !existingGradesExpanded) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            haptics.virtualKey()
-                                            existingGradesExpanded = true
-                                        }
-                                        .padding(vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.grades_predict_show_all, allGrades.size),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Icon(
-                                        imageVector = Icons.Default.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-
-                            AnimatedVisibility(
-                                visible = existingGradesExpanded,
-                                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(tween(200)),
-                                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(tween(200)),
-                            ) {
-                                Column {
-                                    allGrades.drop(previewCount).forEach { grade ->
-                                        PredictionGradeRow(grade = grade)
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant,
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                haptics.virtualKey()
-                                                existingGradesExpanded = false
-                                            }
-                                            .padding(vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.grades_predict_show_less),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Icon(
-                                            imageVector = Icons.Default.KeyboardArrowDown,
-                                            contentDescription = null,
-                                            modifier = Modifier
-                                                .size(18.dp)
-                                                .rotate(180f),
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-                            }
+                        OutlinedTextField(
+                            value = entry.value,
+                            onValueChange = { entry.value = it },
+                            label = { Text(stringResource(R.string.grades_predict_value)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = fieldShape,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = entry.weight,
+                            onValueChange = { entry.weight = it },
+                            label = { Text(stringResource(R.string.grades_predict_weight)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = fieldShape,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { onRemoveVirtualGrade(entry.id) }) {
+                            Icon(
+                                imageVector = Icons.Rounded.RemoveCircleOutline,
+                                contentDescription = stringResource(R.string.action_close),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
                 }
             }
         }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(
-                text = stringResource(R.string.grades_predict_virtual),
-                modifier = Modifier.padding(bottom = 0.dp),
-            )
-            virtualGrades.forEach { entry ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = entry.value,
-                        onValueChange = { entry.value = it },
-                        label = { Text(stringResource(R.string.grades_predict_value)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = fieldShape,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = entry.weight,
-                        onValueChange = { entry.weight = it },
-                        label = { Text(stringResource(R.string.grades_predict_weight)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = fieldShape,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = {
-                        haptics.virtualKey()
-                        onRemoveVirtualGrade(entry.id)
-                    }) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = null
-                        )
-                    }
-                }
-            }
-            Button(
-                onClick = {
-                    haptics.virtualKey()
-                    onAddVirtualGrade()
-                },
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.grades_predict_add_virtual),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(modifier = Modifier.weight(1f))
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceBright,
+        FilledTonalButton(
+            onClick = onAddVirtualGrade,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(R.string.grades_predict_current),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = formatAverageOnly(currentResult),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(R.string.grades_predict_predicted),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = formatAverageOnly(predictedResult),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.grades_predict_add_virtual),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
-
-        Text(
-            text = stringResource(R.string.grades_predict_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(Modifier.height(8.dp))
     }
 }
 
 @Composable
-private fun PredictionGradeRow(grade: EduGrade) {
-    val numeric = gradeNumericValue(grade)
-    val gradeText = numeric?.let { formatAverageValue(it) }
-        ?: grade.gradeN?.toString().orEmpty().ifBlank { "–" }
+private fun PredictionGradeRow(
+    grade: EduGrade,
+    countable: Boolean,
+    included: Boolean,
+    onToggle: (() -> Unit)?,
+) {
+    val tint = gradeBadgeTint(grade)
+    val badgeText = gradeBadgeText(grade)
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    Surface(
+        color = if (included) MaterialTheme.colorScheme.surfaceBright
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = grade.title.ifBlank { gradeText },
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = grade.date.format(DateTimeFormatter.ofPattern("d MMM yyyy")),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (onToggle != null) Modifier.clickable { onToggle() } else Modifier
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (countable) {
+                Checkbox(
+                    checked = included,
+                    onCheckedChange = null,
+                    enabled = onToggle != null,
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RemoveCircleOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
 
-        val importance = grade.importance
-        if (importance != null) {
             Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                shape = RoundedCornerShape(12.dp),
+                color = tint.copy(alpha = 0.15f),
+                contentColor = tint,
             ) {
                 Text(
-                    text = stringResource(R.string.grades_weight, formatWeightValue(importance)),
-                    style = MaterialTheme.typography.labelSmall,
+                    text = badgeText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = grade.title.ifBlank { badgeText },
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (included) 1f else 0.55f),
+                    textDecoration = if (included) null else TextDecoration.LineThrough,
+                )
+                Text(
+                    text = grade.date.format(DateTimeFormatter.ofPattern("d MMM yyyy")),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            val importance = grade.importance
+            when {
+                !countable -> StatusPill(
+                    text = stringResource(R.string.grades_predict_not_counted),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                !included -> StatusPill(
+                    text = stringResource(R.string.grades_predict_excluded),
+                    color = MaterialTheme.colorScheme.error,
+                )
+                importance != null -> StatusPill(
+                    text = stringResource(R.string.grades_weight, formatWeightValue(importance)),
+                    color = MaterialTheme.colorScheme.tertiary,
                 )
             }
         }
+    }
+}
 
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface
-        ) {
-            Text(
-                text = gradeText,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            )
-        }
+@Composable
+private fun StatusPill(text: String, color: Color) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = color.copy(alpha = 0.14f),
+        contentColor = color,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun CountPill(count: Int) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Text(
+            text = "$count",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun PredictionHint(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 4.dp),
+    )
+}
+
+/** Bottom sheet that shows one grade in detail; shared by Grades and the Overview card. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun GradeDetailsSheet(grade: EduGrade, onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        GradeDetailsBottomSheet(grade = grade, onDismiss = onDismiss)
     }
 }
 
@@ -1153,17 +1388,13 @@ private fun PredictionGradeRow(grade: EduGrade) {
 @Composable
 private fun GradeDetailsBottomSheet(grade: EduGrade, onDismiss: () -> Unit) {
     val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy")
-    val gradeText = when (val n = grade.gradeN) {
+    val gradeText = gradeBadgeText(grade)
+    val rawText = when (val n = grade.gradeN) {
         is Double -> if (n == n.toLong().toDouble()) n.toLong().toString() else n.toString()
         is String -> n
         else -> "–"
     }
-    val numeric = gradeNumericValue(grade)
-    val scoreColor = if (grade.verbal || numeric == null) {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    } else {
-        gradeColor(numeric)
-    }
+    val scoreColor = gradeBadgeTint(grade)
 
     Column(
         modifier = Modifier
@@ -1226,7 +1457,7 @@ private fun GradeDetailsBottomSheet(grade: EduGrade, onDismiss: () -> Unit) {
             )
             GradeDetailRow(
                 label = stringResource(R.string.grade_details_score),
-                value = gradeText,
+                value = rawText,
                 valueColor = scoreColor,
             )
             grade.percent?.takeIf { !it.isInfinite() && !it.isNaN() }?.let {
@@ -1319,14 +1550,7 @@ private fun GradeDetailRow(
     }
 }
 
-private fun gradeNumericValue(grade: EduGrade): Double? {
-    if (grade.verbal) return null
-    return when (val n = grade.gradeN) {
-        is Double -> n
-        is String -> n.toDoubleOrNull() ?: SLOVAK_GRADE_MAP[n.lowercase()]
-        else -> null
-    }
-}
+private fun gradeNumericValue(grade: EduGrade): Double? = grade.classificationValue()
 
 private fun computeAverageResult(entries: List<Pair<Double, Double?>>): AverageResult? {
     if (entries.isEmpty()) return null

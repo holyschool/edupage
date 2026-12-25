@@ -9,6 +9,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.WorkManager
 import com.edupage.api.Edupage
+import com.edupage.api.model.grades.EduGrade
 import com.edupage.api.model.grades.Term
 import com.wiffles.edupage.R
 import com.wiffles.edupage.data.AppPreferences
@@ -216,11 +217,7 @@ class GradeMessageCheckWorker @AssistedInject constructor(
 
         if (newGrades.size == 1) {
             val g = newGrades.first()
-            val gradeText = when (val n = g.gradeN) {
-                is Double -> if (n == n.toLong().toDouble()) n.toLong().toString() else n.toString()
-                is String -> n
-                else      -> "?"
-            }
+            val gradeText = gradeNotificationText(g)
             val subject = g.subjectName ?: appContext.getString(R.string.grades_unknown_subject)
             val teacher = g.teacher?.name
             val text = if (!teacher.isNullOrBlank()) {
@@ -241,11 +238,7 @@ class GradeMessageCheckWorker @AssistedInject constructor(
             )
         } else {
             newGrades.forEachIndexed { index, grade ->
-                val gradeText = when (val n = grade.gradeN) {
-                    is Double -> if (n == n.toLong().toDouble()) n.toLong().toString() else n.toString()
-                    is String -> n
-                    else      -> "?"
-                }
+                val gradeText = gradeNotificationText(grade)
                 val subject = grade.subjectName ?: appContext.getString(R.string.grades_unknown_subject)
                 val teacher = grade.teacher?.name
                 val text = if (!teacher.isNullOrBlank()) {
@@ -496,6 +489,24 @@ class GradeMessageCheckWorker @AssistedInject constructor(
         } catch (e: Exception) {
             throw e
         }
+    }
+}
+
+/**
+ * Grade text for notifications. Score (points/percent) grades show their percentage so a
+ * 20/23 score is not announced as a "20" classification grade.
+ */
+private fun gradeNotificationText(grade: EduGrade): String {
+    if (grade.isScoreGrade) {
+        val percent = grade.percent
+        if (percent != null && !percent.isInfinite() && !percent.isNaN()) {
+            return "${"%.0f".format(percent)}%"
+        }
+    }
+    return when (val n = grade.gradeN) {
+        is Double -> if (n == n.toLong().toDouble()) n.toLong().toString() else n.toString()
+        is String -> n
+        else      -> "?"
     }
 }
 

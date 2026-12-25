@@ -81,7 +81,6 @@
     <string name="grades_mark_all_read">Alle als gelesen markieren</string>
     <string name="grades_predict_button">Durchschnitt vorhersagen</string>
     <string name="grades_predict_title">Notenprognose</string>
-    <string name="grades_predict_subject">Fach</string>
     <string name="grades_predict_pick_subject">Fach auswählen</string>
     <string name="grades_predict_existing">Vorhandene Noten</string>
     <string name="grades_predict_no_subject_grades">Keine Noten in diesem Fach</string>
@@ -89,11 +88,10 @@
     <string name="grades_predict_add_virtual">Virtuelle Note hinzufügen</string>
     <string name="grades_predict_value">Note</string>
     <string name="grades_predict_weight">Gewichtung</string>
-    <string name="grades_predict_show_all">Alle %d Noten anzeigen</string>
-    <string name="grades_predict_show_less">Weniger anzeigen</string>
-    <string name="grades_predict_current">Aktueller Durchschnitt</string>
     <string name="grades_predict_predicted">Vorhergesagter Durchschnitt</string>
-    <string name="grades_predict_note">Virtuelle Noten werden nicht gespeichert.</string>
+    <string name="grades_predict_reset">Zurücksetzen</string>
+    <string name="grades_predict_excluded">Ausgelassen</string>
+    <string name="grades_predict_not_counted">Zählt nicht</string>
 
     <string name="messages_title">Nachrichten</string>
     <string name="messages_error_failed_to_load">Nachrichten konnten nicht geladen werden</string>
@@ -273,15 +271,13 @@
     <string name="settings_widget_editor">Übersichts-Widgets bearbeiten</string>
     <string name="settings_widget_editor_desc">Karten neu anordnen, skalieren, entfernen oder hinzufügen</string>
     <string name="widget_editor_title">Übersichts-Widgets</string>
-    <string name="widget_editor_subtitle">Pfeile ordnen an, +/− skaliert</string>
+    <string name="widget_editor_subtitle">Karte halten zum Sortieren, − oder + ändert die Größe.</string>
     <string name="widget_editor_reset">Zurücksetzen</string>
     <string name="widget_editor_add">Widget hinzufügen</string>
     <string name="widget_editor_add_title">Widgets hinzufügen</string>
     <string name="widget_editor_add_desc">Tippen, um es der Übersicht hinzuzufügen</string>
     <string name="widget_editor_no_unused">Alle Widgets sind bereits in der Übersicht.</string>
     <string name="widget_editor_empty">Keine Widgets in der Übersicht. Füge unten eines hinzu.</string>
-    <string name="widget_editor_scale">Skalierung</string>
-    <string name="widget_editor_preview">Vorschau</string>
     <string name="widget_editor_drag">Gedrückt halten zum Anordnen</string>
     <string name="widget_editor_scale_down">Kleiner</string>
     <string name="widget_editor_scale_up">Größer</string>
@@ -452,6 +448,12 @@
     <string name="settings_notif_messages_desc">Werde benachrichtigt, wenn du eine Nachricht erhältst.</string>
     <string name="settings_notif_substitutions">Stundenplanänderungen</string>
     <string name="settings_notif_substitutions_desc">Werde über Vertretungen und Ausfälle benachrichtigt.</string>
+    <string name="settings_notif_chats">Chats</string>
+    <string name="settings_notif_chats_desc">Werde über neue Direkt- und Gruppennachrichten benachrichtigt.</string>
+    <string name="announcements_got_it">Verstanden</string>
+    <string name="announcement_badge_info">Ankündigung</string>
+    <string name="announcement_badge_warning">Wichtig</string>
+    <string name="announcement_badge_critical">Dringend</string>
 
     <string name="settings_section_messages">Nachrichten</string>
     <string name="settings_messages_priority">Prioritätsnachrichten</string>
@@ -933,7 +935,7 @@
     <string name="notif_mark_read">Als gelesen markieren</string>
     <string name="notif_important_title">Wichtige Nachricht</string>
     <string name="notif_important_title_sender">Wichtige Nachricht von %1$s</string>
-    <string name="notif_important_body">Öffne die App, um sie zu lesen. Sie wird als gelesen markiert.</string>
+    <string name="notif_important_body">Öffne die App, um sie zu lesen. Sie wird erst nach der Bestätigung als gelesen markiert.</string>
 
     <string name="notif_reauth_title">Melde dich erneut an, um Benachrichtigungen zu behalten</string>
     <string name="notif_reauth_text">Deine EduPage-Sitzung ist abgelaufen. Öffne die App, um Push-Benachrichtigungen wiederherzustellen.</string>
@@ -1018,6 +1020,44 @@
     <string name="settings_motion_blur_strength_normal">Normal</string>
     <string name="settings_motion_blur_strength_strong">Stark</string>
     <string name="whats_new_title">Was ist neu</string>
+    <string name="whats_new_back">Zurück</string>
+    <string name="whats_new_next">Weiter</string>
+    <string name="whats_new_start">Los geht\'s</string>
+    <string name="whats_new_20_welcome_title">Willkommen bei 2.0</string>
+    <string name="whats_new_20_welcome_desc">Ein großer Schritt nach vorn: neue Wege, den Schulalltag zu verfolgen, überarbeitete Nachrichten und eine Notengebung, die endlich Punkte und Prozente versteht.</string>
+    <string name="whats_new_20_welcome_b1">Schnellere, übersichtlichere Bildschirme in der ganzen App</string>
+    <string name="whats_new_20_welcome_b2">Frisches expressives Material-3-Design</string>
+    <string name="whats_new_20_news_title">Schulnachrichten</string>
+    <string name="whats_new_20_news_desc">Lies den Schulnachrichten-Feed, ohne die App zu verlassen, und öffne ganze Artikel mit Bildern und Formatierung.</string>
+    <string name="whats_new_20_news_b1">Neueste Ankündigungen auf einen Blick</string>
+    <string name="whats_new_20_news_b2">Leser für ganze Artikel</string>
+    <string name="whats_new_20_photos_title">Fotoalben</string>
+    <string name="whats_new_20_photos_desc">Durchstöbere alle Schul-Fotoalben und sieh dir Fotos im Vollbild mit flüssigem Blättern an.</string>
+    <string name="whats_new_20_photos_b1">Alben- und Fotoraster</string>
+    <string name="whats_new_20_photos_b2">Vollbildbetrachter in der App</string>
+    <string name="whats_new_20_absences_title">Abwesenheitsnotizen</string>
+    <string name="whats_new_20_absences_desc">Abwesenheiten haben jetzt eine eigene Ansicht „Notizen“ neben der Tagesliste, damit Entschuldigungen und Gründe leicht zu finden sind.</string>
+    <string name="whats_new_20_absences_b1">Getrennte Reiter „Tage“ und „Notizen“</string>
+    <string name="whats_new_20_absences_b2">Unterrichtsdetails und Entschuldigungsgründe</string>
+    <string name="whats_new_20_messages_title">Nachrichten, neu gebaut</string>
+    <string name="whats_new_20_messages_desc">Fotos und Anhänge öffnen sich direkt im Gespräch, ältere Verläufe laden bei Bedarf und du wählst, an wen eine Antwort geht.</string>
+    <string name="whats_new_20_messages_b1">Fotobetrachter direkt im Chat</string>
+    <string name="whats_new_20_messages_b2">Allen oder nur dem Autor antworten</string>
+    <string name="whats_new_20_curriculum_title">Lehrplan, neu gestaltet</string>
+    <string name="whats_new_20_curriculum_desc">Fächer erscheinen als große, klare Karten mit Fortschritt auf einen Blick, und jeder Plan öffnet sich im Vollbild mit Themensuche und Filter.</string>
+    <string name="whats_new_20_curriculum_b1">Große Fachkarten mit klarem Fortschritt</string>
+    <string name="whats_new_20_curriculum_b2">Pläne im Vollbild mit Suche und Filtern</string>
+    <string name="whats_new_20_grades_title">Noten, die stimmen</string>
+    <string name="whats_new_20_grades_desc">Punkte- und Prozentnoten wie 20/23 werden als Punktzahl angezeigt, nach Prozent eingefärbt und nicht in den 1–5-Schnitt eingerechnet.</string>
+    <string name="whats_new_20_grades_b1">Korrekte Anzeige von %- und Punktenoten</string>
+    <string name="whats_new_20_grades_b2">Durchschnitt zählt nur echte Noten</string>
+    <string name="whats_new_20_personalize_title">Mach es zu deinem</string>
+    <string name="whats_new_20_personalize_desc">Schnellaktionen, Darstellung und Benachrichtigungen sind einstellbar. Füge Nachrichten und Fotos zur Übersicht hinzu oder blende aus, was du nicht brauchst.</string>
+    <string name="whats_new_20_personalize_b1">Schnellaktionen der Übersicht anpassen</string>
+    <string name="whats_new_20_personalize_b2">Designs, Akzente und Bewegung</string>
+    <string name="settings_donate">Spenden</string>
+    <string name="settings_donate_desc">Unterstütze die Entwicklung von Edupage2</string>
+
     <string name="whats_new_dismiss">Lass mich rein</string>
     <string name="whats_new_retrigger_desc">Die Highlights erneut anzeigen</string>
     <string name="whats_new_fast_start">Schnellerer Start</string>
@@ -1117,8 +1157,8 @@
     <string name="settings_my_homework_desc">Lokale Hausaufgaben hinzufügen</string>
     <string name="settings_assignments">Aufgaben</string>
     <string name="settings_assignments_desc">Prüfungen und Hausaufgaben aus EduPage</string>
-    <string name="settings_academics">Abwesenheiten und Lehrplan</string>
-    <string name="settings_academics_desc">Entschuldigungen und Unterrichtspläne</string>
+    <string name="settings_absences">Abwesenheiten und Lehrplan</string>
+    <string name="settings_absences_desc">Entschuldigungen und Unterrichtspläne</string>
     <string name="settings_cloud">Cloud-Dateien</string>
     <string name="settings_cloud_desc">Verwalte deinen EduPage-Cloudspeicher</string>
     <string name="settings_export_data">Daten exportieren</string>
@@ -1261,6 +1301,11 @@
     <string name="curriculum_no_app">Keine App kann diese Datei öffnen.</string>
     <string name="curriculum_unknown_subject">Unbekanntes Fach</string>
     <string name="curriculum_progress">%1$d von %2$d Themen behandelt</string>
+    <string name="curriculum_cached">Gespeicherte Kopie wird angezeigt</string>
+    <string name="curriculum_subject_count">%1$d Fächer</string>
+    <string name="curriculum_filter_all">Alle</string>
+    <string name="curriculum_topic_search_hint">Themen suchen</string>
+    <string name="curriculum_filter_empty">Keine Themen entsprechen der aktuellen Ansicht.</string>
 
     <string name="cloud_title">Cloud-Dateien</string>
     <string name="cloud_summary">Dateien: %1$d · Bilder: %2$d</string>
@@ -1383,5 +1428,23 @@
     <string name="grade_details_date">Datum</string>
     <string name="grade_details_note">Notiz</string>
     <string name="grade_details_no_note">Keine Notiz</string>
+
+    <string name="overview_action_news">Neuigkeiten</string>
+    <string name="overview_action_photos">Fotos</string>
+    <string name="settings_quick_actions_section">Schnellaktionen</string>
+    <string name="settings_quick_actions_desc">Wähle aus, welche Aktionen in der Schnellaktionskarte der Übersicht erscheinen.</string>
+    <string name="news_title">Neuigkeiten</string>
+    <string name="news_empty">Noch keine Neuigkeiten.</string>
+    <string name="news_error">Neuigkeiten konnten nicht geladen werden.</string>
+    <string name="news_article_error">Dieser Artikel konnte nicht geladen werden.</string>
+    <string name="news_article_empty">Dieser Artikel hat keinen Inhalt.</string>
+    <string name="photos_title">Fotos</string>
+    <string name="photos_empty">Noch keine Fotos.</string>
+    <string name="photos_error">Fotos konnten nicht geladen werden.</string>
+    <string name="photos_untitled_album">Unbenanntes Album</string>
+    <string name="photos_count">%1$d Fotos</string>
+    <string name="absence_tab_days">Tage</string>
+    <string name="absence_tab_notes">Notizen</string>
+    <string name="absence_notes_empty">Keine Abwesenheitsnotizen vorhanden.</string>
 </resources>
 

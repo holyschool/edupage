@@ -104,12 +104,15 @@ import com.edupage.api.model.chats.ChatAttachment
 import com.edupage.api.model.chats.ChatMessage
 import com.edupage.api.model.chats.ChatWindow
 import com.wiffles.edupage.R
+import com.wiffles.edupage.ui.attachments.ChatAttachmentViewerSheet
+import com.wiffles.edupage.ui.attachments.isImageChatAttachment
 import com.wiffles.edupage.ui.core.buttons.buttonGroupShape
 import com.wiffles.edupage.ui.core.cards.PastelIcon
 import com.wiffles.edupage.ui.core.cards.pastelPair
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.theme.expressiveMessageShapeFor
 import com.wiffles.edupage.ui.util.rememberAppHaptics
+import com.wiffles.edupage.util.foldForSearch
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -147,6 +150,7 @@ fun DmsScreen(
 
     val inThread = thread != null
     var showNewChat by rememberSaveable { mutableStateOf(false) }
+    var viewerAttachment by remember { mutableStateOf<ChatAttachment?>(null) }
     val peopleState by viewModel.peopleState.collectAsState()
     val createState by viewModel.createState.collectAsState()
     val downloading by viewModel.downloading.collectAsState()
@@ -255,11 +259,24 @@ fun DmsScreen(
                     downloading = downloading,
                     onSend = viewModel::send,
                     onRetry = viewModel::retryThread,
-                    onDownload = viewModel::downloadAttachment,
+                    onDownload = { attachment ->
+                        if (isImageChatAttachment(attachment)) {
+                            viewerAttachment = attachment
+                        } else {
+                            viewModel.downloadAttachment(attachment)
+                        }
+                    },
                     onLoadOlder = viewModel::loadOlder,
                 )
             }
         }
+    }
+
+    viewerAttachment?.let { attachment ->
+        ChatAttachmentViewerSheet(
+            attachment = attachment,
+            onDismiss = { viewerAttachment = null },
+        )
     }
 
     if (showNewChat) {
@@ -967,8 +984,8 @@ private fun NewChatSheet(
 
     val people = (state as? DmPeopleState.Ready)?.people.orEmpty()
     val filtered = remember(people, query) {
-        val needle = query.trim().lowercase()
-        if (needle.isEmpty()) people else people.filter { it.name.lowercase().contains(needle) }
+        val needle = query.foldForSearch()
+        if (needle.isEmpty()) people else people.filter { it.name.foldForSearch().contains(needle) }
     }
 
     fun toggle(person: DmPerson) {

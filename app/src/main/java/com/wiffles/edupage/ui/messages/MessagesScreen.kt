@@ -34,12 +34,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
@@ -48,14 +49,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.HowToReg
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PriorityHigh
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Quiz
@@ -71,14 +68,16 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -96,6 +95,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -114,9 +114,12 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -124,6 +127,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.edupage.api.model.PollAnswer
 import com.edupage.api.model.TimelineEvent
@@ -142,69 +146,11 @@ import com.wiffles.edupage.ui.theme.Edupage2Theme
 import com.wiffles.edupage.ui.theme.expressiveMessageShapeFor
 import com.wiffles.edupage.ui.util.ThumbnailImage
 import com.wiffles.edupage.ui.util.rememberAppHaptics
+import com.wiffles.edupage.util.cleanEdupageMentions
+import com.wiffles.edupage.util.cleanEdupageMentionsMultiline
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.debounce
 import java.time.format.DateTimeFormatter
-
-private data class TypeInfo(val icon: ImageVector, val labelRes: Int)
-
-private fun typeInfoFor(type: String?): TypeInfo = when (type?.lowercase()) {
-    "sprava"                                    -> TypeInfo(Icons.Default.Email,                      R.string.messages_type_message)
-    "hw", "homework", "h_homework"              -> TypeInfo(Icons.AutoMirrored.Filled.Assignment,     R.string.messages_type_homework)
-    "test", "bexam", "oexam", "sexam",
-    "rexam", "pexam", "testing",
-    "testpridelenie"                            -> TypeInfo(Icons.Default.Quiz,                       R.string.messages_type_test)
-    "oznam", "news"                             -> TypeInfo(Icons.Default.Campaign,                   R.string.messages_type_announcement)
-    "znamka", "znamkydoc", "h_znamky",
-    "settings"                                  -> TypeInfo(Icons.Default.Star,                       R.string.messages_type_grade)
-    "absent", "student_absent",
-    "ospravedlnenka"                            -> TypeInfo(Icons.Default.EventBusy,                  R.string.messages_type_absence)
-    "event", "schoolevent", "culture",
-    "excursion", "trip", "parentsevening",
-    "meeting", "bmeeting",
-    "signin", "confirmation"                    -> TypeInfo(Icons.Default.Event,                      R.string.messages_type_event)
-    "payments", "h_financie"                    -> TypeInfo(Icons.Default.AccountBalanceWallet,       R.string.messages_type_payment)
-    "h_album"                                   -> TypeInfo(Icons.Default.Photo,                      R.string.messages_type_album)
-    "vcelicka"                                  -> TypeInfo(Icons.Default.HowToReg,                   R.string.messages_type_behaviour)
-    else                                        -> TypeInfo(Icons.Default.Notifications,              R.string.messages_type_notification)
-}
-
-private data class FilterCategory(val labelRes: Int, val icon: ImageVector)
-
-private val filterCategories: List<FilterCategory> = listOf(
-    FilterCategory(R.string.messages_type_message,      Icons.Default.Email),
-    FilterCategory(R.string.messages_type_homework,     Icons.AutoMirrored.Filled.Assignment),
-    FilterCategory(R.string.messages_type_test,         Icons.Default.Quiz),
-    FilterCategory(R.string.messages_type_announcement, Icons.Default.Campaign),
-    FilterCategory(R.string.messages_type_grade,        Icons.Default.Star),
-    FilterCategory(R.string.messages_type_absence,      Icons.Default.EventBusy),
-    FilterCategory(R.string.messages_type_event,        Icons.Default.Event),
-    FilterCategory(R.string.messages_type_payment,      Icons.Default.AccountBalanceWallet),
-    FilterCategory(R.string.messages_type_behaviour,    Icons.Default.HowToReg),
-    FilterCategory(R.string.messages_type_album,        Icons.Default.Photo),
-    FilterCategory(R.string.messages_type_notification, Icons.Default.Notifications),
-)
-
-private val CATEGORY_ORDER: List<Int> = listOf(
-    R.string.messages_type_grade,
-    R.string.messages_type_test,
-    R.string.messages_type_homework,
-    R.string.messages_type_message,
-    R.string.messages_type_absence,
-    R.string.messages_type_payment,
-    R.string.messages_type_announcement,
-    R.string.messages_type_event,
-    R.string.messages_type_behaviour,
-    R.string.messages_type_album,
-    R.string.messages_type_notification,
-)
-
-private fun categoryInfo(labelRes: Int): FilterCategory =
-    filterCategories.find { it.labelRes == labelRes }
-        ?: FilterCategory(R.string.messages_type_notification, Icons.Default.Notifications)
-
-private fun categoryShapeIndex(labelRes: Int): Int =
-    filterCategories.indexOfFirst { it.labelRes == labelRes }.let { if (it < 0) 0 else it }
 
 private val HtmlTagRegex = Regex("<[^>]*>")
 private val HtmlLinkRegex = Regex(
@@ -266,6 +212,7 @@ private fun String.unescapeHtml(markdown: Boolean = true): String {
         .replace("&amp;", "&")
         .replace("&nbsp;", " ")
         .replace(Regex("\n{3,}"), "\n\n")
+        .cleanEdupageMentionsMultiline()
         .trim()
 }
 
@@ -303,13 +250,6 @@ fun MessagesScreen(
         }
     }
 
-    val barHidden by remember {
-        derivedStateOf {
-            messageListState.firstVisibleItemIndex > 0 ||
-                messageListState.firstVisibleItemScrollOffset > 64
-        }
-    }
-
     var showCompose    by remember { mutableStateOf(false) }
     var detailGroup    by remember { mutableStateOf<MessageGroup?>(null) }
     var actionGroup    by remember { mutableStateOf<MessageGroup?>(null) }
@@ -323,6 +263,8 @@ fun MessagesScreen(
     var starredOnly    by remember { mutableStateOf(false) }
     var sentByMeOnly   by remember { mutableStateOf(false) }
     var debouncedQuery by remember { mutableStateOf("") }
+
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
 
     LaunchedEffect(Unit) {
         snapshotFlow { searchQuery }
@@ -341,9 +283,16 @@ fun MessagesScreen(
                 candidate.replies.any { it.timelineId == targetId }
         }
         if (group != null) {
-            viewModel.markMessageSeen(group.main.timelineId)
-            group.replies.forEach { viewModel.markMessageSeen(it.timelineId) }
-            detailGroup = group
+            val unseen = !state.isSeen(group.main.timelineId) ||
+                group.replies.any { !state.isSeen(it.timelineId) }
+            if (group.main.isImportant && unseen) {
+                // A notification tap must not send a read receipt. Ask first.
+                pendingImportant = group
+            } else {
+                viewModel.markMessageSeen(group.main.timelineId)
+                group.replies.forEach { viewModel.markMessageSeen(it.timelineId) }
+                detailGroup = group
+            }
             lastOpenRefreshId = null
             viewModel.consumePendingOpenMessage()
         } else if (lastOpenRefreshId != targetId) {
@@ -363,17 +312,20 @@ fun MessagesScreen(
     }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            AnimatedVisibility(
-                visible = !barHidden,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-            TopAppBar(
-                title = {},
+            LargeTopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.messages_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
                 actions = {
                     if (hasUnread) {
                         FilledTonalIconButton(onClick = {
@@ -449,12 +401,12 @@ fun MessagesScreen(
                     }
                     Spacer(Modifier.width(8.dp))
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
+                colors = TopAppBarDefaults.largeTopAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surface,
                 ),
+                scrollBehavior = scrollBehavior,
             )
-            }
         },
         floatingActionButton = {
             if (uiState is MessagesUiState.Success) {
@@ -614,13 +566,13 @@ fun MessagesScreen(
                                 // category (including Grade) overrides it.
                                 val baseGroups = if (viewMode == MessagesViewMode.MESSAGES) {
                                     state.groups.filter {
-                                        typeInfoFor(it.main.type).labelRes != R.string.messages_type_grade
+                                        messageTypeInfoFor(it.main.type).labelRes != R.string.messages_type_grade
                                     }
                                 } else {
                                     state.groups
                                 }
                                 val byFilter = if (selectedFilter == null) baseGroups
-                                else state.groups.filter { typeInfoFor(it.main.type).labelRes == selectedFilter }
+                                else state.groups.filter { messageTypeInfoFor(it.main.type).labelRes == selectedFilter }
                                 val byStarred = if (starredOnly) byFilter.filter { it.main.isStarred } else byFilter
                                 val byUnread = if (unreadOnly) {
                                     byStarred.filter { g ->
@@ -690,9 +642,8 @@ fun MessagesScreen(
                                         val unseen = !state.isSeen(group.main.timelineId) ||
                                             group.replies.any { !state.isSeen(it.timelineId) }
                                         if (group.main.isImportant && unseen) {
-                                            // Warn only on the first open, then remember it as read.
-                                            viewModel.markMessageSeen(group.main.timelineId)
-                                            group.replies.forEach { viewModel.markMessageSeen(it.timelineId) }
+                                            // Important messages are only marked read after
+                                            // the user confirms the warning below.
                                             pendingImportant = group
                                         } else {
                                             viewModel.markMessageSeen(group.main.timelineId)
@@ -746,9 +697,17 @@ fun MessagesScreen(
             onDismiss = { actionGroup = null },
             onOpen = {
                 actionGroup = null
-                viewModel.markMessageSeen(group.main.timelineId)
-                group.replies.forEach { viewModel.markMessageSeen(it.timelineId) }
-                detailGroup = group
+                val stateNow = uiState as? MessagesUiState.Success
+                val unseen = stateNow == null ||
+                    !stateNow.isSeen(group.main.timelineId) ||
+                    group.replies.any { !stateNow.isSeen(it.timelineId) }
+                if (group.main.isImportant && unseen) {
+                    pendingImportant = group
+                } else {
+                    viewModel.markMessageSeen(group.main.timelineId)
+                    group.replies.forEach { viewModel.markMessageSeen(it.timelineId) }
+                    detailGroup = group
+                }
             },
             onTogglePin = {
                 viewModel.toggleMessagePinned(group.main.timelineId)
@@ -759,8 +718,9 @@ fun MessagesScreen(
                 actionGroup = null
             },
             onMarkRead = {
-                viewModel.markMessageSeen(group.main.timelineId)
-                group.replies.forEach { viewModel.markMessageSeen(it.timelineId) }
+                // Explicit "mark as read" tap is consent, including for important items.
+                viewModel.markMessageSeen(group.main.timelineId, allowImportant = true)
+                group.replies.forEach { viewModel.markMessageSeen(it.timelineId, allowImportant = true) }
                 actionGroup = null
             },
             onDelete = {
@@ -813,6 +773,9 @@ fun MessagesScreen(
                     Button(
                         onClick = {
                             haptics.virtualKey()
+                            // Consent given: reveal the body and only now send the receipt.
+                            viewModel.markMessageSeen(group.main.timelineId, allowImportant = true)
+                            group.replies.forEach { viewModel.markMessageSeen(it.timelineId, allowImportant = true) }
                             detailGroup = group
                             pendingImportant = null
                         },
@@ -931,7 +894,7 @@ private fun ActiveFilterChips(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (selectedFilter != null) {
-            val info = categoryInfo(selectedFilter)
+            val info = messageCategoryInfo(selectedFilter)
             item(key = "active_type") {
                 FilterChip(
                     selected = true,
@@ -1103,7 +1066,7 @@ private fun FilterSheet(
                         onSelectType(null)
                     },
                 )
-                filterCategories.forEachIndexed { index, cat ->
+                messageFilterCategories.forEachIndexed { index, cat ->
                     FilterTypeRow(
                         labelRes = cat.labelRes,
                         icon = cat.icon,
@@ -1250,10 +1213,10 @@ private fun MessagesList(
 
         val showCategories = selectedFilter == null && viewMode == MessagesViewMode.CATEGORIES && !mixed
         if (showCategories) {
-            val byCategory = unpinned.groupBy { typeInfoFor(it.main.type).labelRes }
+            val byCategory = unpinned.groupBy { messageTypeInfoFor(it.main.type).labelRes }
             val ordered = byCategory.toList().sortedBy { (labelRes, _) ->
-                val idx = CATEGORY_ORDER.indexOf(labelRes)
-                if (idx < 0) CATEGORY_ORDER.size else idx
+                val idx = MESSAGE_CATEGORY_ORDER.indexOf(labelRes)
+                if (idx < 0) MESSAGE_CATEGORY_ORDER.size else idx
             }
             ordered.forEach { (labelRes, groups) ->
                 items.add(MessageListItem.Section(labelRes = labelRes, unreadCount = groups.count(::isUnread)))
@@ -1419,7 +1382,7 @@ private fun MessageSectionHeader(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val info = categoryInfo(labelRes)
+    val info = messageCategoryInfo(labelRes)
     val chevronAngle by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         label = "chevron",
@@ -1446,7 +1409,7 @@ private fun MessageSectionHeader(
                     key = stringResource(info.labelRes),
                     containerSize = 28.dp,
                     iconSize = 16.dp,
-                    shape = expressiveMessageShapeFor(categoryShapeIndex(info.labelRes)),
+                    shape = expressiveMessageShapeFor(messageCategoryShapeIndex(info.labelRes)),
                 )
             }
             Text(
@@ -1509,7 +1472,7 @@ private fun MessageItem(
 ) {
     val event = group.main
     val haptics = rememberAppHaptics()
-    val typeInfo  = typeInfoFor(event.type)
+    val typeInfo  = messageTypeInfoFor(event.type)
     val typeLabel = stringResource(typeInfo.labelRes)
     val timeText = remember(event) {
         event.timestamp?.let { ts ->
@@ -1526,7 +1489,7 @@ private fun MessageItem(
     }
 
     val sender = remember(event) {
-        event.authorName?.takeIf { it.isNotBlank() }
+        event.authorName?.cleanEdupageMentions()?.takeIf { it.isNotBlank() }
     }
 
     val starredColor = Color(0xFFF9A825)
@@ -1629,7 +1592,7 @@ private fun MessageItem(
                     containerSize = 40.dp,
                     iconSize = 20.dp,
                     shape = if (expressiveShapes) {
-                        expressiveMessageShapeFor(categoryShapeIndex(typeInfo.labelRes))
+                        expressiveMessageShapeFor(messageCategoryShapeIndex(typeInfo.labelRes))
                     } else {
                         CircleShape
                     },
@@ -1839,7 +1802,7 @@ private fun MessageActionsSheet(
             RoundedCardContainer {
                 ActionRow(
                     title = stringResource(R.string.messages_action_open),
-                    description = group.main.authorName?.takeIf { it.isNotBlank() },
+                    description = group.main.authorName?.cleanEdupageMentions()?.takeIf { it.isNotBlank() },
                     icon = Icons.Default.Email,
                     onClick = onOpen,
                 )
@@ -1988,7 +1951,7 @@ private fun ReplyRecipientPicker(
     onAuthorOnly: () -> Unit,
 ) {
     val haptics = rememberAppHaptics()
-    val author = authorName?.takeIf { it.isNotBlank() }
+    val author = authorName?.cleanEdupageMentions()?.takeIf { it.isNotBlank() }
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -2075,7 +2038,7 @@ private fun DetailSheetContent(
     onVote: (Int, List<String>) -> Unit,
     onOpenAttachment: (com.edupage.api.model.MessageAttachment) -> Unit,
 ) {
-    val typeInfo  = typeInfoFor(event.type)
+    val typeInfo  = messageTypeInfoFor(event.type)
     val typeLabel = stringResource(typeInfo.labelRes)
     val displayText = event.text?.unescapeHtml()
     val haptics = rememberAppHaptics()
@@ -2162,7 +2125,7 @@ private fun DetailSheetContent(
             Spacer(Modifier.height(16.dp))
 
             RoundedCardContainer {
-                val sender = event.authorName?.takeIf { it.isNotBlank() }
+                val sender = event.authorName?.cleanEdupageMentions()?.takeIf { it.isNotBlank() }
                 if (sender != null) {
                     ListItem(
                         headlineContent = {
@@ -2219,6 +2182,8 @@ private fun DetailSheetContent(
                         text = body,
                         color = MaterialTheme.colorScheme.onSurface,
                         preserveLineBreaks = true,
+                        blockSpacing = 14.dp,
+                        lineHeight = 22.sp,
                     )
                 }
             }
@@ -2278,33 +2243,65 @@ private fun DetailSheetContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedTextField(
-                value = replyText,
-                onValueChange = onReplyTextChange,
-                placeholder = { Text(stringResource(R.string.messages_reply_hint)) },
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.weight(1f),
-                singleLine = true,
-                shape = RoundedCornerShape(20.dp),
-                colors = TextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedIndicatorColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                ),
-            )
-            FilledTonalIconButton(
-                onClick = {
-                    if (replyText.isNotBlank()) {
-                        haptics.click()
-                        onSendReply()
-                    }
-                },
-                enabled = replyText.isNotBlank(),
             ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Send,
-                    contentDescription = stringResource(R.string.messages_reply),
-                )
+                Row(
+                    modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    BasicTextField(
+                        value = replyText,
+                        onValueChange = onReplyTextChange,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 10.dp),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        maxLines = 4,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = {
+                            if (replyText.isNotBlank()) {
+                                haptics.click()
+                                onSendReply()
+                            }
+                        }),
+                        decorationBox = { inner ->
+                            if (replyText.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.messages_reply_hint),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            inner()
+                        },
+                    )
+                    FilledIconButton(
+                        onClick = {
+                            if (replyText.isNotBlank()) {
+                                haptics.click()
+                                onSendReply()
+                            }
+                        },
+                        enabled = replyText.isNotBlank(),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Send,
+                            contentDescription = stringResource(R.string.messages_reply),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -2502,7 +2499,9 @@ private fun ReplyItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = reply.authorName ?: stringResource(R.string.messages_unknown_sender),
+                    text = reply.authorName?.cleanEdupageMentions()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.messages_unknown_sender),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -2521,6 +2520,8 @@ private fun ReplyItem(
                     text = (reply.text ?: reply.title ?: "").unescapeHtml(),
                     color = MaterialTheme.colorScheme.onSurface,
                     preserveLineBreaks = true,
+                    blockSpacing = 10.dp,
+                    lineHeight = 21.sp,
                 )
             }
             if (reply.attachments.isNotEmpty()) {

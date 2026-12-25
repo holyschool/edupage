@@ -49,7 +49,9 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Schedule
@@ -112,8 +114,10 @@ import com.edupage.api.model.EduEvent
 import com.edupage.api.model.EduEventKind
 import com.edupage.api.model.TimelineEvent
 import com.edupage.api.model.grades.EduGrade
+import com.wiffles.edupage.ui.grades.GradeDetailsSheet
 import com.edupage.api.model.timetable.Lesson
 import com.wiffles.edupage.R
+import com.wiffles.edupage.data.OverviewQuickAction
 import com.wiffles.edupage.data.OverviewWidget
 import com.wiffles.edupage.ui.core.cards.FeatureCard
 import com.wiffles.edupage.ui.core.cards.PastelIcon
@@ -126,10 +130,14 @@ import com.wiffles.edupage.ui.prepare.PrepareUiState
 import com.wiffles.edupage.ui.prepare.PrepareViewModel
 import com.wiffles.edupage.ui.prepare.PrepareWidgetCard
 import com.wiffles.edupage.ui.core.containers.SectionLabel
+import com.wiffles.edupage.ui.messages.messageCategoryShapeIndex
+import com.wiffles.edupage.ui.messages.messageTypeInfoFor
 import com.wiffles.edupage.ui.timetable.planDayRows
 import com.wiffles.edupage.ui.theme.Edupage2Theme
 import com.wiffles.edupage.ui.theme.ExpressiveCardShape
+import com.wiffles.edupage.ui.theme.expressiveMessageShapeFor
 import com.wiffles.edupage.ui.util.rememberAppHaptics
+import com.wiffles.edupage.util.cleanEdupageMentions
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -157,7 +165,10 @@ fun OverviewScreen(
     onDms: (() -> Unit)? = null,
     onCurriculum: (() -> Unit)? = null,
     onOpenEvents: (() -> Unit)? = null,
+    onOpenNews: (() -> Unit)? = null,
+    onOpenPhotos: (() -> Unit)? = null,
     onOpenEvent: ((EduEvent) -> Unit)? = null,
+    onOpenMessage: ((TimelineEvent) -> Unit)? = null,
     mealsEnabled: Boolean = true,
     prepareEnabled: Boolean = true,
     viewModel: OverviewViewModel = hiltViewModel(),
@@ -175,10 +186,12 @@ fun OverviewScreen(
     // the timetable item only, so a tick recomposes one card at most.
     val timetableRedesign by viewModel.overviewTimetableRedesign.collectAsState()
     val widgetLayout by viewModel.widgetLayout.collectAsState()
+    val quickActions by viewModel.quickActions.collectAsState()
     val haptics        = rememberAppHaptics()
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
     val overviewListState = rememberLazyListState()
     var showPrepare    by remember { mutableStateOf(false) }
+    var selectedGrade  by remember { mutableStateOf<EduGrade?>(null) }
 
     val isInitialLoading = timetableState is TimetableOverviewState.Loading &&
         gradesState is GradesOverviewState.Loading &&
@@ -312,6 +325,10 @@ fun OverviewScreen(
                                         onGoToGrades = onGoToGrades,
                                         haptics = haptics,
                                         onRetry = viewModel::refresh,
+                                        onGradeClick = { grade ->
+                                            haptics.virtualKey()
+                                            selectedGrade = grade
+                                        },
                                     )
 
                                     OverviewWidget.HOMEWORK -> HomeworkCard(
@@ -323,6 +340,7 @@ fun OverviewScreen(
                                     OverviewWidget.MESSAGES -> MessagesCard(
                                         state = messagesState,
                                         onGoToMessages = onGoToMessages,
+                                        onOpenMessage = onOpenMessage,
                                         haptics = haptics,
                                         onRetry = viewModel::refresh,
                                     )
@@ -348,8 +366,11 @@ fun OverviewScreen(
                                         onMeals     = if (mealsEnabled) onGoToMeals else null,
                                         onHomework  = onHomework,
                                         onEvents    = onOpenEvents,
+                                        onNews      = onOpenNews,
+                                        onPhotos    = onOpenPhotos,
                                         onDms       = onDms,
                                         onCurriculum = onCurriculum,
+                                        enabled     = quickActions,
                                         haptics     = haptics,
                                     )
 
@@ -376,6 +397,10 @@ fun OverviewScreen(
 
     if (showPrepare) {
         PrepareFullscreenDialog(onClose = { showPrepare = false })
+    }
+
+    selectedGrade?.let { grade ->
+        GradeDetailsSheet(grade = grade, onDismiss = { selectedGrade = null })
     }
 }
 
@@ -1119,6 +1144,7 @@ internal fun GradesCard(
     onGoToGrades: (() -> Unit)?,
     haptics: com.wiffles.edupage.ui.util.AppHaptics,
     onRetry: () -> Unit,
+    onGradeClick: ((EduGrade) -> Unit)? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
 
@@ -1187,7 +1213,10 @@ internal fun GradesCard(
                     } else {
                         val visible = if (expanded) state.recentGrades else state.recentGrades.take(GRADES_COLLAPSED_COUNT)
                         visible.forEachIndexed { index, grade ->
-                            GradeRow(grade = grade)
+                            GradeRow(
+                                grade = grade,
+                                onClick = onGradeClick?.let { click -> { click(grade) } },
+                            )
                             if (index < visible.lastIndex) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -1253,22 +1282,33 @@ internal fun GradesCard(
 }
 
 @Composable
-private fun GradeRow(grade: EduGrade) {
+private fun GradeRow(grade: EduGrade, onClick: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 7.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val gradeText = when (val v = grade.gradeN) {
-            is Double -> if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
-            is String -> v
-            else      -> "–"
+        val isScoreGrade = grade.isScoreGrade
+        val scorePercent = grade.percent?.takeIf { !it.isInfinite() && !it.isNaN() }
+        val gradeText = when {
+            isScoreGrade && scorePercent != null -> "${"%.0f".format(scorePercent)}%"
+            else -> when (val v = grade.gradeN) {
+                is Double -> if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
+                is String -> v
+                else      -> "–"
+            }
         }
         val numericValue = (grade.gradeN as? Double)
-        val bubbleColor  = if (numericValue != null) gradeColor(numericValue)
-                           else MaterialTheme.colorScheme.secondary
+        val bubbleColor = when {
+            isScoreGrade && scorePercent != null -> gradeColorForPercent(scorePercent)
+            isScoreGrade -> MaterialTheme.colorScheme.primary
+            numericValue != null -> gradeColor(numericValue)
+            else -> MaterialTheme.colorScheme.secondary
+        }
 
         Surface(
             shape    = CircleShape,
@@ -1281,6 +1321,8 @@ private fun GradeRow(grade: EduGrade) {
                     style      = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color      = bubbleColor,
+                    fontSize   = if (gradeText.length > 2) 10.sp else 13.sp,
+                    maxLines   = 1,
                 )
             }
         }
@@ -1449,6 +1491,7 @@ private fun formatOverviewDate(iso: String): String {
 internal fun MessagesCard(
     state: MessagesOverviewState,
     onGoToMessages: (() -> Unit)?,
+    onOpenMessage: ((TimelineEvent) -> Unit)? = null,
     haptics: com.wiffles.edupage.ui.util.AppHaptics,
     onRetry: () -> Unit,
 ) {
@@ -1525,7 +1568,12 @@ internal fun MessagesCard(
                         )
                     } else {
                         state.recentMessages.forEachIndexed { index, event ->
-                            MessageRow(event = event)
+                            MessageRow(
+                                event = event,
+                                onOpen = onOpenMessage?.let { open ->
+                                    { haptics.virtualKey(); open(event) }
+                                },
+                            )
                             if (index < state.recentMessages.lastIndex) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -1562,41 +1610,62 @@ internal fun MessagesCard(
 }
 
 @Composable
-private fun MessageRow(event: TimelineEvent) {
+private fun MessageRow(event: TimelineEvent, onOpen: (() -> Unit)? = null) {
+    val typeInfo = messageTypeInfoFor(event.type)
+    val typeLabel = stringResource(typeInfo.labelRes)
+    val unknownSender = stringResource(R.string.messages_unknown_sender)
+    val author = (event.authorName?.cleanEdupageMentions().orEmpty()).ifBlank { unknownSender }
+    val preview = (event.title ?: event.text)
+        ?.replace(Regex("<[^>]+>"), "")
+        ?.cleanEdupageMentions()
+        ?.take(80)
+        ?.takeIf { it.isNotBlank() }
+    val clickable = onOpen != null && event.timelineId > 0
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .then(if (clickable) Modifier.clickable { onOpen?.invoke() } else Modifier)
             .padding(vertical = 7.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-
-        val initials = event.authorName
-            ?.split(" ")
-            ?.mapNotNull { it.firstOrNull()?.uppercaseChar() }
-            ?.take(2)
-            ?.joinToString("") ?: "?"
         PastelIcon(
-            icon = Icons.Rounded.MailOutline,
-            key = event.authorName ?: initials,
+            icon = typeInfo.icon,
+            key = "message-type:${typeInfo.labelRes}",
             containerSize = 40.dp,
             iconSize = 20.dp,
+            shape = expressiveMessageShapeFor(messageCategoryShapeIndex(typeInfo.labelRes)),
         )
 
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text       = event.authorName ?: stringResource(R.string.messages_unknown_sender),
+                    text       = author,
                     style      = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines   = 1,
                     overflow   = TextOverflow.Ellipsis,
                     modifier   = Modifier.weight(1f),
                 )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        text = typeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                    )
+                }
                 event.timestamp?.let {
                     Text(
                         text  = it.toLocalDate().format(dateFmt),
@@ -1605,11 +1674,7 @@ private fun MessageRow(event: TimelineEvent) {
                     )
                 }
             }
-            val preview = (event.title ?: event.text)
-                ?.replace(Regex("<[^>]+>"), "")
-                ?.trim()
-                ?.take(80)
-            if (!preview.isNullOrBlank()) {
+            if (preview != null) {
                 Text(
                     text     = preview,
                     style    = MaterialTheme.typography.bodySmall,
@@ -1864,36 +1929,39 @@ internal fun QuickActionsCard(
     onMeals:     (() -> Unit)?,
     onHomework:  (() -> Unit)?,
     onEvents:    (() -> Unit)? = null,
+    onNews:      (() -> Unit)? = null,
+    onPhotos:    (() -> Unit)? = null,
     onDms:       (() -> Unit)? = null,
     onCurriculum: (() -> Unit)? = null,
+    enabled:     Set<OverviewQuickAction> = OverviewQuickAction.entries.toSet(),
     haptics:     com.wiffles.edupage.ui.util.AppHaptics,
 ) {
     val actions = buildList {
-        onCompose?.let {
-            add(QuickAction(stringResource(R.string.overview_action_compose), Icons.Default.Edit, it))
+        fun add(
+            action: OverviewQuickAction,
+            title: String,
+            icon: ImageVector,
+            onClick: (() -> Unit)?,
+        ) {
+            if (action in enabled && onClick != null) {
+                add(QuickAction(title, icon, onClick))
+            }
         }
-        onHomework?.let {
-            add(QuickAction(stringResource(R.string.overview_action_homework), Icons.AutoMirrored.Filled.Assignment, it))
-        }
-        onTimetable?.let {
-            add(QuickAction(stringResource(R.string.overview_action_timetable), Icons.Default.DateRange, it))
-        }
-        onGrades?.let {
-            add(QuickAction(stringResource(R.string.overview_action_grades), Icons.Default.Star, it))
-        }
-        onEvents?.let {
-            add(QuickAction(stringResource(R.string.overview_action_events), Icons.Default.Event, it))
-        }
-        onDms?.let {
-            add(QuickAction(stringResource(R.string.overview_action_dms), Icons.Rounded.Forum, it))
-        }
-        onCurriculum?.let {
-            add(QuickAction(stringResource(R.string.overview_action_curriculum), Icons.Rounded.MenuBook, it))
-        }
-        onMeals?.let {
-            add(QuickAction(stringResource(R.string.meals_action_meals), Icons.Default.Restaurant, it))
-        }
+
+        add(OverviewQuickAction.COMPOSE, stringResource(R.string.overview_action_compose), Icons.Default.Edit, onCompose)
+        add(OverviewQuickAction.HOMEWORK, stringResource(R.string.overview_action_homework), Icons.AutoMirrored.Filled.Assignment, onHomework)
+        add(OverviewQuickAction.TIMETABLE, stringResource(R.string.overview_action_timetable), Icons.Default.DateRange, onTimetable)
+        add(OverviewQuickAction.GRADES, stringResource(R.string.overview_action_grades), Icons.Default.Star, onGrades)
+        add(OverviewQuickAction.EVENTS, stringResource(R.string.overview_action_events), Icons.Default.Event, onEvents)
+        add(OverviewQuickAction.NEWS, stringResource(R.string.overview_action_news), Icons.Rounded.Newspaper, onNews)
+        add(OverviewQuickAction.PHOTOS, stringResource(R.string.overview_action_photos), Icons.Rounded.PhotoLibrary, onPhotos)
+        add(OverviewQuickAction.DMS, stringResource(R.string.overview_action_dms), Icons.Rounded.Forum, onDms)
+        add(OverviewQuickAction.CURRICULUM, stringResource(R.string.overview_action_curriculum), Icons.Rounded.MenuBook, onCurriculum)
+        add(OverviewQuickAction.MEALS, stringResource(R.string.meals_action_meals), Icons.Default.Restaurant, onMeals)
     }
+
+    // Removing every action would leave a header over an empty card; hide it instead.
+    if (actions.isEmpty()) return
 
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
         CardSectionHeader(
@@ -2027,6 +2095,16 @@ private fun gradeColor(grade: Double): Color = when {
     grade <= 3.0 -> MaterialTheme.colorScheme.secondary
     grade <= 4.0 -> MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
     else         -> MaterialTheme.colorScheme.error
+}
+
+/** Colour a percentage score by the same bands a 1–5 classification would fall into. */
+@Composable
+private fun gradeColorForPercent(percent: Double): Color = when {
+    percent >= 90.0 -> MaterialTheme.colorScheme.tertiary
+    percent >= 75.0 -> MaterialTheme.colorScheme.primary
+    percent >= 50.0 -> MaterialTheme.colorScheme.secondary
+    percent >= 30.0 -> MaterialTheme.colorScheme.error.copy(alpha = 0.75f)
+    else            -> MaterialTheme.colorScheme.error
 }
 
 @Composable

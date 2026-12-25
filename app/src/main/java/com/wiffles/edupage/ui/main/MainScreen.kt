@@ -74,6 +74,7 @@ import com.wiffles.edupage.data.AccountEvents
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.wiffles.edupage.notification.DeepLinkHelper
 import com.wiffles.edupage.ui.about.AboutScreen
+import com.wiffles.edupage.ui.announcements.AnnouncementSheetHost
 import com.wiffles.edupage.ui.grades.GradesScreen
 import com.wiffles.edupage.ui.core.containers.RoundedCardContainer
 import com.wiffles.edupage.ui.core.cards.SettingsNavigationRow
@@ -84,6 +85,7 @@ import com.wiffles.edupage.ui.core.navigation.FloatingNavigationBar
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import com.wiffles.edupage.ui.homework.LocalHomeworkScreen
 import com.wiffles.edupage.ui.messages.MessagesScreen
+import com.wiffles.edupage.ui.events.EventDetailSheet
 import com.wiffles.edupage.ui.events.EventsScreen
 import com.wiffles.edupage.ui.overview.OverviewWidgetEditorScreen
 import com.edupage.api.model.EduEvent
@@ -217,6 +219,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     var showAiChat by remember { mutableStateOf(false) }
     var showEvents by remember { mutableStateOf(false) }
     var showDms by remember { mutableStateOf(false) }
+    var showNews by remember { mutableStateOf(false) }
+    var showPhotos by remember { mutableStateOf(false) }
     var showWidgetEditor by remember { mutableStateOf(false) }
     var pendingEvent by remember { mutableStateOf<EduEvent?>(null) }
     var pendingQuizId by remember { mutableStateOf<String?>(null) }
@@ -245,8 +249,9 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         }
 
         if (deepLinkInfo.timelineId > 0) {
-            messagesVm.markMessageSeen(deepLinkInfo.timelineId)
-            // Let the Messages screen open the real group, with replies and working actions.
+            // MessagesScreen resolves the group and decides how to mark it read. Doing it
+            // here would bypass the consent sheet for important messages before the
+            // timeline is even loaded.
             messagesVm.requestOpenMessage(deepLinkInfo.timelineId)
         } else if (deepLinkInfo.target == DeepLinkHelper.TARGET_MESSAGES) {
             // Summary notifications carry no timeline id. The Messages tab is already selected,
@@ -307,6 +312,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
         showCloud = false
         showEvents = false
         showDms = false
+        showNews = false
+        showPhotos = false
         showWidgetEditor = false
         pendingEvent = null
     }
@@ -326,8 +333,18 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
 
     val anyOverlayOpen = showAbout || showSettings || showDeveloperOptions || showHomework ||
         showAssignments || showAbsences || showCurriculum || showCloud || showAiQuiz || showAiFlashcards || showAiChat ||
-        showEvents || showWidgetEditor || showDms
+        showEvents || showWidgetEditor || showDms || showNews || showPhotos || pendingEvent != null
     val backEnabled = anyOverlayOpen || pagerState.currentPage != 0
+
+    // Admin announcements are a modal sheet too, so only present one when no
+    // other sheet/dialog owns the screen. Fetching still happens in the host.
+    AnnouncementSheetHost(
+        enabled = bootUpdate == null &&
+            !anyOverlayOpen &&
+            deepLinkDetail == null &&
+            !showAccountSwitcher,
+    )
+
     deepLinkDetail?.let { detail ->
         DeepLinkSheet(
             detail = detail,
@@ -363,6 +380,8 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 showCloud -> showCloud = false
                 showEvents -> { showEvents = false; pendingEvent = null }
                 showDms -> showDms = false
+                showNews -> showNews = false
+                showPhotos -> showPhotos = false
                 showWidgetEditor -> showWidgetEditor = false
                 showSettings -> showSettings = false
                 else         -> goToTab(0)
@@ -462,6 +481,16 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                                 viewModel       = overviewVm,
                                 onSettings      = goToSettings,
                                 onGoToMessages  = { goToTab(1) },
+                                onOpenMessage   = { event ->
+                                    if (event.type?.lowercase() == "chat") {
+                                        // A chat digest is a direct message. MessagesScreen cannot
+                                        // resolve it to a timeline group, so open the DM inbox.
+                                        showDms = true
+                                    } else {
+                                        messagesVm.requestOpenMessage(event.timelineId)
+                                        goToTab(1)
+                                    }
+                                },
                                 onGoToTimetable = { goToTab(2) },
                                 onGoToGrades    = { goToTab(3) },
                                 onGoToMeals     = if (mealsEnabled) { { goToTab(4) } } else { null },
@@ -473,7 +502,9 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                                 onDms           = { showDms = true },
                                 onCurriculum    = { showCurriculum = true },
                                 onOpenEvents    = { showEvents = true },
-                                onOpenEvent     = { event -> pendingEvent = event; showEvents = true },
+                                onOpenNews      = { showNews = true },
+                                onOpenPhotos    = { showPhotos = true },
+                                onOpenEvent     = { event -> pendingEvent = event },
                                 mealsEnabled    = mealsEnabled,
                                 prepareEnabled  = prepareEnabled,
                             )
@@ -595,6 +626,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
             OverlayTransition(
                 back = back,
                 visible = showCurriculum,
+                animateAppear = true,
             ) {
                 com.wiffles.edupage.ui.curriculum.CurriculumScreen(
                     onBack = { showCurriculum = false }
@@ -621,6 +653,26 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                     onRetry = { overviewVm.refresh() },
                     initialEvent = pendingEvent,
                     onInitialEventConsumed = { pendingEvent = null },
+                )
+            }
+
+            OverlayTransition(
+                back = back,
+                visible = showNews,
+                animateAppear = true,
+            ) {
+                com.wiffles.edupage.ui.news.NewsScreen(
+                    onBack = { showNews = false },
+                )
+            }
+
+            OverlayTransition(
+                back = back,
+                visible = showPhotos,
+                animateAppear = true,
+            ) {
+                com.wiffles.edupage.ui.photos.PhotoAlbumsScreen(
+                    onBack = { showPhotos = false },
                 )
             }
 
@@ -678,6 +730,12 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                         showAiQuiz = true
                     },
                 )
+            }
+
+            // Tapping an event on the Overview card opens its details right there instead of
+            // pushing the full Events screen first.
+            pendingEvent?.let { event ->
+                EventDetailSheet(event = event, onDismiss = { pendingEvent = null })
             }
         }
     }

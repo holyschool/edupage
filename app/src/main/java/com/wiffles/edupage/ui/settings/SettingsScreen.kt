@@ -53,14 +53,18 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Grade
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
@@ -70,9 +74,11 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Restaurant
@@ -83,6 +89,7 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
@@ -126,6 +133,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.compose.ui.text.font.FontWeight
@@ -149,6 +157,7 @@ import com.wiffles.edupage.data.HapticIntensity
 import com.wiffles.edupage.data.LessonGrouping
 import com.wiffles.edupage.data.MotionBlurScope
 import com.wiffles.edupage.data.MotionBlurStrength
+import com.wiffles.edupage.data.OverviewQuickAction
 import com.wiffles.edupage.data.DarkModePreference
 import com.wiffles.edupage.data.DataExporter
 import com.wiffles.edupage.ui.core.cards.IconToggleItem
@@ -917,6 +926,8 @@ private fun SettingsHub(
     val activeProfile by viewModel.activeProfile.collectAsState()
     val profiles by viewModel.profiles.collectAsState()
     val expressiveShapes by viewModel.expressiveShapes.collectAsState()
+    val haptics = rememberAppHaptics()
+    val uriHandler = LocalUriHandler.current
     val accountsDescription = activeProfile?.let {
         stringResource(R.string.settings_accounts_active) + ": ${it.username}@${it.subdomain}"
     } ?: if (profiles.isEmpty()) {
@@ -989,6 +1000,25 @@ private fun SettingsHub(
                             )
                         }
                     }
+                }
+            }
+            item {
+                RoundedCardContainer {
+                    LargeSettingsCard(
+                        title = stringResource(R.string.settings_donate),
+                        description = stringResource(R.string.settings_donate_desc),
+                        icon = Icons.Rounded.Favorite,
+                        onClick = {
+                            haptics.virtualKey()
+                            uriHandler.openUri("https://hcb.hackclub.com/donations/start/amythest")
+                        },
+                        shape = groupCardShape(0, 1),
+                        iconShape = if (expressiveShapes) {
+                            expressiveShapeFor(0)
+                        } else {
+                            CircleShape
+                        },
+                    )
                 }
             }
             item { Spacer(modifier = Modifier.height(16.dp)) }
@@ -1185,7 +1215,7 @@ private fun SettingsCategoryScreen(
                                     icon = icon,
                                     onClick = row.second,
                                     compact = true,
-                            shape = groupCardShape(index, rows.size),
+                                    shape = groupCardShape(index, rows.size),
                                 )
                             }
                         }
@@ -1228,6 +1258,11 @@ private fun SettingsCategoryScreen(
                                     Icons.Rounded.Info,
                                 ) to onAbout,
                                 Triple(
+                                    stringResource(R.string.whats_new_title),
+                                    stringResource(R.string.whats_new_retrigger_desc),
+                                    Icons.Rounded.AutoAwesome,
+                                ) to { WhatsNewCenter.request() },
+                                Triple(
                                     stringResource(R.string.settings_developer_options),
                                     stringResource(R.string.settings_hub_developer_desc),
                                     Icons.Rounded.BugReport,
@@ -1246,7 +1281,7 @@ private fun SettingsCategoryScreen(
                                     icon = icon,
                                     onClick = row.second,
                                     compact = true,
-                            shape = groupCardShape(index, rows.size),
+                                    shape = groupCardShape(index, rows.size),
                                 )
                             }
                         }
@@ -1770,6 +1805,30 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceDetail(
 
     item {
         Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_quick_actions_section))
+        Text(
+            text = stringResource(R.string.settings_quick_actions_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        @Composable
+        fun QuickActionRows() {
+            val enabled by viewModel.overviewQuickActions.collectAsState()
+            OverviewQuickAction.entries.forEach { action ->
+                IconToggleItem(
+                    icon = quickActionIcon(action),
+                    title = stringResource(quickActionLabel(action)),
+                    checked = action in enabled,
+                    onCheckedChange = { viewModel.setQuickActionEnabled(action, it) },
+                )
+            }
+        }
+        RoundedCardContainer { QuickActionRows() }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
         SettingsSectionHeader(text = stringResource(R.string.settings_widgets_section))
         RoundedCardContainer {
             SettingsNavigationRow(
@@ -2054,6 +2113,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.notificationsDetail(
             val notifGradesEnabled by viewModel.notifGradesEnabled.collectAsState()
             val notifMessagesEnabled by viewModel.notifMessagesEnabled.collectAsState()
             val notifSubstitutionsEnabled by viewModel.notifSubstitutionsEnabled.collectAsState()
+            val notifChatsEnabled by viewModel.notifChatsEnabled.collectAsState()
 
             IconToggleItem(
                 icon = Icons.Rounded.Grade,
@@ -2068,6 +2128,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.notificationsDetail(
                 description = stringResource(R.string.settings_notif_messages_desc),
                 checked = notifMessagesEnabled,
                 onCheckedChange = { viewModel.setNotifMessagesEnabled(it) }
+            )
+            IconToggleItem(
+                icon = Icons.Rounded.Forum,
+                title = stringResource(R.string.settings_notif_chats),
+                description = stringResource(R.string.settings_notif_chats_desc),
+                checked = notifChatsEnabled,
+                onCheckedChange = { viewModel.setNotifChatsEnabled(it) }
             )
             IconToggleItem(
                 icon = Icons.Rounded.EventNote,
@@ -2671,6 +2738,32 @@ private fun SettingsSectionHeader(text: String) {
         startPadding = 16.dp,
         topPadding = 16.dp,
     )
+}
+
+private fun quickActionIcon(action: OverviewQuickAction) = when (action) {
+    OverviewQuickAction.COMPOSE -> Icons.Rounded.Edit
+    OverviewQuickAction.HOMEWORK -> Icons.Rounded.Assignment
+    OverviewQuickAction.TIMETABLE -> Icons.Rounded.DateRange
+    OverviewQuickAction.GRADES -> Icons.Rounded.Star
+    OverviewQuickAction.EVENTS -> Icons.Rounded.Event
+    OverviewQuickAction.NEWS -> Icons.Rounded.Newspaper
+    OverviewQuickAction.PHOTOS -> Icons.Rounded.PhotoLibrary
+    OverviewQuickAction.DMS -> Icons.Rounded.Forum
+    OverviewQuickAction.CURRICULUM -> Icons.Rounded.MenuBook
+    OverviewQuickAction.MEALS -> Icons.Rounded.Restaurant
+}
+
+private fun quickActionLabel(action: OverviewQuickAction) = when (action) {
+    OverviewQuickAction.COMPOSE -> R.string.overview_action_compose
+    OverviewQuickAction.HOMEWORK -> R.string.overview_action_homework
+    OverviewQuickAction.TIMETABLE -> R.string.overview_action_timetable
+    OverviewQuickAction.GRADES -> R.string.overview_action_grades
+    OverviewQuickAction.EVENTS -> R.string.overview_action_events
+    OverviewQuickAction.NEWS -> R.string.overview_action_news
+    OverviewQuickAction.PHOTOS -> R.string.overview_action_photos
+    OverviewQuickAction.DMS -> R.string.overview_action_dms
+    OverviewQuickAction.CURRICULUM -> R.string.overview_action_curriculum
+    OverviewQuickAction.MEALS -> R.string.meals_action_meals
 }
 
 @Composable

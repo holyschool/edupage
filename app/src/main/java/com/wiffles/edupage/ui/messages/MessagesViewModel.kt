@@ -257,13 +257,22 @@ class MessagesViewModel @Inject constructor(
     fun markAllSeen() {
         val current = _uiState.value as? MessagesUiState.Success ?: return
 
-        val ids = allEvents.map { it.timelineId }
-        // Timeline ids grow monotonically, so a watermark at the newest known id also covers
-        // every older message that has not been paged into allEvents yet. This is what makes
-        // "mark all read" stick across restarts instead of only clearing the loaded page.
-        val newest = maxOf(ids.maxOrNull() ?: 0, prefs.readAllTimelineId)
+        // Important messages must stay unread until the user opens one and confirms
+        // the "Important message" warning. A blanket read watermark would silently
+        // swallow them, so cap it just below the oldest unread important message and
+        // register the remaining non-important ids explicitly.
+        val unseenImportantIds = allEvents
+            .filter { it.isImportant && !prefs.isTimelineSeen(it.timelineId) }
+            .map { it.timelineId }
+        val watermarkCap = unseenImportantIds.minOrNull()?.minus(1) ?: Int.MAX_VALUE
+        val nonImportantIds = allEvents.filter { !it.isImportant }.map { it.timelineId }
+
+        val newest = minOf(
+            maxOf(nonImportantIds.maxOrNull() ?: 0, prefs.readAllTimelineId),
+            watermarkCap,
+        )
         if (newest > 0) prefs.markAllTimelineSeenThrough(newest)
-        prefs.markTimelineIdsSeen(ids)
+        prefs.markTimelineIdsSeen(nonImportantIds)
         _uiState.value = current.copy(
             seenIds = prefs.getSeenTimelineIds(),
             readAllThrough = prefs.readAllTimelineId,
@@ -272,11 +281,13 @@ class MessagesViewModel @Inject constructor(
         viewModelScope.launch {
             // Recent ids go out immediately; the rest of the history is walked in the
             // background so receipts for never-loaded messages reach the server too.
-            backendRegistrationManager.markMessagesRead(ids)
-            ids.forEach { id -> try { edupage.markMessageSeen(id) } catch (_: Exception) {} }
+            backendRegistrationManager.markMessagesRead(nonImportantIds)
+            nonImportantIds.forEach { id -> try { edupage.markMessageSeen(id) } catch (_: Exception) {} }
 
-            val allIds = fetchAllHistoryIds()
-            val olderIds = allIds - ids.toSet()
+            val allIds = fetchAllHistoryEvents()
+                .filter { !it.isImportant }
+                .mapTo(mutableSetOf()) { it.timelineId }
+            val olderIds = allIds - nonImportantIds.toSet()
             if (olderIds.isNotEmpty()) {
                 Log.i(TAG, "markAllSeen: registering ${olderIds.size} older ids")
                 olderIds.chunked(500).forEach { chunk ->
@@ -286,20 +297,27 @@ class MessagesViewModel @Inject constructor(
         }
     }
 
-    /** Every timeline id we can reach, walking further back in coarse steps. */
-    private suspend fun fetchAllHistoryIds(): Set<Int> {
-        val ids = allEvents.mapTo(mutableSetOf()) { it.timelineId }
+    /** Every timeline event we can reach, walking further back in coarse steps. */
+    private suspend fun fetchAllHistoryEvents(): List<TimelineEvent> {
+        val events = allEvents.toMutableList()
         for (months in listOf(6L, 12L, 24L, 36L)) {
             val batch = runCatching {
                 edupage.getTimelineHistory(LocalDate.now().minusMonths(months))
             }.getOrNull() ?: continue
-            batch.forEach { ids += it.timelineId }
+            events += batch
         }
-        return ids
+        return events.distinctBy { it.timelineId }
     }
 
-    fun markMessageSeen(timelineId: Int) {
+    fun markMessageSeen(timelineId: Int, allowImportant: Boolean = false) {
         if (timelineId <= 0) return
+        // Important messages are only ever marked read from the explicit consent
+        // dialog. Every other caller (notification deep links, "mark all", scroll
+        // visibility) must leave them unread for the teacher.
+        if (!allowImportant) {
+            val event = allEvents.find { it.timelineId == timelineId }
+            if (event?.isImportant == true) return
+        }
         // Already covered by an earlier read or by the mark-all watermark: no need to hit
         // the network again for every recomposition/scroll.
         if (prefs.isTimelineSeen(timelineId)) return
@@ -838,7 +856,11 @@ class MessagesViewModel @Inject constructor(
         val localSeen = prefs.getSeenTimelineIds()
         val result = backendRegistrationManager.syncReadState(localSeen)
         if (result.ok && result.ids.isNotEmpty()) {
-            prefs.markTimelineIdsSeen(result.ids)
+            // A stale server row must never silently mark an important message read.
+            val importantIds = allEvents.filter { it.isImportant }.mapTo(mutableSetOf()) { it.timelineId }
+            val safeIds = result.ids.filter { it !in importantIds }
+            if (safeIds.isEmpty()) return
+            prefs.markTimelineIdsSeen(safeIds)
             val current = _uiState.value as? MessagesUiState.Success
             if (current != null) {
                 _uiState.value = current.copy(

@@ -680,7 +680,7 @@ private fun EventsMessageState(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EventDetailSheet(event: EduEvent, onDismiss: () -> Unit) {
+internal fun EventDetailSheet(event: EduEvent, onDismiss: () -> Unit) {
     val accent = eventAccent(event.kind)
     val detail = eventDetailLine(event)
 

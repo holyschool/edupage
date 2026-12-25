@@ -138,7 +138,9 @@ class LoginViewModel @Inject constructor(
                 timelineCache.load()?.first ?: emptyList()
             }
             if (events.isNotEmpty()) {
-                val ids = events.map { it.timelineId }
+                // Important messages stay unread until the user opens them and confirms,
+                // even on a brand-new install.
+                val ids = events.filter { !it.isImportant }.map { it.timelineId }
                 appPreferences.markTimelineIdsSeen(ids)
                 appPreferences.lastTimelineId = ids.maxOrNull() ?: appPreferences.lastTimelineId
                 Log.i(TAG, "seeded ${ids.size} timeline IDs, lastTimelineId=${appPreferences.lastTimelineId}")

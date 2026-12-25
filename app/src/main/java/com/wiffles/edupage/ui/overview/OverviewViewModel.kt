@@ -18,6 +18,7 @@ import com.wiffles.edupage.data.MessagesViewMode
 import com.wiffles.edupage.data.OverviewWidget
 import com.wiffles.edupage.data.OverviewWidgetConfig
 import com.wiffles.edupage.data.OverviewWidgetLayout
+import com.wiffles.edupage.data.OverviewQuickAction
 import com.wiffles.edupage.data.SessionRepository
 import com.wiffles.edupage.ui.widgets.WidgetUpdater
 import com.wiffles.edupage.data.GradesCache
@@ -163,6 +164,10 @@ class OverviewViewModel @Inject constructor(
     /** Live Overview widget order/presence/scale, edited by the full widget editor. */
     val widgetLayout: StateFlow<List<OverviewWidgetConfig>> = prefs.overviewWidgetLayoutFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, prefs.overviewWidgetLayout)
+
+    /** Actions enabled in the Overview quick actions card. */
+    val quickActions: StateFlow<Set<OverviewQuickAction>> = prefs.overviewQuickActionsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, prefs.overviewQuickActions)
 
     /** Moves the widget at [from] to [to]; used by hold-to-drag reordering in the editor. */
     fun reorderWidgets(from: Int, to: Int) {

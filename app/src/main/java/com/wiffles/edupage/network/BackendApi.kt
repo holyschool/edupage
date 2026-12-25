@@ -70,6 +70,23 @@ class BackendApi @Inject constructor(
         payload: String,
     ): ApiResult = post(baseUrl, "/api/messages/sync", deviceToken = deviceToken, payload = payload)
 
+    fun fetchAnnouncements(
+        baseUrl: String,
+        appKey: String,
+        deviceToken: String? = null,
+    ): ApiResult = get(
+        baseUrl,
+        "/api/announcements",
+        appKey = appKey,
+        deviceToken = deviceToken,
+    )
+
+    fun ackAnnouncement(
+        baseUrl: String,
+        deviceToken: String,
+        payload: String,
+    ): ApiResult = post(baseUrl, "/api/announcements/ack", deviceToken = deviceToken, payload = payload)
+
     fun deleteAllData(
         baseUrl: String,
         deviceToken: String,

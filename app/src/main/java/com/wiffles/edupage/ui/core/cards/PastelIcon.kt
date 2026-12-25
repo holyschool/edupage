@@ -65,6 +65,7 @@ fun PastelInitials(
     text: String,
     modifier: Modifier = Modifier,
     containerSize: Dp = 44.dp,
+    shape: Shape = CircleShape,
 ) {
     val darkTheme = androidx.compose.foundation.isSystemInDarkTheme()
     val (pastel, vibrant) = pastelPair(text, darkTheme)
@@ -78,7 +79,7 @@ fun PastelInitials(
     Box(
         modifier = modifier
             .size(containerSize)
-            .background(color = pastel, shape = CircleShape),
+            .background(color = pastel, shape = shape),
         contentAlignment = Alignment.Center,
     ) {
         Text(

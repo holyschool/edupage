@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -34,9 +35,15 @@ fun StyledAvatar(
     modifier: Modifier = Modifier,
     containerSize: Dp = 44.dp,
     iconSize: Dp = 22.dp,
+    shape: Shape = CircleShape,
 ) {
     if (icon == null && colorArgb == null) {
-        PastelInitials(text = label, modifier = modifier, containerSize = containerSize)
+        PastelInitials(
+            text = label,
+            modifier = modifier,
+            containerSize = containerSize,
+            shape = shape,
+        )
         return
     }
 
@@ -49,7 +56,7 @@ fun StyledAvatar(
     Box(
         modifier = modifier
             .size(containerSize)
-            .background(color = container, shape = CircleShape),
+            .background(color = container, shape = shape),
         contentAlignment = Alignment.Center,
     ) {
         if (icon != null) {
@@ -82,6 +89,7 @@ fun SubjectAvatar(
     modifier: Modifier = Modifier,
     containerSize: Dp = 44.dp,
     iconSize: Dp = 22.dp,
+    shape: Shape = CircleShape,
 ) {
     val icon = if (enabled) SubjectIconCatalog.vectorFor(style?.iconKey) else null
     val colorArgb = if (enabled) style?.colorArgb else null
@@ -92,5 +100,6 @@ fun SubjectAvatar(
         modifier = modifier,
         containerSize = containerSize,
         iconSize = iconSize,
+        shape = shape,
     )
 }

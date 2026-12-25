@@ -215,6 +215,10 @@ internal class Timeline(private val session: EdupageSession) {
             val createdAt = createdAtStr?.let {
                 try { LocalDateTime.parse(it, datetimeFmt) } catch (_: Exception) { null }
             }
+            val eventTimeStr = item.str("cas_udalosti")
+            val eventTime = eventTimeStr?.let {
+                try { LocalDateTime.parse(it, datetimeFmt) } catch (_: Exception) { null }
+            }
 
             val reactionCount = item.str("pocet_reakcii")?.toIntOrNull() ?: 0
             val isRemoved = item.str("removed") == "1"
@@ -330,6 +334,8 @@ internal class Timeline(private val session: EdupageSession) {
                 isRemoved = isRemoved,
                 subjectId = subjectId,
                 attachments = attachments,
+                additionalData = dataObj,
+                eventTime = eventTime,
             )
         }
     }

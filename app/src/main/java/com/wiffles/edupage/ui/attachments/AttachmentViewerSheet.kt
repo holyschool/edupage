@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.edupage.api.model.MessageAttachment
+import com.edupage.api.model.chats.ChatAttachment
 import com.wiffles.edupage.R
 import com.wiffles.edupage.ui.core.sheets.AppBottomSheet
 import kotlinx.coroutines.Dispatchers
@@ -79,13 +80,51 @@ fun AttachmentViewerSheet(
 
     LaunchedEffect(attachment.url) { viewModel.load(attachment) }
 
-    val dismiss = {
-        viewModel.reset()
-        onDismiss()
-    }
+    AttachmentViewerContent(
+        title = attachment.name,
+        state = state,
+        onDismiss = {
+            viewModel.reset()
+            onDismiss()
+        },
+        onOpenExternal = viewModel::openExternal,
+    )
+}
 
+/** Same in-app viewer, but for files sent through EduPage chats. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatAttachmentViewerSheet(
+    attachment: ChatAttachment,
+    onDismiss: () -> Unit,
+    viewModel: AttachmentViewerViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsState()
+    val title = remember(attachment) { chatAttachmentName(attachment) }
+
+    LaunchedEffect(attachment.src) { viewModel.loadChatAttachment(attachment) }
+
+    AttachmentViewerContent(
+        title = title,
+        state = state,
+        onDismiss = {
+            viewModel.reset()
+            onDismiss()
+        },
+        onOpenExternal = viewModel::openExternal,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AttachmentViewerContent(
+    title: String,
+    state: AttachmentViewState,
+    onDismiss: () -> Unit,
+    onOpenExternal: () -> Unit,
+) {
     AppBottomSheet(
-        onDismissRequest = dismiss,
+        onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
@@ -107,7 +146,7 @@ fun AttachmentViewerSheet(
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = attachment.name,
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -122,14 +161,14 @@ fun AttachmentViewerSheet(
                     }
                 }
                 if (state is AttachmentViewState.Ready) {
-                    IconButton(onClick = viewModel::openExternal) {
+                    IconButton(onClick = onOpenExternal) {
                         Icon(
                             Icons.AutoMirrored.Rounded.OpenInNew,
                             contentDescription = stringResource(R.string.attachment_open_with),
                         )
                     }
                 }
-                IconButton(onClick = dismiss) {
+                IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close))
                 }
             }

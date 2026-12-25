@@ -5,6 +5,9 @@ import com.edupage.api.model.EduClass
 import com.edupage.api.model.EduCloudFile
 import com.edupage.api.model.EduEvent
 import com.edupage.api.model.Meals
+import com.edupage.api.model.NewsArticle
+import com.edupage.api.model.NewsItem
+import com.edupage.api.model.PhotoAlbum
 import com.edupage.api.model.RingingTime
 import com.edupage.api.model.Subject
 import com.edupage.api.model.TimelineEvent
@@ -31,6 +34,8 @@ import com.edupage.api.modules.Timeline
 import com.edupage.api.modules.Substitution
 import com.edupage.api.modules.Lunches
 import com.edupage.api.modules.Ringing
+import com.edupage.api.modules.News
+import com.edupage.api.modules.Photos
 import com.edupage.api.modules.Cloud
 import com.edupage.api.modules.Parent
 import com.edupage.api.modules.CustomRequest
@@ -275,6 +280,9 @@ class Edupage(timeoutSeconds: Long = 15L) {
     suspend fun getAbsences(dateFrom: java.time.LocalDate): List<com.edupage.api.model.Absence> =
         com.edupage.api.modules.Attendance(session).getAbsences(dateFrom)
 
+    suspend fun getAbsenceNotes(dateFrom: java.time.LocalDate): List<com.edupage.api.model.AbsenceNote> =
+        com.edupage.api.modules.Attendance(session).getAbsenceNotes(dateFrom)
+
     fun extractAbsences(events: List<TimelineEvent>): List<com.edupage.api.model.Absence> =
         com.edupage.api.modules.Attendance(session).fromTimeline(events)
 
@@ -307,6 +315,26 @@ class Edupage(timeoutSeconds: Long = 15L) {
 
     suspend fun getNextRingingTime(dateTime: LocalDateTime): RingingTime? =
         Ringing(session).getNextRingingTime(dateTime)
+
+    /** Public school news feed (`/rss/news`). */
+    suspend fun getNews(limit: Int? = null): List<NewsItem> =
+        News(session).getNews(limit)
+
+    /** Full body of one news item, read from the authenticated news page. */
+    suspend fun getNewsArticle(newsId: Int): NewsArticle? =
+        News(session).getNewsArticle(newsId)
+
+    /** Albums visible to the logged-in account in `/photos/`. */
+    suspend fun getPhotoAlbums(): List<PhotoAlbum> =
+        Photos(session).getAlbums()
+
+    /** [album] with its photos filled in. */
+    suspend fun getAlbumPhotos(album: PhotoAlbum): PhotoAlbum =
+        Photos(session).getAlbumPhotos(album)
+
+    /** Raw bytes of a gallery photo; uses the session cookies. */
+    suspend fun downloadPhoto(url: String): ByteArray? =
+        Photos(session).downloadPhoto(url)
 
     suspend fun cloudUpload(file: File): EduCloudFile =
         Cloud(session).uploadFile(file)

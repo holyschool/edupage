@@ -220,6 +220,7 @@ class AppPreferences @Inject constructor(
         private const val KEY_NOTIF_GRADES_ENABLED   = "notif_grades_enabled"
         private const val KEY_NOTIF_MESSAGES_ENABLED = "notif_messages_enabled"
         private const val KEY_NOTIF_SUBSTITUTIONS_ENABLED = "notif_substitutions_enabled"
+        private const val KEY_NOTIF_CHATS_ENABLED = "notif_chats_enabled"
 
         private const val KEY_NOTIF_CHECK_INTERVAL_MINS = "notif_check_interval_mins"
 
@@ -232,8 +233,12 @@ class AppPreferences @Inject constructor(
         private const val KEY_SEEN_TIMELINE_IDS = "seen_timeline_ids"
         private const val KEY_READ_ALL_TIMELINE_ID = "read_all_timeline_id"
 
+        private const val KEY_SEEN_ANNOUNCEMENT_IDS = "seen_announcement_ids"
+        private const val KEY_LAST_ANNOUNCEMENT_CHECK = "last_announcement_check_at"
+
         /** Guards the read-modify-write cycles below; AppPreferences has several instances. */
         private val SEEN_LOCK = Any()
+        private val ANNOUNCEMENT_LOCK = Any()
         private const val KEY_BACKEND_BASE_URL = "backend_base_url"
         private const val KEY_BACKEND_API_KEY = "backend_api_key"
         private const val KEY_APP_VERSION_NAME = "app_version_name"
@@ -286,6 +291,7 @@ class AppPreferences @Inject constructor(
         private const val KEY_MESSAGE_SIGNATURE = "message_signature"
         private const val KEY_PINNED_MESSAGE_IDS = "pinned_message_ids"
         private const val KEY_OVERVIEW_WIDGET_LAYOUT = "overview_widget_layout"
+        private const val KEY_OVERVIEW_QUICK_ACTIONS = "overview_quick_actions"
 
         private const val KEY_SUBJECT_ICONS_ENABLED = "subject_icons_enabled"
         private const val KEY_AI_QUIZ_ENABLED = "ai_quiz_enabled"
@@ -300,7 +306,7 @@ class AppPreferences @Inject constructor(
 
         const val DEFAULT_AI_MODEL = "gemini-flash-latest"
 
-        private const val OFFICIAL_BACKEND_URL = "https://edu.backend.amythest.org"
+        private const val OFFICIAL_BACKEND_URL = "https://edu.backend.wiffles.xyz"
         // Injected at build time (see build.gradle.kts); never committed to the repo.
         private val OFFICIAL_BACKEND_KEY = BuildConfig.OFFICIAL_BACKEND_KEY
     }
@@ -425,6 +431,10 @@ class AppPreferences @Inject constructor(
     var notifSubstitutionsEnabled: Boolean
         get() = prefs.getBoolean(KEY_NOTIF_SUBSTITUTIONS_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_NOTIF_SUBSTITUTIONS_ENABLED, value).apply()
+
+    var notifChatsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_NOTIF_CHATS_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIF_CHATS_ENABLED, value).apply()
 
     var notifCheckIntervalMinutes: Int
         get() = prefs.getInt(KEY_NOTIF_CHECK_INTERVAL_MINS, 15).coerceIn(15, 120)
@@ -747,6 +757,20 @@ class AppPreferences @Inject constructor(
         current = { overviewWidgetLayout },
     )
 
+    /** Actions shown in the Overview quick actions card. A null preference means all. */
+    var overviewQuickActions: Set<OverviewQuickAction>
+        get() = OverviewQuickActionsLayout.decode(
+            prefs.getString(KEY_OVERVIEW_QUICK_ACTIONS, null),
+        )
+        set(value) = prefs.edit()
+            .putString(KEY_OVERVIEW_QUICK_ACTIONS, OverviewQuickActionsLayout.encode(value))
+            .apply()
+
+    val overviewQuickActionsFlow: Flow<Set<OverviewQuickAction>> = prefFlow(
+        key = KEY_OVERVIEW_QUICK_ACTIONS,
+        current = { overviewQuickActions },
+    )
+
     /** When the background cache warmer last completed a full pass. */
     var lastDataWarmMs: Long
         get() = prefs.getLong(KEY_LAST_DATA_WARM_MS, 0L)
@@ -938,6 +962,32 @@ class AppPreferences @Inject constructor(
             .remove(KEY_READ_ALL_TIMELINE_ID)
             .apply()
     }
+
+    fun getSeenAnnouncementIds(): Set<Long> {
+        val raw = prefs.getString(KEY_SEEN_ANNOUNCEMENT_IDS, "") ?: ""
+        if (raw.isBlank()) return emptySet()
+        return raw.split(",").mapNotNull { it.trim().toLongOrNull() }.toSet()
+    }
+
+    fun markAnnouncementSeen(id: Long) {
+        if (id <= 0L) return
+        synchronized(ANNOUNCEMENT_LOCK) {
+            val merged = getSeenAnnouncementIds() + id
+            val trimmed = if (merged.size > 500) merged.sortedDescending().take(500).toSet() else merged
+            prefs.edit().putString(KEY_SEEN_ANNOUNCEMENT_IDS, trimmed.joinToString(",")).apply()
+        }
+    }
+
+    fun clearAnnouncementState() {
+        prefs.edit()
+            .remove(KEY_SEEN_ANNOUNCEMENT_IDS)
+            .remove(KEY_LAST_ANNOUNCEMENT_CHECK)
+            .apply()
+    }
+
+    var lastAnnouncementCheckAt: Long
+        get() = prefs.getLong(KEY_LAST_ANNOUNCEMENT_CHECK, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_ANNOUNCEMENT_CHECK, value).apply()
 
     val backendEffectiveUrl: String
         get() = if (backendMode == BackendMode.OFFICIAL) OFFICIAL_BACKEND_URL else backendCustomUrl

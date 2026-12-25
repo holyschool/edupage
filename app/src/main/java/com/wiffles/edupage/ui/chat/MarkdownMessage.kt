@@ -51,20 +51,38 @@ fun MarkdownMessage(
     mathColor: Color = color,
     preserveLineBreaks: Boolean = false,
     fadeTail: Boolean = false,
+    blockSpacing: androidx.compose.ui.unit.Dp = 6.dp,
+    /** Extra leading for body text, so stacked paragraphs/lines do not sit on top of each other. */
+    lineHeight: androidx.compose.ui.unit.TextUnit? = null,
 ) {
     val blocks = remember(text, preserveLineBreaks) {
         MarkdownParser(text, preserveLineBreaks).parse()
     }
     val lastIndex = blocks.lastIndex
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(blockSpacing)) {
         blocks.forEachIndexed { index, block ->
-            MarkdownBlockView(block, color, mathColor, tailFade = fadeTail && index == lastIndex)
+            MarkdownBlockView(
+                block, color, mathColor,
+                tailFade = fadeTail && index == lastIndex,
+                lineHeight = lineHeight,
+            )
         }
     }
 }
 
 @Composable
-private fun MarkdownBlockView(block: MdBlock, color: Color, mathColor: Color, tailFade: Boolean = false) {
+private fun MarkdownBlockView(
+    block: MdBlock,
+    color: Color,
+    mathColor: Color,
+    tailFade: Boolean = false,
+    lineHeight: androidx.compose.ui.unit.TextUnit? = null,
+) {
+    val bodyStyle = if (lineHeight != null) {
+        MaterialTheme.typography.bodyMedium.copy(lineHeight = lineHeight)
+    } else {
+        MaterialTheme.typography.bodyMedium
+    }
     when (block) {
         is MdBlock.Heading -> {
             val style = when (block.level) {
@@ -83,7 +101,7 @@ private fun MarkdownBlockView(block: MdBlock, color: Color, mathColor: Color, ta
 
         is MdBlock.Paragraph -> InlineText(
             spans = block.spans,
-            style = MaterialTheme.typography.bodyMedium.copy(color = color),
+            style = bodyStyle.copy(color = color),
             baseColor = color,
             mathColor = mathColor,
             tailFade = tailFade,
@@ -99,7 +117,7 @@ private fun MarkdownBlockView(block: MdBlock, color: Color, mathColor: Color, ta
             Spacer(4.dp)
             InlineText(
                 spans = block.spans,
-                style = MaterialTheme.typography.bodyMedium.copy(
+                style = bodyStyle.copy(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontStyle = FontStyle.Italic,
                 ),
@@ -114,13 +132,13 @@ private fun MarkdownBlockView(block: MdBlock, color: Color, mathColor: Color, ta
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "\u2022",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = bodyStyle,
                         color = color,
                         modifier = Modifier.width(16.dp),
                     )
                     InlineText(
                         spans = item,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = color),
+                        style = bodyStyle.copy(color = color),
                         baseColor = color,
                         mathColor = mathColor,
                         modifier = Modifier.weight(1f),
@@ -135,13 +153,13 @@ private fun MarkdownBlockView(block: MdBlock, color: Color, mathColor: Color, ta
                 Row(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = "${index + 1}.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = bodyStyle,
                         color = color,
                         modifier = Modifier.width(22.dp),
                     )
                     InlineText(
                         spans = item,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = color),
+                        style = bodyStyle.copy(color = color),
                         baseColor = color,
                         mathColor = mathColor,
                         modifier = Modifier.weight(1f),

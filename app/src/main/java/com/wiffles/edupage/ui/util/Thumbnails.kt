@@ -91,6 +91,40 @@ class ThumbnailLoader @Inject constructor(
         keysAndPaths.map { (key, path) -> async { load(key, path) } }.awaitAll()
     }
 
+    /**
+     * Downloads a gallery photo by absolute [url] (via the authenticated photo download path)
+     * and returns a downsampled bitmap cached under [key].
+     */
+    suspend fun loadPhoto(key: String, url: String, targetPx: Int = 1024): Bitmap? {
+        memory.get(key)?.let { return it }
+        val deferred = inFlight.getOrPut(key) {
+            scope.async {
+                runCatching { fetchPhoto(key, url, targetPx) }
+                    .onFailure { Log.w(TAG, "photo failed for $url: ${it.message}") }
+                    .getOrNull()
+            }
+        }
+        val bitmap = try {
+            deferred.await()
+        } finally {
+            inFlight.remove(key)
+        }
+        bitmap?.let { memory.put(key, it) }
+        return bitmap
+    }
+
+    private suspend fun fetchPhoto(key: String, url: String, targetPx: Int): Bitmap? {
+        val dir = File(context.cacheDir, "thumbs").apply { mkdirs() }
+        val file = File(dir, "photo_" + Integer.toHexString(key.hashCode()) + ".img")
+        if (!file.exists() || file.length() == 0L) {
+            val bytes = edupage.downloadPhoto(url) ?: return null
+            if (bytes.isEmpty()) return null
+            file.writeBytes(bytes)
+        }
+        if (file.length() == 0L) return null
+        return decodeSampled(file, targetPx)
+    }
+
     private suspend fun fetch(key: String, remotePath: String, targetPx: Int): Bitmap? {
         val dir = File(context.cacheDir, "thumbs").apply { mkdirs() }
         val file = File(dir, Integer.toHexString(key.hashCode()) + ".img")
@@ -146,6 +180,48 @@ fun ThumbnailImage(
 
     LaunchedEffect(cacheKey, remotePath) {
         if (bitmap == null) bitmap = loader.load(cacheKey, remotePath, targetPx)
+    }
+
+    Box(
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        contentAlignment = Alignment.Center,
+    ) {
+        val current = bitmap
+        if (current != null) {
+            Image(
+                bitmap = current.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Image,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.size(28.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Renders one gallery photo (absolute [url]) through the shared photo download path, with the
+ * same memory/disk caching as [ThumbnailImage]. Used by the photo album grid and viewer.
+ */
+@Composable
+fun PhotoImage(
+    url: String,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    targetPx: Int = 1024,
+) {
+    val loader = rememberThumbnailLoader()
+    val cacheKey = "photo:$url"
+    var bitmap by remember(cacheKey) { mutableStateOf(loader.cached(cacheKey)) }
+
+    LaunchedEffect(cacheKey) {
+        if (bitmap == null) bitmap = loader.loadPhoto(cacheKey, url, targetPx)
     }
 
     Box(

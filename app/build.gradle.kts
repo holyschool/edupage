@@ -52,8 +52,8 @@ android {
         applicationId = "com.wiffles.edupage"
         minSdk = 26
         targetSdk = 37
-        versionCode = 12
-        versionName = "1.8.0"
+        versionCode = 13
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -162,6 +162,7 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
 
     implementation(libs.play.services.oss.licenses)
+    implementation(libs.play.services.wearable)
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)

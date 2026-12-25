@@ -45,6 +45,7 @@ object NotificationType {
         "vcelicka" to "behaviour",
         "suplovanie" to "substitution",
         "notifikacia" to "notification",
+        "chat" to "chat",
     )
 
     fun normalize(raw: String?): String {

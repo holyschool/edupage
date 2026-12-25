@@ -17,9 +17,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +39,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,12 +52,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.edupage.api.model.Absence
+import com.edupage.api.model.AbsenceNote
 import com.edupage.api.model.AbsenceStatus
 import com.wiffles.edupage.R
+import com.wiffles.edupage.ui.core.buttons.ExpressiveToggleButtonGroup
+import com.wiffles.edupage.ui.core.buttons.ExpressiveToggleOption
 import com.wiffles.edupage.ui.core.buttons.buttonGroupShape
 import com.wiffles.edupage.ui.core.cards.PastelIcon
 import com.wiffles.edupage.ui.core.cards.pastelPair
 import com.wiffles.edupage.ui.core.containers.SectionLabel
+import com.wiffles.edupage.ui.theme.ExpressiveCardShape
 import com.wiffles.edupage.ui.theme.expressiveMessageShapeFor
 import com.wiffles.edupage.ui.theme.expressiveShapeFor
 import com.wiffles.edupage.ui.util.ShimmerBox
@@ -119,8 +128,50 @@ fun AbsencesScreen(
             when (val current = state) {
                 is AbsencesUiState.Loading -> AbsenceSkeleton()
                 is AbsencesUiState.Error -> AbsenceError(current.message, viewModel::refresh)
-                is AbsencesUiState.Success -> AbsenceContent(current)
+                is AbsencesUiState.Success -> AbsenceSuccessContent(current)
             }
+        }
+    }
+}
+
+private enum class AbsenceTab { DAYS, NOTES }
+
+@Composable
+private fun AbsenceSuccessContent(state: AbsencesUiState.Success) {
+    var tab by rememberSaveable { mutableStateOf(AbsenceTab.DAYS) }
+
+    Column(Modifier.fillMaxSize()) {
+        if (state.isRefreshing) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            ExpressiveToggleButtonGroup(
+                options = listOf(
+                    ExpressiveToggleOption(
+                        value = AbsenceTab.DAYS,
+                        icon = Icons.Rounded.CalendarMonth,
+                        contentDescription = stringResource(R.string.absence_tab_days),
+                        label = stringResource(R.string.absence_tab_days),
+                    ),
+                    ExpressiveToggleOption(
+                        value = AbsenceTab.NOTES,
+                        icon = Icons.Rounded.StickyNote2,
+                        contentDescription = stringResource(R.string.absence_tab_notes),
+                        label = stringResource(R.string.absence_tab_notes),
+                    ),
+                ),
+                selected = tab,
+                onSelect = { tab = it },
+            )
+        }
+        when (tab) {
+            AbsenceTab.DAYS -> AbsenceContent(state)
+            AbsenceTab.NOTES -> AbsenceNotesContent(state)
         }
     }
 }
@@ -133,9 +184,6 @@ private fun AbsenceContent(state: AbsencesUiState.Success) {
     val unexcused = absences.sumOf { it.unexcusedLessons }
 
     Column(Modifier.fillMaxSize()) {
-        if (state.isRefreshing) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
         if (absences.isEmpty()) {
             AbsenceEmpty()
             return@Column
@@ -187,7 +235,7 @@ private fun AbsenceHero(total: Int, excused: Int, unexcused: Int) {
     val haptics = rememberAppHaptics()
     val (pastel, vibrant) = pastelPair("absences", isSystemInDarkTheme())
     Surface(
-        shape = expressiveShapeFor(4),
+        shape = ExpressiveCardShape,
         color = pastel,
         contentColor = vibrant,
         modifier = Modifier.fillMaxWidth(),
@@ -227,7 +275,7 @@ private fun AbsenceHero(total: Int, excused: Int, unexcused: Int) {
 @Composable
 private fun HeroPill(label: String, value: Int, color: Color) {
     Surface(
-        shape = expressiveShapeFor(label.hashCode()),
+        shape = RoundedCornerShape(50),
         color = color.copy(alpha = 0.14f),
         contentColor = color,
     ) {
@@ -314,6 +362,141 @@ private fun AbsenceRow(absence: Absence, shape: androidx.compose.ui.graphics.Sha
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AbsenceNotesContent(state: AbsencesUiState.Success) {
+    val notes = state.notes
+    if (notes.isEmpty()) {
+        AbsenceNotesEmpty()
+        return
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        item(key = "absence-note-rows") {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                notes.forEachIndexed { index, note ->
+                    AbsenceNoteRow(
+                        note = note,
+                        shape = buttonGroupShape(
+                            index = index,
+                            count = notes.size,
+                            outerRadius = 24.dp,
+                            innerRadius = 9.dp,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AbsenceNoteRow(note: AbsenceNote, shape: androidx.compose.ui.graphics.Shape) {
+    val excused = note.isExcused
+    val statusColor = if (excused) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.error
+    }
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceBright,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PastelIcon(
+                icon = if (excused) Icons.Rounded.CheckCircle else Icons.Rounded.StickyNote2,
+                key = if (excused) "note-excused" else "note-unexcused",
+                containerSize = 44.dp,
+                iconSize = 22.dp,
+                shape = expressiveMessageShapeFor(note.noteId),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (excused) {
+                            stringResource(R.string.absence_excused)
+                        } else {
+                            stringResource(R.string.absence_unexcused)
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusColor,
+                        modifier = Modifier.weight(1f),
+                    )
+                    note.date?.let { date ->
+                        Text(
+                            text = date.format(absenceDateFmt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                note.reason?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                note.text
+                    ?.takeIf { it.isNotBlank() && it != note.reason }
+                    ?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 8,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                note.authorName?.takeIf { it.isNotBlank() }?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AbsenceNotesEmpty() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(32.dp),
+        ) {
+            Surface(
+                shape = expressiveShapeFor(7),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Icon(
+                    Icons.Rounded.StickyNote2,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(18.dp).size(40.dp),
+                )
+            }
+            Text(
+                text = stringResource(R.string.absence_notes_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
