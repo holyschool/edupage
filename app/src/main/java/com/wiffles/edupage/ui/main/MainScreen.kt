@@ -4,10 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
@@ -135,7 +133,6 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     val mealsEnabled by shellVm.mealsEnabled.collectAsState()
     val aiStudyEnabled by shellVm.aiQuizEnabled.collectAsState()
     val defaultTabPref by shellVm.defaultTab.collectAsState()
-    val experimentalUi by shellVm.experimentalUi.collectAsState()
     val bottomBarBlurEnabled by shellVm.bottomBarBlurEnabled.collectAsState()
     val bottomBlurAvailable = com.wiffles.edupage.ui.modifiers.rememberProgressiveBlurAvailable()
     val prepareEnabled by shellVm.prepareEnabled.collectAsState()
@@ -405,48 +402,15 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            bottomBar = {
-                AnimatedVisibility(
-                    visible = !anyOverlayOpen && !experimentalUi,
-                    enter = expandVertically(
-                        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-                        expandFrom = Alignment.Bottom,
-                    ) + fadeIn(tween(durationMillis = 200)),
-                    exit = shrinkVertically(
-                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                        shrinkTowards = Alignment.Bottom,
-                    ) + fadeOut(tween(durationMillis = 160)),
-                ) {
-                    val navItems = remember(tabs, unreadMessages) {
-                        tabs.mapIndexed { index, item ->
-                            ExpressiveNavItem(
-                                labelRes = item.labelRes,
-                                icon = item.icon,
-                                badgeCount = if (index == 1) unreadMessages else 0,
-                            )
-                        }
-                    }
-                    ExpressiveNavigationBar(
-                        items = navItems,
-                        selectedIndex = selectedTab,
-                        onSelect = { goToTab(it) },
-                    )
-                }
-            }
-        ) { innerPadding ->
+        Scaffold { innerPadding ->
             SideEffect { overlayPadding.value = innerPadding }
 
         // With the floating bar the content runs edge-to-edge behind it, so screens need extra
         // bottom padding to keep their last row reachable instead of hidden under the bar.
-        val screenPadding = if (experimentalUi) {
-            PaddingValues(
-                top = innerPadding.calculateTopPadding(),
-                bottom = innerPadding.calculateBottomPadding() + 88.dp,
-            )
-        } else {
-            innerPadding
-        }
+        val screenPadding = PaddingValues(
+            top = innerPadding.calculateTopPadding(),
+            bottom = innerPadding.calculateBottomPadding() + 88.dp,
+        )
 
         Box(Modifier.fillMaxSize()) {
             if (!isOnline) {
@@ -463,7 +427,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
-                            if (experimentalUi && bottomBarBlurEnabled && bottomBlurAvailable) {
+                            if (bottomBarBlurEnabled && bottomBlurAvailable) {
                                 Modifier.progressiveBottomBlur()
                             } else {
                                 Modifier
@@ -531,7 +495,7 @@ fun MainScreen(onLogout: () -> Unit, onSwitchAccount: () -> Unit = {}) {
                 }
             }
             AnimatedVisibility(
-                visible = experimentalUi && !anyOverlayOpen,
+                visible = !anyOverlayOpen,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(2f),

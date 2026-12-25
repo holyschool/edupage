@@ -224,9 +224,6 @@ class SettingsViewModel @Inject constructor(
     private val _prepareEnabled = MutableStateFlow(appPreferences.prepareEnabled)
     val prepareEnabled: StateFlow<Boolean> = _prepareEnabled.asStateFlow()
 
-    private val _experimentalUi = MutableStateFlow(appPreferences.experimentalUi)
-    val experimentalUi: StateFlow<Boolean> = _experimentalUi.asStateFlow()
-
     private val _expressiveShapes = MutableStateFlow(appPreferences.expressiveShapes)
     val expressiveShapes: StateFlow<Boolean> = _expressiveShapes.asStateFlow()
 
@@ -549,11 +546,6 @@ class SettingsViewModel @Inject constructor(
     fun setPrepareEnabled(value: Boolean) {
         appPreferences.prepareEnabled = value
         _prepareEnabled.value = value
-    }
-
-    fun setExperimentalUi(value: Boolean) {
-        appPreferences.experimentalUi = value
-        _experimentalUi.value = value
     }
 
     fun setExpressiveShapes(value: Boolean) {

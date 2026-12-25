@@ -2184,19 +2184,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.experimentalDetail(
     onCloud: () -> Unit = {},
 ) {
     item {
-        SettingsSectionHeader(text = stringResource(R.string.settings_ui_redesign_2027))
+        SettingsSectionHeader(text = stringResource(R.string.settings_section_experimental_features))
         @Composable
-        fun RedesignRows() {
-            val experimentalUi by viewModel.experimentalUi.collectAsState()
+        fun Rows() {
+            val subjectIconsEnabled by viewModel.subjectIconsEnabled.collectAsState()
+            val subjectStyles by viewModel.subjectStyles.collectAsState()
             val overviewRedesign by viewModel.overviewTimetableRedesign.collectAsState()
             val expressiveShapes by viewModel.expressiveShapes.collectAsState()
 
             IconToggleItem(
-                icon = Icons.Rounded.AutoAwesome,
-                title = stringResource(R.string.settings_experimental_ui),
-                description = stringResource(R.string.settings_experimental_ui_desc),
-                checked = experimentalUi,
-                onCheckedChange = { viewModel.setExperimentalUi(it) },
+                icon = Icons.Rounded.Category,
+                title = stringResource(R.string.settings_subject_icons),
+                description = stringResource(R.string.settings_subject_icons_desc),
+                checked = subjectIconsEnabled,
+                onCheckedChange = { viewModel.setSubjectIconsEnabled(it) },
             )
             IconToggleItem(
                 icon = Icons.Rounded.SwapHoriz,
@@ -2211,24 +2212,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.experimentalDetail(
                 description = stringResource(R.string.settings_expressive_shapes_desc),
                 checked = expressiveShapes,
                 onCheckedChange = { viewModel.setExpressiveShapes(it) },
-            )
-        }
-        RoundedCardContainer { RedesignRows() }
-    }
-
-    item {
-        SettingsSectionHeader(text = stringResource(R.string.settings_section_experimental_features))
-        @Composable
-        fun Rows() {
-            val subjectIconsEnabled by viewModel.subjectIconsEnabled.collectAsState()
-            val subjectStyles by viewModel.subjectStyles.collectAsState()
-
-            IconToggleItem(
-                icon = Icons.Rounded.Category,
-                title = stringResource(R.string.settings_subject_icons),
-                description = stringResource(R.string.settings_subject_icons_desc),
-                checked = subjectIconsEnabled,
-                onCheckedChange = { viewModel.setSubjectIconsEnabled(it) },
             )
             AnimatedVisibility(visible = subjectIconsEnabled) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -462,7 +462,6 @@
     <string name="settings_messages_new_on_top_desc">Kategorien vermischen und ungelesene Nachrichten oben halten.</string>
 
     <string name="settings_section_experimental_features">Experimentelle Funktionen</string>
-    <string name="settings_ui_redesign_2027">UI-Redesign 2027</string>
     <string name="settings_expressive_shapes">Ausdrucksstarke Formen</string>
     <string name="settings_expressive_shapes_desc">Verwende verspielte Material-Formen statt Kreisen für die Symbole von Einstellungen und Nachrichten.</string>
     <string name="settings_subject_icons">Fachsymbole</string>
@@ -1413,8 +1412,6 @@
     <string name="settings_meals_enabled_desc">Zeige den Tab Essen mit Mensa-Informationen.</string>
     <string name="settings_prepare_enabled">Vorbereiten-Karte</string>
     <string name="settings_prepare_enabled_desc">Zeige die Vorbereiten-Karte auf dem Übersichtsbildschirm.</string>
-    <string name="settings_experimental_ui">Experimentelle UI</string>
-    <string name="settings_experimental_ui_desc">Verwende die schwebende Navigationsleiste im Essentials-Stil mit unscharfem Hintergrund.</string>
 
     <string name="grade_details_title">Notendetails</string>
     <string name="grade_details_score">Ergebnis</string>

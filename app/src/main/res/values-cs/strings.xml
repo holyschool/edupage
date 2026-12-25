@@ -668,9 +668,6 @@
     <string name="settings_meals_enabled_desc">Zobrazit záložku Jídelnice s informacemi o jídelně.</string>
     <string name="settings_prepare_enabled">Karta Příprava</string>
     <string name="settings_prepare_enabled_desc">Zobrazit kartu Příprava na přehledu.</string>
-    <string name="settings_experimental_ui">Experimentální UI</string>
-    <string name="settings_experimental_ui_desc">Použít plovoucí navigační lištu ve stylu Essentials s rozostřeným pozadím.</string>
-    <string name="settings_ui_redesign_2027">Redesign UI 2027</string>
     <string name="settings_expressive_shapes">Expresivní tvary</string>
     <string name="settings_expressive_shapes_desc">Použít hravé tvary Material místo kruhů u ikon Nastavení a Zpráv.</string>
 

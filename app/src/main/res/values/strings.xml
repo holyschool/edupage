@@ -496,7 +496,6 @@
     <string name="settings_messages_new_on_top_desc">Mix categories and keep unread messages at the top.</string>
 
     <string name="settings_section_experimental_features">Experimental Features</string>
-    <string name="settings_ui_redesign_2027">UI redesign 2027</string>
     <string name="settings_expressive_shapes">Expressive shapes</string>
     <string name="settings_expressive_shapes_desc">Use playful Material shapes instead of circles for Settings and Messages icons.</string>
     <string name="settings_subject_icons">Subject Icons</string>
@@ -1447,8 +1446,6 @@
     <string name="settings_meals_enabled_desc">Show the Meals tab with canteen information.</string>
     <string name="settings_prepare_enabled">Prepare card</string>
     <string name="settings_prepare_enabled_desc">Show the Prepare card on the overview screen.</string>
-    <string name="settings_experimental_ui">Experimental UI</string>
-    <string name="settings_experimental_ui_desc">Use the floating Essentials-style navigation bar with a blurred backdrop.</string>
 
     <string name="grade_details_title">Grade details</string>
     <string name="grade_details_score">Score</string>

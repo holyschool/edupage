@@ -30,10 +30,6 @@ class ShellViewModel @Inject constructor(
     val defaultTab: StateFlow<Int> = appPreferences.defaultTabFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, appPreferences.defaultTab)
 
-    /** Essentials-style floating bar with a blurred backdrop instead of the compact nav bar. */
-    val experimentalUi: StateFlow<Boolean> = appPreferences.experimentalUiFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, appPreferences.experimentalUi)
-
     /** Whether the frosted gradient behind the floating navigation bar is enabled. */
     val bottomBarBlurEnabled: StateFlow<Boolean> = appPreferences.bottomBarBlurEnabledFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, appPreferences.bottomBarBlurEnabled)

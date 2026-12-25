@@ -250,7 +250,6 @@ class AppPreferences @Inject constructor(
         private const val KEY_HOMEWORK_OVERDUE_SEEDED = "homework_overdue_seeded"
         private const val KEY_MEALS_ENABLED = "meals_enabled"
         private const val KEY_PREPARE_ENABLED = "prepare_enabled"
-        private const val KEY_EXPERIMENTAL_UI = "experimental_ui"
         private const val KEY_EXPRESSIVE_SHAPES = "expressive_shapes"
         private const val KEY_LIVE_CLASS_NOTIF = "live_class_notif"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
@@ -574,11 +573,6 @@ class AppPreferences @Inject constructor(
         get() = prefs.getBoolean(KEY_PREPARE_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_PREPARE_ENABLED, value).apply()
 
-    /** Experimental Essentials-style floating bottom bar with a blurred backdrop. */
-    var experimentalUi: Boolean
-        get() = prefs.getBoolean(KEY_EXPERIMENTAL_UI, false)
-        set(value) = prefs.edit().putBoolean(KEY_EXPERIMENTAL_UI, value).apply()
-
     /** Experimental: give Settings and Messages icons playful Material shapes. */
     var expressiveShapes: Boolean
         get() = prefs.getBoolean(KEY_EXPRESSIVE_SHAPES, false)
@@ -709,11 +703,6 @@ class AppPreferences @Inject constructor(
     val prepareEnabledFlow: Flow<Boolean> = prefFlow(
         key = KEY_PREPARE_ENABLED,
         current = { prepareEnabled },
-    )
-
-    val experimentalUiFlow: Flow<Boolean> = prefFlow(
-        key = KEY_EXPERIMENTAL_UI,
-        current = { experimentalUi },
     )
 
     val expressiveShapesFlow: Flow<Boolean> = prefFlow(

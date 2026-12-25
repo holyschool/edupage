@@ -462,7 +462,6 @@
     <string name="settings_messages_new_on_top_desc">Łącz kategorie i trzymaj nieprzeczytane wiadomości na górze.</string>
 
     <string name="settings_section_experimental_features">Funkcje eksperymentalne</string>
-    <string name="settings_ui_redesign_2027">Redesign interfejsu 2027</string>
     <string name="settings_expressive_shapes">Ekspresyjne kształty</string>
     <string name="settings_expressive_shapes_desc">Używaj zabawowych kształtów Material zamiast kółek dla ikon Ustawień i Wiadomości.</string>
     <string name="settings_subject_icons">Ikony przedmiotów</string>
@@ -1413,8 +1412,6 @@
     <string name="settings_meals_enabled_desc">Pokazuj kartę Posiłki z informacjami o stołówce.</string>
     <string name="settings_prepare_enabled">Karta Przygotuj</string>
     <string name="settings_prepare_enabled_desc">Pokazuj kartę Przygotuj na ekranie przeglądu.</string>
-    <string name="settings_experimental_ui">Eksperymentalny interfejs</string>
-    <string name="settings_experimental_ui_desc">Używaj pływającego paska nawigacji w stylu Essentials z rozmytym tłem.</string>
 
     <string name="grade_details_title">Szczegóły oceny</string>
     <string name="grade_details_score">Wynik</string>
