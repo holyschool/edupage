@@ -11,6 +11,13 @@ plugins {
 
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+    // Debug builds use the .debug application id, but the local google-services.json only
+    // registers the release package. Reuse the release Firebase client for debug builds.
+    afterEvaluate {
+        tasks.named("processDebugGoogleServices") {
+            (this as com.google.gms.googleservices.GoogleServicesTask).applicationId.set("com.wiffles.edupage")
+        }
+    }
 }
 
 // Release signing is configured from keystore.properties (gitignored) or environment
@@ -73,6 +80,10 @@ android {
         }
     }
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
