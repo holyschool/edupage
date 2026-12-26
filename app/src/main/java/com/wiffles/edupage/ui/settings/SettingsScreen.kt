@@ -130,10 +130,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.compose.ui.text.font.FontWeight
@@ -148,6 +150,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.wiffles.edupage.R
 import com.wiffles.edupage.data.AccentColor
+import com.wiffles.edupage.data.AppIcon
 import com.wiffles.edupage.data.AppFontScale
 import com.wiffles.edupage.data.AppLanguage
 import com.wiffles.edupage.data.BackendMode
@@ -192,6 +195,7 @@ private enum class SettingsSection {
     GENERAL,
     APPEARANCE,
     BLUR_OPTIONS,
+    APP_ICON,
     SECURITY,
     NOTIFICATIONS,
     EXPERIMENTAL,
@@ -201,7 +205,8 @@ private enum class SettingsSection {
 }
 
 /** Sections opened from another detail page instead of straight from the hub. */
-private val nestedSections: Set<SettingsSection> = setOf(SettingsSection.BLUR_OPTIONS)
+private val nestedSections: Set<SettingsSection> =
+    setOf(SettingsSection.BLUR_OPTIONS, SettingsSection.APP_ICON)
 
 /** The eight big cards on the settings hub. Each opens a submenu of the existing sections. */
 private enum class SettingsCategory(
@@ -1338,6 +1343,7 @@ private fun SettingsDetail(
         SettingsSection.GENERAL -> stringResource(R.string.settings_general_section)
         SettingsSection.APPEARANCE -> stringResource(R.string.settings_section_appearance)
         SettingsSection.BLUR_OPTIONS -> stringResource(R.string.settings_blur_options)
+        SettingsSection.APP_ICON -> stringResource(R.string.settings_app_icon)
         SettingsSection.SECURITY -> stringResource(R.string.settings_section_security)
         SettingsSection.NOTIFICATIONS -> stringResource(R.string.settings_section_notifications)
         SettingsSection.EXPERIMENTAL -> stringResource(R.string.settings_section_experimental_features)
@@ -1394,6 +1400,7 @@ private fun SettingsDetail(
                 SettingsSection.GENERAL -> generalDetail(viewModel)
                 SettingsSection.APPEARANCE -> appearanceDetail(viewModel, onOpenSubSection, onEditWidgets)
                 SettingsSection.BLUR_OPTIONS -> blurOptionsDetail(viewModel)
+                SettingsSection.APP_ICON -> appIconDetail(viewModel)
                 SettingsSection.SECURITY -> securityDetail(
                     viewModel = viewModel,
                     onSetPin = onSetPin,
@@ -1752,6 +1759,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.appearanceDetail(
 
     item {
         Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_appearance_home_screen))
+        RoundedCardContainer {
+            SettingsNavigationRow(
+                title = stringResource(R.string.settings_app_icon),
+                description = stringResource(R.string.settings_app_icon_desc),
+                icon = Icons.Rounded.Widgets,
+                onClick = { onOpenSubSection(SettingsSection.APP_ICON) },
+            )
+        }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
         SettingsSectionHeader(text = stringResource(R.string.settings_appearance_motion))
         @Composable
         fun MotionRows() {
@@ -1930,6 +1950,108 @@ private fun androidx.compose.foundation.lazy.LazyListScope.blurOptionsDetail(
             )
         }
         RoundedCardContainer { TransitionRows() }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.appIconDetail(
+    viewModel: SettingsViewModel,
+) {
+    item {
+        Text(
+            text = stringResource(R.string.settings_app_icon_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
+    }
+
+    item {
+        SettingsSectionHeader(text = stringResource(R.string.settings_app_icon_classic_group))
+        @Composable
+        fun ClassicRows() {
+            val selected by viewModel.appIcon.collectAsState()
+            AppIconRow(
+                icon = AppIcon.CLASSIC,
+                selected = selected == AppIcon.CLASSIC,
+                onClick = { viewModel.setAppIcon(AppIcon.CLASSIC) },
+            )
+        }
+        RoundedCardContainer { ClassicRows() }
+    }
+
+    item {
+        Spacer(modifier = Modifier.height(20.dp))
+        SettingsSectionHeader(text = stringResource(R.string.settings_app_icon_pastel_group))
+        @Composable
+        fun PastelRows() {
+            val selected by viewModel.appIcon.collectAsState()
+            AppIcon.PASTEL.forEach { icon ->
+                AppIconRow(
+                    icon = icon,
+                    selected = selected == icon,
+                    onClick = { viewModel.setAppIcon(icon) },
+                )
+            }
+        }
+        RoundedCardContainer { PastelRows() }
+    }
+}
+
+@Composable
+private fun AppIconRow(
+    icon: AppIcon,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val haptics = rememberAppHaptics()
+    ListItem(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                haptics.virtualKey()
+                onClick()
+            },
+        headlineContent = {
+            Text(
+                text = stringResource(icon.labelRes),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        leadingContent = {
+            AppIconPreview(icon = icon)
+        },
+        trailingContent = {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+        colors = ListItemDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+    )
+}
+
+@Composable
+private fun AppIconPreview(icon: AppIcon) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(icon.backgroundColor)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(76.dp),
+        )
     }
 }
 

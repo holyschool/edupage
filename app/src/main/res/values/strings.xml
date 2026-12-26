@@ -1477,5 +1477,23 @@
     <string name="absence_tab_days">Days</string>
     <string name="absence_tab_notes">Notes</string>
     <string name="absence_notes_empty">No absence notes recorded.</string>
+    <!-- App icon -->
+    <string name="settings_appearance_home_screen">Home screen</string>
+    <string name="settings_app_icon">App icon</string>
+    <string name="settings_app_icon_desc">Choose the icon shown on your home screen.</string>
+    <string name="settings_app_icon_note">The launcher icon updates shortly after you pick a new one. Some launchers may need a moment or a restart.</string>
+    <string name="settings_app_icon_classic_group">Classic</string>
+    <string name="settings_app_icon_pastel_group">Pastel</string>
+    <string name="app_icon_classic">EduPage Dark</string>
+    <string name="app_icon_pastel_blue">Pastel Blue</string>
+    <string name="app_icon_pastel_mint">Pastel Mint</string>
+    <string name="app_icon_pastel_green">Pastel Green</string>
+    <string name="app_icon_pastel_lemon">Pastel Lemon</string>
+    <string name="app_icon_pastel_peach">Pastel Peach</string>
+    <string name="app_icon_pastel_coral">Pastel Coral</string>
+    <string name="app_icon_pastel_rose">Pastel Rose</string>
+    <string name="app_icon_pastel_lavender">Pastel Lavender</string>
+    <string name="app_icon_pastel_sky">Pastel Sky</string>
+    <string name="app_icon_pastel_lilac">Pastel Lilac</string>
 </resources>
 

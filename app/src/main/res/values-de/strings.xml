@@ -1443,5 +1443,23 @@
     <string name="absence_tab_days">Tage</string>
     <string name="absence_tab_notes">Notizen</string>
     <string name="absence_notes_empty">Keine Abwesenheitsnotizen vorhanden.</string>
+    <!-- App icon -->
+    <string name="settings_appearance_home_screen">Startbildschirm</string>
+    <string name="settings_app_icon">App-Symbol</string>
+    <string name="settings_app_icon_desc">Wähle das Symbol, das auf deinem Startbildschirm angezeigt wird.</string>
+    <string name="settings_app_icon_note">Das Launcher-Symbol wird kurz nach der Auswahl aktualisiert. Manche Launcher benötigen einen Moment oder einen Neustart.</string>
+    <string name="settings_app_icon_classic_group">Klassisch</string>
+    <string name="settings_app_icon_pastel_group">Pastell</string>
+    <string name="app_icon_classic">EduPage Dunkel</string>
+    <string name="app_icon_pastel_blue">Pastellblau</string>
+    <string name="app_icon_pastel_mint">Pastellminze</string>
+    <string name="app_icon_pastel_green">Pastellgrün</string>
+    <string name="app_icon_pastel_lemon">Pastellzitrone</string>
+    <string name="app_icon_pastel_peach">Pastellpfirsich</string>
+    <string name="app_icon_pastel_coral">Pastellkoralle</string>
+    <string name="app_icon_pastel_rose">Pastellrose</string>
+    <string name="app_icon_pastel_lavender">Pastelllavendel</string>
+    <string name="app_icon_pastel_sky">Pastellhimmelblau</string>
+    <string name="app_icon_pastel_lilac">Pastellflieder</string>
 </resources>
 

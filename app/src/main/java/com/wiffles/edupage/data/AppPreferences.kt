@@ -302,6 +302,7 @@ class AppPreferences @Inject constructor(
         private const val KEY_FONT_SCALE = "app_font_scale"
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
         private const val KEY_FORCE_HIGH_REFRESH_RATE = "force_high_refresh_rate"
+        private const val KEY_APP_ICON = "app_icon"
 
         const val DEFAULT_AI_MODEL = "gemini-flash-latest"
 
@@ -353,6 +354,16 @@ class AppPreferences @Inject constructor(
     var notificationsEnabled: Boolean
         get() = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, value).apply()
+
+    /** Launcher icon selected in Appearance → App icon. */
+    var appIcon: AppIcon
+        get() = AppIcon.fromKey(prefs.getString(KEY_APP_ICON, null))
+        set(value) = prefs.edit().putString(KEY_APP_ICON, value.key).apply()
+
+    val appIconFlow: Flow<AppIcon> = prefFlow(
+        key = KEY_APP_ICON,
+        current = { appIcon },
+    )
 
     var darkMode: DarkModePreference
         get() = DarkModePreference.fromKey(prefs.getString(KEY_DARK_MODE, null))

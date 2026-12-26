@@ -71,13 +71,172 @@
                 android:exported="true"
                 android:label="@string/app_name"
                 android:theme="@style/Theme.Edupage2.Splash"
-                android:windowSoftInputMode="adjustResize">
+                android:windowSoftInputMode="adjustResize" />
+
+        <activity-alias
+                android:name="com.wiffles.edupage.LauncherIconClassic"
+                android:enabled="true"
+                android:exported="true"
+                android:icon="@mipmap/ic_launcher"
+                android:label="@string/app_name"
+                android:roundIcon="@mipmap/ic_launcher"
+                android:targetActivity="com.wiffles.edupage.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
 
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+                android:name="com.wiffles.edupage.LauncherIconPastelBlue"
+                android:enabled="false"
+                android:exported="true"
+                android:icon="@mipmap/ic_launcher_pastel_blue"
+                android:label="@string/app_name"
+                android:roundIcon="@mipmap/ic_launcher_pastel_blue"
+                android:targetActivity="com.wiffles.edupage.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+                android:name="com.wiffles.edupage.LauncherIconPastelMint"
+                android:enabled="false"
+                android:exported="true"
+                android:icon="@mipmap/ic_launcher_pastel_mint"
+                android:label="@string/app_name"
+                android:roundIcon="@mipmap/ic_launcher_pastel_mint"
+                android:targetActivity="com.wiffles.edupage.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+                android:name="com.wiffles.edupage.LauncherIconPastelGreen"
+                android:enabled="false"
+                android:exported="true"
+                android:icon="@mipmap/ic_launcher_pastel_green"
+                android:label="@string/app_name"
+                android:roundIcon="@mipmap/ic_launcher_pastel_green"
+                android:targetActivity="com.wiffles.edupage.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+                android:name="com.wiffles.edupage.LauncherIconPastelLemon"
+                android:enabled="false"
+                android:exported="true"
+                android:icon="@mipmap/ic_launcher_pastel_lemon"
+                android:label="@string/app_name"
+                android:roundIcon="@mipmap/ic_launcher_pastel_lemon"
+                android:targetActivity="com.wiffles.edupage.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+                android:name="com.wiffles.edupage.LauncherIconPastelPeach"
+                android:enabled="false"
+                android:exported="true"
+                android:icon="@mipmap/ic_launcher_pastel_peach"
+                android:label="@string/app_name"
+                android:roundIcon="@mipmap/ic_launcher_pastel_peach"
+                android:targetActivity="com.wiffles.edupage.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+                android:name="com.wiffles.edupage.LauncherIconPastelCoral"
+                android:enabled="false"
+                android:exported="true"
+                android:icon="@mipmap/ic_launcher_pastel_coral"
+                android:label="@string/app_name"
+                android:roundIcon="@mipmap/ic_launcher_pastel_coral"
+                android:targetActivity="com.wiffles.edupage.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+                android:name="com.wiffles.edupage.LauncherIconPastelRose"
+                android:enabled="false"
+                android:exported="true"
+                android:icon="@mipmap/ic_launcher_pastel_rose"
+                android:label="@string/app_name"
+                android:roundIcon="@mipmap/ic_launcher_pastel_rose"
+                android:targetActivity="com.wiffles.edupage.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+                android:name="com.wiffles.edupage.LauncherIconPastelLavender"
+                android:enabled="false"
+                android:exported="true"
+                android:icon="@mipmap/ic_launcher_pastel_lavender"
+                android:label="@string/app_name"
+                android:roundIcon="@mipmap/ic_launcher_pastel_lavender"
+                android:targetActivity="com.wiffles.edupage.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+                android:name="com.wiffles.edupage.LauncherIconPastelSky"
+                android:enabled="false"
+                android:exported="true"
+                android:icon="@mipmap/ic_launcher_pastel_sky"
+                android:label="@string/app_name"
+                android:roundIcon="@mipmap/ic_launcher_pastel_sky"
+                android:targetActivity="com.wiffles.edupage.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+                android:name="com.wiffles.edupage.LauncherIconPastelLilac"
+                android:enabled="false"
+                android:exported="true"
+                android:icon="@mipmap/ic_launcher_pastel_lilac"
+                android:label="@string/app_name"
+                android:roundIcon="@mipmap/ic_launcher_pastel_lilac"
+                android:targetActivity="com.wiffles.edupage.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
 
         <activity
                 android:name="com.google.android.gms.oss.licenses.OssLicensesMenuActivity"

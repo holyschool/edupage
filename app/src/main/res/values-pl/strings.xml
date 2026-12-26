@@ -1443,5 +1443,23 @@
     <string name="absence_tab_days">Dni</string>
     <string name="absence_tab_notes">Notatki</string>
     <string name="absence_notes_empty">Brak notatek o nieobecnościach.</string>
+    <!-- App icon -->
+    <string name="settings_appearance_home_screen">Ekran główny</string>
+    <string name="settings_app_icon">Ikona aplikacji</string>
+    <string name="settings_app_icon_desc">Wybierz ikonę wyświetlaną na ekranie głównym.</string>
+    <string name="settings_app_icon_note">Ikona uruchamiania zaktualizuje się wkrótce po wyborze nowej. Niektóre launchery mogą potrzebować chwili lub ponownego uruchomienia.</string>
+    <string name="settings_app_icon_classic_group">Klasyczna</string>
+    <string name="settings_app_icon_pastel_group">Pastelowe</string>
+    <string name="app_icon_classic">EduPage Ciemna</string>
+    <string name="app_icon_pastel_blue">Pastelowy błękit</string>
+    <string name="app_icon_pastel_mint">Pastelowa mięta</string>
+    <string name="app_icon_pastel_green">Pastelowa zieleń</string>
+    <string name="app_icon_pastel_lemon">Pastelowy cytryn</string>
+    <string name="app_icon_pastel_peach">Pastelowa brzoskwinia</string>
+    <string name="app_icon_pastel_coral">Pastelowy koral</string>
+    <string name="app_icon_pastel_rose">Pastelowy róż</string>
+    <string name="app_icon_pastel_lavender">Pastelowa lawenda</string>
+    <string name="app_icon_pastel_sky">Pastelowe niebo</string>
+    <string name="app_icon_pastel_lilac">Pastelowy bez</string>
 </resources>
 

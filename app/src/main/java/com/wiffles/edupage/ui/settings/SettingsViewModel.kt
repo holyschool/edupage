@@ -12,6 +12,8 @@ import com.wiffles.edupage.data.AccountProfileStore
 import com.wiffles.edupage.data.AppLanguage
 import com.wiffles.edupage.data.AppPreferences
 import com.wiffles.edupage.data.AppFontScale
+import com.wiffles.edupage.data.AppIcon
+import com.wiffles.edupage.data.AppIconManager
 import com.wiffles.edupage.data.AccentColor
 import com.wiffles.edupage.data.BackendMode
 import com.wiffles.edupage.data.BreakVisibility
@@ -376,6 +378,9 @@ class SettingsViewModel @Inject constructor(
     private val _accentColor = MutableStateFlow(appPreferences.accentColor)
     val accentColor: StateFlow<AccentColor> = _accentColor.asStateFlow()
 
+    private val _appIcon = MutableStateFlow(appPreferences.appIcon)
+    val appIcon: StateFlow<AppIcon> = _appIcon.asStateFlow()
+
     private val _dynamicColor = MutableStateFlow(appPreferences.dynamicColor)
     val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
 
@@ -551,6 +556,13 @@ class SettingsViewModel @Inject constructor(
     fun setExpressiveShapes(value: Boolean) {
         appPreferences.expressiveShapes = value
         _expressiveShapes.value = value
+    }
+
+    fun setAppIcon(value: AppIcon) {
+        if (_appIcon.value == value) return
+        appPreferences.appIcon = value
+        _appIcon.value = value
+        AppIconManager.apply(context, value)
     }
 
     fun setCompactTimetable(value: Boolean) {

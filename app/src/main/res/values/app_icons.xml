@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_pastel_blue">#7FA7E0</color>
+    <color name="ic_launcher_pastel_mint">#7CC5B0</color>
+    <color name="ic_launcher_pastel_green">#8DC48D</color>
+    <color name="ic_launcher_pastel_lemon">#E2C46F</color>
+    <color name="ic_launcher_pastel_peach">#EFA07C</color>
+    <color name="ic_launcher_pastel_coral">#EC8880</color>
+    <color name="ic_launcher_pastel_rose">#E48FAF</color>
+    <color name="ic_launcher_pastel_lavender">#A69BE0</color>
+    <color name="ic_launcher_pastel_sky">#7BC4E0</color>
+    <color name="ic_launcher_pastel_lilac">#BF96DC</color>
+</resources>

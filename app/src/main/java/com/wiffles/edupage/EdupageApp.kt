@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import androidx.work.WorkManager
+import com.wiffles.edupage.data.AppIconManager
 import com.wiffles.edupage.data.AppPreferences
 import com.wiffles.edupage.network.BackendRegistrationManager
 import com.wiffles.edupage.notification.GradeMessageCheckWorker
@@ -58,6 +59,7 @@ class EdupageApp : Application(), Configuration.Provider {
             // activity's first composition never has to. These three are cheap and the UI
             // genuinely needs them soon.
             appPreferences.preload()
+            AppIconManager.apply(this@EdupageApp, appPreferences.appIcon)
             createNotificationChannels()
             appPreferences.appVersionName = runCatching {
                 packageManager.getPackageInfo(packageName, 0).versionName

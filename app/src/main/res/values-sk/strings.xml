@@ -1457,4 +1457,22 @@
     <string name="absence_tab_days">Dni</string>
     <string name="absence_tab_notes">Poznámky</string>
     <string name="absence_notes_empty">Nie sú zaznamenané žiadne poznámky k absencii.</string>
+    <!-- App icon -->
+    <string name="settings_appearance_home_screen">Domovská obrazovka</string>
+    <string name="settings_app_icon">Ikona aplikácie</string>
+    <string name="settings_app_icon_desc">Vyberte ikonu, ktorá sa zobrazí na domovskej obrazovke.</string>
+    <string name="settings_app_icon_note">Ikona spúšťača sa aktualizuje krátko po výbere novej. Niektoré spúšťače môžu potrebovať chvíľu alebo reštart.</string>
+    <string name="settings_app_icon_classic_group">Klasická</string>
+    <string name="settings_app_icon_pastel_group">Pastelové</string>
+    <string name="app_icon_classic">EduPage tmavá</string>
+    <string name="app_icon_pastel_blue">Pastelová modrá</string>
+    <string name="app_icon_pastel_mint">Pastelová mätová</string>
+    <string name="app_icon_pastel_green">Pastelová zelená</string>
+    <string name="app_icon_pastel_lemon">Pastelová citrónová</string>
+    <string name="app_icon_pastel_peach">Pastelová broskyňová</string>
+    <string name="app_icon_pastel_coral">Pastelová koralová</string>
+    <string name="app_icon_pastel_rose">Pastelová ružová</string>
+    <string name="app_icon_pastel_lavender">Pastelová levanduľová</string>
+    <string name="app_icon_pastel_sky">Pastelová nebeská</string>
+    <string name="app_icon_pastel_lilac">Pastelová orgovánová</string>
 </resources>
